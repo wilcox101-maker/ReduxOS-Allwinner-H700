@@ -22,6 +22,7 @@ t "no SSH host keys in the image (made per unit on first boot)" bash -c '! ls "$
 t "machine-id not set in the image (made per unit on first boot)" bash -c '[ ! -s "$R/etc/machine-id" ] || grep -qx uninitialized "$R/etc/machine-id"'
 t "no D-Bus machine-id copy" test ! -s "$R/var/lib/dbus/machine-id"
 t "first-boot unit enabled (host keys, owner key, growth)" wants sysinit.target.wants h700-firstboot.service
+t "first-boot stamp not shipped (first boot must run on every new card)" test ! -e "$R/var/lib/reduxos/firstboot-done"
 t "no shipped Wi-Fi network/PSK (iwd)" bash -c '! ls "$R"/var/lib/iwd/*.psk "$R"/var/lib/iwd/*.8021x >/dev/null 2>&1'
 t "no shipped NetworkManager/wpa_supplicant secrets" bash -c '! ls "$R"/etc/NetworkManager/system-connections/* "$R"/etc/wpa_supplicant/*.conf >/dev/null 2>&1'
 t "no hotspot/DHCP server enabled at boot (hostapd, dnsmasq)" bash -c '! ls "$R"/etc/systemd/system/*.wants/{hostapd,dnsmasq}.service >/dev/null 2>&1'

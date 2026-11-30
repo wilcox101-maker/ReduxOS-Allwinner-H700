@@ -4,6 +4,7 @@
 # owner's optional SSH key. Growth uses sfdisk + partx + resize2fs (util-linux, fdisk, e2fsprogs),
 # all online: no reboot, no python.
 #
+# Runs once: h700-firstboot.service is conditioned on /var/lib/reduxos/firstboot-done, written at the end.
 # Per-unit identity: systemd writes a fresh /etc/machine-id (the image ships "uninitialized") and
 # ssh-keygen -A creates this unit's own host keys (the image ships none).
 # Owner provisioning (opt-in): if /boot/reduxos/authorized_keys exists (a plain text file the owner puts
@@ -45,3 +46,4 @@ if echo ',+' | sfdisk --no-reread --no-tell-kernel -q -N "$PART" "$DISK"; then
 else
 	log "sfdisk could not grow partition $PART on $DISK; root left at $BEFORE bytes"
 fi
+mkdir -p /var/lib/reduxos && date -u +%FT%TZ > /var/lib/reduxos/firstboot-done && log "done (stamp /var/lib/reduxos/firstboot-done)"
