@@ -11,8 +11,8 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
 - [x] **First boot on a real unit (LPDDR4, 2 GiB)** — `[V]` UART, bench 1 (R33, H700 `b4367a4`): SPL `DRAM: 2 GiB`,
       panel strap `PE6=0` → original-panel tree, root ext4 mounted, systemd to `graphical.target`, clean power-key poweroff
 - [x] **Panel bring-up (RG34XX-SP original panel)** — `[V]` photo, bench 2 (R33.1): panel lit with a picture
-      (bench 1 stayed black: display-engine IOMMU faults, fixed in R33.1). **Open:** the picture is rotated 90°
-      (panel rotation not applied); other RG34XX-SP panels and other models not checked
+      (bench 1 stayed black: display-engine IOMMU faults, fixed in R33.1); RGUI upright and landscape (`[V]` square-on
+      photo, 15:00). Other RG34XX-SP panels and other models not checked
 - [ ] GPU (Panfrost GLES) confirmed on Mali-G31 — **partly:** RetroArch's RGUI main menu is drawn on the panel
       (`[V]` photo, bench 2) and `sun4i-drm` + fbcon came up (`[V]` UART), but which renderer RetroArch used (GLES on
       Panfrost or a fallback) is **not verified**
@@ -22,7 +22,10 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
 - [ ] Firewall-enabled baseline confirmed — **not verified** (the captured log does not show nftables)
 - [ ] Release image built by this repo (roadmap S1) — kernel and u-boot builds ported (#13, #14); device image not yet
 
-## Bench 2 (2026-11-30, R33.1 debug card) — **PASS** on all three bench-2 criteria, two confirmations open
+## Bench 2 (2026-11-30, R33.1 debug card) — **PASS** on all three bench-2 criteria
+Image: R33.1 at `c2232fe` (`[D]` `R33.1-c2232fe-SHA256SUMS`): `08bd541f…0e4d` = decompressed `.img`,
+`20ca49d6…ac347` = `.img.zst`, same build; this is the card Dale flashed.
+
 | Criterion | Result | Evidence |
 |---|---|---|
 | No display-engine IOMMU faults | **pass**: none from 8.8 s to 17 s (bench 1 faulted every frame from 11.0 s) and a live picture | `[V]` UART (partial capture) + photo |
@@ -31,12 +34,13 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
 - Also `[V]` UART: SPL `DRAM: 2048 MiB`, BL31 v2.14.0, `PE6=0` → original-panel tree, extlinux entry 1 booted with the
   debug command line, kernel `7.4.0-rc2-rg34xxsp` (built 2026-11-30 17:06 UTC), Wi-Fi `rtw88_8821cs` firmware 24.11.0,
   Bluetooth firmware loaded; R36 ROMs setup, R32 audio init, earlyoom, iwd, ssh socket and timesyncd started.
-- **Capture gap:** the log has 0 s → 8.8 s and everything after about 17 s missing, so the whole boot is not yet
-  covered for IOMMU faults, and RetroArch's start is not in it.
-- **Open confirmations (Dale, at the console):** `dmesg | grep -ciE 'iommu.*fault'` (expect 0 for the whole boot);
-  `sha256sum` of the image file he flashed (tracker `20ca49d6…ac347` at `c2232fe`, or DR's `08bd541f…`); until then
-  bench-2 rows are recorded `@ R33.1 (image sha pending)`.
-- **To fix (not gating):** picture rotated 90°; clock 15-10 15:58 (no RTC/NTP time yet); u-boot's own control DTB
+- Also `[V]` UART photo (15:00): `graphical.target` reached, `h700-boot-ok`, `reduxos-roms-setup` and
+  `reduxos-playlists` (R36) ran, `ttyS0` login prompt `Ubuntu 24.04.5 LTS`.
+- TF2 slot: `[V]` card detected, not mounted (H700 #86); the `mmc@4022000` clock timeouts are from that card.
+- **Capture gap:** the log is missing 0 s → 8.8 s, so the early boot is not yet covered for IOMMU faults.
+- **Open for the next bench** (the R33.1 card is out of TF1): full-boot `dmesg | grep -ciE 'iommu.*fault'` (expect 0);
+  RetroArch's renderer (`grep -c panfrost /proc/$(pidof retroarch)/maps`); firewall (`sudo nft list ruleset`).
+- **To fix (not gating):** clock 15-10 15:58 (no RTC/NTP time yet); u-boot's own control DTB
   reads `Anbernic RG35XX 2024` (the kernel tree is correct); DRM "blend mode not setup" warnings on 4 planes;
   Bluetooth `hci0: Out-of-order packet arrived` repeating; `uboot.env` missing on first boot (u-boot saved one to FAT).
 
