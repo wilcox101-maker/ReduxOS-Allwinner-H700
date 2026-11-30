@@ -42,7 +42,8 @@ has() { printf '%s\n' "$OUT" | grep -qE "$1"; }
 # --- boot + first boot ---
 has '^GCBEGIN$' && has '^GCEND$'; check "boot reached multi-user, check ran" $? "GCBEGIN/GCEND in the console log"
 sys=$(val system); [ "$sys" = running ]; check "systemd state is running" $? "${sys:-none}"
-fb=$(section firstboot | grep -o 'root grown: [0-9]* -> [0-9]* bytes' || true)
+# h700-firstboot prints to the console as well as the journal: accept either
+fb=$( { section firstboot; grep -a 'h700-firstboot: root grown' "$LOG"; } | grep -o -m1 'root grown: [0-9]* -> [0-9]* bytes' || true)
 [ -n "$fb" ]; check "first boot grew the root filesystem" $? "${fb:-no 'root grown' line}"
 root_gib=$(section disk | awk '$1 ~ /^\/dev\/root|^\/dev\/vda2/ {print $2}' | head -1)
 [[ "$root_gib" =~ ^[2-9]\.?[0-9]*G$ ]]; check "root filesystem is ≥ 2 GiB after growth" $? "${root_gib:-?}"
