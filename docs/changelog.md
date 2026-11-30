@@ -1,0 +1,33 @@
+# Changelog
+
+Device images so far are built in the H700 research repo
+([Allwinner-H700-Custom-Kernel-Research](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research)),
+not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
+Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
+
+## R33.1 — 2026-11-30 (bench 2, debug card) — first light
+- **Image:** `reduxos-r33.1-c2232fe-lpddr4.img`, built from H700 `c2232fe` (PR #80, merged `47b768b`).
+  sha256 `.img` `08bd541fcd9f81a244fa70ac7c338270d0f21a87d6ac2659fb48cb3830f00e4d`;
+  `.img.zst` `20ca49d600cac714afdbeab14078091a00ee0402f30c9a094ea432a0a24ac347`.
+- **Fixed:**
+  - Black panel: the DE33 `mixer0` now has `iommus = <&iommu 0>`, so the display engine is mapped through the IOMMU
+    (R37) `[V]`.
+  - First boot: `h700-firstboot` runs on a stamp file (`/var/lib/reduxos/firstboot-done`) instead of
+    `ConditionFirstBoot` (R38; this repo #15, H700 #80) `[V]`.
+  - Boot menu gains an `l1 iommu-off (test only)` entry as a fallback; not needed on bench 2.
+- **Verified on hardware (Dale's RG34XX_SP V2.0, 2 GiB LPDDR4, original panel, 2026-11-30):** picture on the panel
+  (RetroArch RGUI, upright, landscape); no IOMMU page faults from 8.8 s on; boot to `graphical.target` and a serial
+  login (Ubuntu 24.04.5 LTS); first boot generated SSH host keys, grew root to the card and wrote its stamp; the TF2
+  slot (`mmc@4022000`) detects a 116 GiB SDXC card.
+- **Known issues:**
+  - R39 — the TF2 games card is not mounted at `/roms`.
+  - R40 — **release blocker:** the debug boot line (`earlycon`, `loglevel=8`, no `quiet`) is the image default.
+  - R41 — something edits `/etc/fstab` after boot without a systemd reload.
+  - R42 — minor kernel notes (DRM plane blend mode, Bluetooth out-of-order packets).
+  - Not yet verified: the RetroArch renderer (Panfrost or fallback), the firewall, Wi-Fi, audio, battery,
+    and IOMMU faults before 8.8 s (the UART capture missed 0–8.8 s).
+
+## R33 — 2026-11-20 (bench 1 on 2026-11-30)
+- **Image:** `reduxos-r33-lpddr4.img` (slim frontend), decompressed sha256 `73d6ca00…`.
+- **Bench 1:** boots to `graphical.target` with DRAM 2 GiB and PE6 = 0 (original panel) `[V]`; the panel stayed black
+  (display-engine IOMMU page faults every frame from 11 s) and `h700-firstboot` never ran. Superseded by R33.1.

@@ -12,8 +12,9 @@ ReduxOS is built entirely from open Ubuntu 24.04 and upstream source. It carries
 Anbernic stock firmware — no vendor binaries, no stock BIOS, no device-lock, no shared factory credentials.
 A completely wide-open base, on hardware you own, that you can read, rebuild, and change.
 
-> Status: **early / desk + QEMU**. Nothing here has been validated on a physical device yet. See
-> [`docs/status.md`](docs/status.md) and the [`docs/roadmap.md`](docs/roadmap.md). Desk-only findings are marked as such throughout.
+> Status: **early — first light on a device 2026-11-30** (RG34XX_SP V2.0, R33.1 image built in the H700 research repo;
+> this repo's own pipeline is not yet device-validated). See
+> [`docs/status.md`](docs/status.md), the [`docs/roadmap.md`](docs/roadmap.md) and the [`docs/changelog.md`](docs/changelog.md). Desk-only findings are marked as such throughout.
 
 ## What it is
 - **Base:** Ubuntu 24.04 LTS (Noble), `arm64`/aarch64, built from a package manifest — no stock rootfs.
