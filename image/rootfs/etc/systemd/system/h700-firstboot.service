@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: GPL-2.0-only
 [Unit]
 Description=ReduxOS first boot (per-unit SSH host keys, owner key, grow root partition)
-ConditionFirstBoot=yes
+# A stamp file, not ConditionFirstBoot: on the first hardware boot (2026-11-30) systemd did not treat the
+# boot as a first boot, so the unit never ran. The script writes the stamp when done.
+ConditionPathExists=!/var/lib/reduxos/firstboot-done
 DefaultDependencies=no
 After=systemd-remount-fs.service
-RequiresMountsFor=/boot
+RequiresMountsFor=/boot /var/lib
 Before=ssh.socket ssh.service sysinit.target
 Wants=first-boot-complete.target
 Before=first-boot-complete.target
 [Service]
+StandardOutput=journal+console
 Type=oneshot
 ExecStart=/usr/local/sbin/h700-firstboot
 RemainAfterExit=yes
