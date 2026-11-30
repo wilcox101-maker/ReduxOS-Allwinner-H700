@@ -16,7 +16,7 @@ Research (KR). Status detail: [`status.md`](status.md). Nothing is ticked until 
 | # | Stage | Done when | Who |
 |---|---|---|---|
 | **S1** | **Release image built here** (desk) | Kernel + u-boot + TF-A builds ported from H700; LPDDR4 and LPDDR3 cards built by CI; QEMU smoke, hardening and licence checks green | DR builds, Owner reviews |
-| **S2** | **First light** (bench session 1) | On Dale's 2 GB LPDDR4 unit: FEL/UART K3 (`DRAM: 2 GiB`) and K4 (panel strap PE6); the card boots; panel + backlight (K18/K19); Panfrost GLES + RetroArch draws a frame; per-unit keys and firewall live | KR/DR kit + run sheet, Manager pre-test audit, **Dale runs the device** |
+| **S2** | **First light** (benches 1–2) | On Dale's 2 GB LPDDR4 unit: K3 (`DRAM: 2 GiB`) and K4 (PE6) **`[V]` bench 1–2**; the card boots **`[V]`**; panel + backlight (K18/K19) **`[V]` bench 2, rotation open**; no display-engine IOMMU faults **`[V]` bench 2 (captured 8.8–17 s; full-boot grep open)**; per-unit keys + root grown **`[V]` bench 2**; RetroArch draws a frame **`[V]` photo (renderer not verified)**; firewall **not verified** | KR/DR kit + run sheet, Manager pre-test audit, **Dale runs the device** |
 | **S3** | **Hardware bring-up** (sessions 2+) | Sticks (K5/K7, R34), speaker amp + codec (K15), Wi-Fi/BT (K16), battery and charging (K14), lid wake, thermal inside stock limits, CPU table (K8, K21/K22) | Owner leads, KR/DR desk work |
 | **S4** | **Redux frontend on ReduxOS** (Redux F7) | The R21 port: the frontend's 22 stock interfaces moved to mainline equivalents; F2–F6 checklists pass on this image; one OSK engine on this path | Owner |
 | **S5** | **Release candidate** (Redux F8) | Install, update and rollback (R8); RG34XX-SP row of the hardware matrix; user docs; a week of daily use with no lost save; signed images from this repo | Owner, Manager, Dale signs off |
@@ -24,7 +24,7 @@ Research (KR). Status detail: [`status.md`](status.md). Nothing is ticked until 
 ## Decisions this depends on (Dale)
 | Item | Options | Owner's recommendation |
 |---|---|---|
-| **Image for first light (S2)** | H700 R33 slim LPDDR4 (ready, QEMU 20/20) now, or wait for S1 | **R33 now**, then repeat first light on the S1 image (S1 has no device risk to retire first) |
+| **Image for first light (S2)** | H700 R33 slim LPDDR4 (ready, QEMU 20/20) now, or wait for S1 | **R33 now**, then repeat first light on the S1 image — done: R33 (bench 1) and R33.1 (bench 2) |
 | **P1: what boots** | Redux menu first (RetroArch underneath for cores) or RetroArch first | **Redux menu first**: it is the definition of 1.0 above and carries the settings, Engineering and OSK work already device-checked on stock |
 | **P2: Phase 2 base** | Ubuntu 24.04 (this repo) or the RAM-resident squashfs design | **Ubuntu 24.04** on record; the RAM-tier ideas (`r13`, `ram-system-design`) carried in as settings, not a second base |
 
