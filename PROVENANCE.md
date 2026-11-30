@@ -10,8 +10,10 @@ plus original configuration and scripts authored here.
 - Vendor (Anbernic) stock firmware, rootfs, `appfs`, kernel, device trees, or any vendor binary/blob.
 - Any commercial or console BIOS, ROM, or copyrighted game asset.
 - The stock "deeplayer" device-lock or any code derived from it.
-- Any third-party emulator source code. Original in-house emulator work (e.g. the NDS project "ReduxDS")
-  lives in its own separate repository and is not bundled here.
+
+Original in-house emulator work (e.g. the NDS project "ReduxDS") lives in its own separate repository and is not
+bundled here. Third-party work used under the better-wheel rule ([`CONTRIBUTING.md`](CONTRIBUTING.md)) is credited in
+the table below.
 
 Each third-party component keeps its own upstream licence; this file tracks them for the aggregate image.
 If you believe anything here is mis-attributed, open an issue.
