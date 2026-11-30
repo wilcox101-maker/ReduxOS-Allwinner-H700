@@ -14,18 +14,31 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
       (bench 1 stayed black: display-engine IOMMU faults, fixed in R33.1). **Open:** the picture is rotated 90°
       (panel rotation not applied); other RG34XX-SP panels and other models not checked
 - [ ] GPU (Panfrost GLES) confirmed on Mali-G31 — **partly:** RetroArch's RGUI main menu is drawn on the panel
-      (`[V]` photo, bench 2), but which renderer drew it (GLES on Panfrost or a fallback) is **not verified** until the log
-- [ ] First-boot per-unit key/PSK/machine-id regeneration confirmed — **not verified** (bench 1: `h700-firstboot` never
-      ran; the R33.1 fix needs its lines in the bench-2 log)
-- [ ] Firewall-enabled baseline confirmed — **not verified**
+      (`[V]` photo, bench 2) and `sun4i-drm` + fbcon came up (`[V]` UART), but which renderer RetroArch used (GLES on
+      Panfrost or a fallback) is **not verified**
+- [x] **First-boot per-unit regeneration** — `[V]` UART, bench 2: `h700-firstboot` generated RSA, ECDSA and ED25519
+      host keys, grew root 1,093,664,768 → 63,579,357,184 bytes and wrote its stamp; `first-boot-complete.target`
+      reached; machine-id committed by systemd (`systemd-machine-id-commit`). No PSK on this image (no hotspot)
+- [ ] Firewall-enabled baseline confirmed — **not verified** (the captured log does not show nftables)
 - [ ] Release image built by this repo (roadmap S1) — kernel and u-boot builds ported (#13, #14); device image not yet
 
-## Bench 2 (2026-11-30, R33.1) — open until the UART log lands
-- `[V]` photo: panel lit, RetroArch RGUI main menu drawn; RetroArch, not the Redux menu (expected before roadmap S4).
-- Seen, to fix: **rotation 90°**; **clock** shows 15-10 15:58 (no RTC/NTP set).
-- **Not verified:** no `sun50i-iommu … Page fault` lines; `h700-firstboot` lines (host keys, root grown, machine-id);
-  renderer; which image was flashed (H700 tracker `.zst` `20ca49d6…ac347` built at `c2232fe`, or DR's later
-  `08bd541f…`). Each result is recorded as `[V] <value> @ <image sha>` once the log confirms it.
+## Bench 2 (2026-11-30, R33.1 debug card) — **PASS** on all three bench-2 criteria, two confirmations open
+| Criterion | Result | Evidence |
+|---|---|---|
+| No display-engine IOMMU faults | **pass**: none from 8.8 s to 17 s (bench 1 faulted every frame from 11.0 s) and a live picture | `[V]` UART (partial capture) + photo |
+| Image on the panel | **pass**: RetroArch RGUI main menu | `[V]` photo |
+| `h700-firstboot` ran | **pass**: host keys, root grown, stamp written | `[V]` UART |
+- Also `[V]` UART: SPL `DRAM: 2048 MiB`, BL31 v2.14.0, `PE6=0` → original-panel tree, extlinux entry 1 booted with the
+  debug command line, kernel `7.4.0-rc2-rg34xxsp` (built 2026-11-30 17:06 UTC), Wi-Fi `rtw88_8821cs` firmware 24.11.0,
+  Bluetooth firmware loaded; R36 ROMs setup, R32 audio init, earlyoom, iwd, ssh socket and timesyncd started.
+- **Capture gap:** the log has 0 s → 8.8 s and everything after about 17 s missing, so the whole boot is not yet
+  covered for IOMMU faults, and RetroArch's start is not in it.
+- **Open confirmations (Dale, at the console):** `dmesg | grep -ciE 'iommu.*fault'` (expect 0 for the whole boot);
+  `sha256sum` of the image file he flashed (tracker `20ca49d6…ac347` at `c2232fe`, or DR's `08bd541f…`); until then
+  bench-2 rows are recorded `@ R33.1 (image sha pending)`.
+- **To fix (not gating):** picture rotated 90°; clock 15-10 15:58 (no RTC/NTP time yet); u-boot's own control DTB
+  reads `Anbernic RG35XX 2024` (the kernel tree is correct); DRM "blend mode not setup" warnings on 4 planes;
+  Bluetooth `hci0: Out-of-order packet arrived` repeating; `uboot.env` missing on first boot (u-boot saved one to FAT).
 
 ## Notes
 The build tooling was ported from a prior research line. Not yet here: the display layer and panel path, and the cores hatarib, yabasanshiro, easyrpg and
