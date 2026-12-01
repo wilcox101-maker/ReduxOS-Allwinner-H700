@@ -137,7 +137,7 @@ done
 if [ "$BINDINGS" = 1 ]; then
 	log "7. dt_binding_check"
 	for s in sound/allwinner,sun4i-a10-codec.yaml opp/allwinner,sun50i-h6-operating-points.yaml arm/sunxi.yaml \
-		display/panel/anbernic,rg34xx-sp-panel.yaml display/panel/anbernic,rg34xx-sp-v2-panel.yaml; do
+		display/panel/panel-mipi.yaml; do
 		msgs=$(make -s -C "$LINUX" O="$OUT" ARCH=arm64 dt_binding_check DT_SCHEMA_FILES="$s" 2>&1) ||
 			fail "dt_binding_check $s: $msgs"
 		[ -z "$msgs" ] || { printf '%s\n' "$msgs"; fail "dt_binding_check reported problems in $s"; }

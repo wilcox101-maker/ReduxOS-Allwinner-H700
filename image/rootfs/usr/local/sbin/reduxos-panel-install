@@ -1,0 +1,42 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# reduxos-panel-install: install the owner's panel file(s) and bind the panel (PANEL-PATH Option A).
+# ReduxOS ships no panel init table. The owner makes /boot/reduxos/panels/<compatible>.panel on a PC from
+# their own stock image (tools/reduxos-panel-setup) and copies it onto the BOOT partition. This copies each
+# valid file to /lib/firmware/panels/ (root, 0644; a file already there is replaced only if it differs) and,
+# if the panel device is not bound yet (its driver found no file at probe), asks the SPI bus to probe it again.
+# Without a file the panel stays dark; the system still boots (serial console, SSH once provisioned).
+set -u
+SRC=${REDUX_PANEL_SRC:-/boot/reduxos/panels}
+DST=${REDUX_PANEL_DST:-/lib/firmware/panels}
+say() { echo "reduxos-panel-install: $*"; }
+n=0
+if [ -d "$SRC" ]; then
+	for f in "$SRC"/*.panel; do
+		[ -f "$f" ] || continue
+		b=$(basename "$f")
+		case "$b" in anbernic,rg34xx-sp-panel.panel|anbernic,rg34xx-sp-v2-panel.panel) ;;
+			*) say "skip $b (not an RG34XX-SP panel file name)"; continue ;; esac
+		sz=$(stat -c %s "$f")
+		if [ "$sz" -lt 112 ] || [ "$sz" -gt 65536 ] ||
+		   [ "$(head -c 15 "$f" | tr '\0' '@')" != "PANEL-FIRMWARE@" ]; then
+			say "skip $b (not a PANEL-FIRMWARE file, $sz bytes)"; continue
+		fi
+		install -d -m 0755 "$DST"
+		if cmp -s "$f" "$DST/$b"; then say "$b already installed"; else
+			install -m 0644 "$f" "$DST/$b.tmp" && mv "$DST/$b.tmp" "$DST/$b" && say "installed $b ($sz bytes)"; fi
+		n=$((n + 1))
+	done
+fi
+have=$(ls "$DST"/*.panel 2>/dev/null | wc -l)
+[ "$have" -gt 0 ] || { say "no panel file (see docs/panel.md): the panel stays dark"; exit 0; }
+# Re-probe any panel-mipi SPI device that is still unbound (its probe failed for want of the file).
+for d in /sys/bus/spi/devices/*; do
+	[ -e "$d/of_node/compatible" ] || continue
+	tr '\0' '\n' < "$d/of_node/compatible" | grep -qx panel-mipi-dpi-spi || continue
+	[ -e "$d/driver" ] && continue
+	modprobe -q panel-mipi 2>/dev/null || true
+	echo "$(basename "$d")" > /sys/bus/spi/drivers_probe 2>/dev/null &&
+		say "probed $(basename "$d"): $([ -e "$d/driver" ] && echo bound || echo 'still unbound (check dmesg)')"
+done
+exit 0

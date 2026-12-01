@@ -28,6 +28,11 @@ inject "$HERE/r39-check" /usr/local/sbin/r39-check
 # R41: the image's fstab, to prove first boot leaves it unchanged
 debugfs -R "cat /etc/fstab" "$W/p2" 2>/dev/null | sha256sum | cut -c1-64 > "$W/fstab.sha"
 debugfs -w -R "write $W/fstab.sha /usr/local/sbin/r41-fstab.sha" "$W/p2" >/dev/null 2>&1
+# PANEL-A: a SYNTHETIC panel file (header only, no init data; not stock-derived) on the copy's BOOT
+# partition, to show first boot installs it. QEMU has no SPI panel, so binding is a bench row.
+{ printf 'PANEL-FIRMWARE\0\001'; head -c 96 /dev/zero; } > "$W/test.panel"
+mmd -i "$FAT" ::/reduxos ::/reduxos/panels 2>/dev/null || mmd -i "$FAT" ::/reduxos/panels 2>/dev/null || true
+mcopy -o -i "$FAT" "$W/test.panel" "::/reduxos/panels/anbernic,rg34xx-sp-panel.panel"
 printf '[Unit]\nAfter=multi-user.target\n[Service]\nType=simple\nExecStart=/usr/local/sbin/guest-check\nStandardOutput=journal+console\n[Install]\nWantedBy=multi-user.target\n' > "$W/guest-check.service"
 debugfs -w -R "write $W/guest-check.service /etc/systemd/system/guest-check.service" "$W/p2" >/dev/null 2>&1
 debugfs -w -R "symlink /etc/systemd/system/multi-user.target.wants/guest-check.service /etc/systemd/system/guest-check.service" "$W/p2" >/dev/null 2>&1

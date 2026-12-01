@@ -11,10 +11,10 @@
  * RG35XX family): panel set-up over bit-banged 3-wire SPI on PI8 (CS), PI9 (SCK), PI10 (MOSI);
  * panel reset PI14 (active low); panel power PI15; backlight PWM0 on PD28.
  *
- * PANEL DRIVER: NOT IN THIS REPOSITORY. The panel's init register tables are category C (copied from the
- * vendor firmware; PROVENANCE.md) and stay out of ReduxOS until the panel path is decided (init from a
- * file the owner makes from their own stock card). Until then nothing binds "anbernic,rg34xx-sp-panel",
- * the panel is never driven, and the display pipeline waits for it.
+ * PANEL: the generic MIPI DPI+SPI driver ("panel-mipi-dpi-spi", series 937983 by reference) loads the
+ * init sequence from /lib/firmware/panels/<first compatible>.panel. That file is made by the owner from
+ * their own stock card (PANEL-PATH Option A, Dale 2026-12-01); the tables are category C (PROVENANCE.md)
+ * and are never in this repository or the image. Without the file the panel stays dark; the system boots.
  * u-boot reads the PE6 strap and picks the DTB only for the original panel (PE6 low). The newer panel
  * has an opt-in tree that u-boot never selects.
  */
@@ -62,7 +62,7 @@
 		num-chipselects = <1>;
 
 		redux_panel: panel@0 {
-			compatible = "anbernic,rg34xx-sp-panel";
+			compatible = "anbernic,rg34xx-sp-panel", "panel-mipi-dpi-spi";
 			reg = <0>;
 			spi-max-frequency = <3125000>;
 			spi-3wire;

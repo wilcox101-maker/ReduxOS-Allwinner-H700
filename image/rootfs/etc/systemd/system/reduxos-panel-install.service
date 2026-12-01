@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# PANEL-PATH Option A: install the owner's panel file from the BOOT partition and bind the panel.
+[Unit]
+Description=ReduxOS: install the owner's panel file (/boot/reduxos/panels)
+After=local-fs.target systemd-udev-settle.service systemd-modules-load.service
+Wants=local-fs.target
+ConditionPathExists=/usr/local/sbin/reduxos-panel-install
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/reduxos-panel-install
+StandardOutput=journal+console
+[Install]
+WantedBy=multi-user.target

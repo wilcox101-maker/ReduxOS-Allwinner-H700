@@ -64,6 +64,9 @@ t "games card matched by the TF2 slot path only (never TF1)" bash -c "grep -q 'E
 t "no-card guard + repair path enabled" bash -c "test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-games-card-guard.service' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-games-card-repair.path'"
 t "repair request dir is root:player 0770 (no arguments cross)" grep -q '^d /run/reduxos/request 0770 root player' "$R/etc/tmpfiles.d/reduxos-games-card.conf"
 t "boot clock floor shipped, fstab not newer than it (R41)" bash -c "test -e '$R/usr/lib/clock-epoch' && ! test '$R/etc/fstab' -nt '$R/usr/lib/clock-epoch'"
+echo "== panel (PANEL-PATH Option A)"
+t "panel-file installer present and enabled" bash -c "test -x '$R/usr/local/sbin/reduxos-panel-install' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-panel-install.service'"
+t "no panel file shipped (made by the owner from their own stock card)" bash -c "! find '$R' -xdev -name '*.panel' | grep -q ."
 # uids are compared numerically: the host's user names are not the image's
 t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ "$(stat -c %u "$R/opt/tools/PortMaster")" = "$(awk -F: '"'"'$1=="player"{print $3}'"'"' "$R/etc/passwd")" ]'
 
