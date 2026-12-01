@@ -45,7 +45,7 @@ Image: R33.1 at `c2232fe` (`[D]` `R33.1-c2232fe-SHA256SUMS`): `08bd541f…0e4d` 
   Bluetooth `hci0: Out-of-order packet arrived` repeating; `uboot.env` missing on first boot (u-boot saved one to FAT).
 
 ## Notes
-The build tooling was ported from a prior research line. Not yet here: the display layer and panel path, and the cores hatarib, yabasanshiro, easyrpg and
+The build tooling was ported from a prior research line. Not yet here: the panel driver (display layer ported, D1: DE33 + TCON + PWM by reference, panel bindings and trees, R37 `mixer0` IOMMU, `iommuoff` test entry; the panel init is category C, pending the panel path), and the cores hatarib, yabasanshiro, easyrpg and
 onscripter. The kernel builds from `kernel/` (no display), the bootloader from `uboot/`. CI runs the `--ci` profile (Ubuntu's generic kernel, QEMU only).
 
 Known, desk-only findings:

@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/*
+ * RG34XX-SP display. Ported from the H700 research repo (task R19, R37). NOT BOOTED FROM THIS REPO.
+ *
+ * Needs the display layer (kernel/upstream/display-layer.txt: H616 display engine and LCD TCON,
+ * H616 PWM) and kernel/patches-display/ (the panel bindings).
+ *
+ * Pipeline: mixer0 -> TCON TOP -> LCD TCON0 -> 24-bit RGB panel (NV3052C controller; the
+ * -redux-v2-panel tree overrides the compatible for the newer GC9703 panel).
+ * Wiring (category B, from the stock tree: lcd0 lcd_gpio_0..4, pwm0 pins; identical to the upstream
+ * RG35XX family): panel set-up over bit-banged 3-wire SPI on PI8 (CS), PI9 (SCK), PI10 (MOSI);
+ * panel reset PI14 (active low); panel power PI15; backlight PWM0 on PD28.
+ *
+ * PANEL DRIVER: NOT IN THIS REPOSITORY. The panel's init register tables are category C (copied from the
+ * vendor firmware; PROVENANCE.md) and stay out of ReduxOS until the panel path is decided (init from a
+ * file the owner makes from their own stock card). Until then nothing binds "anbernic,rg34xx-sp-panel",
+ * the panel is never driven, and the display pipeline waits for it.
+ * u-boot reads the PE6 strap and picks the DTB only for the original panel (PE6 low). The newer panel
+ * has an opt-in tree that u-boot never selects.
+ */
+
+/ {
+	backlight: backlight {
+		compatible = "pwm-backlight";
+		/*
+		 * 25 kHz, normal polarity: the values ROCKNIX runs on this board on mainline
+		 * (tag 20261101, cefc143). Stock uses 50 kHz (lcd_pwm_freq). Check: device task.
+		 */
+		pwms = <&pwm 0 40000 0>;
+		brightness-levels = <0 255>;
+		num-interpolated-steps = <255>;
+		default-brightness-level = <50>;	/* stock lcd_backlight */
+	};
+
+	/*
+	 * Rumble motor: PWM2 on PH2, 2 kHz, as stock drives it (G6); the unit has a motor (K13,
+	 * checked on Dale's unit under stock). Lives here because the H616 PWM driver comes with
+	 * the display layer. Full duty = stock level 100. UNVERIFIED on mainline.
+	 */
+	vibrator {
+		compatible = "pwm-vibrator";
+		pwms = <&pwm 2 500000 0>;
+		pwm-names = "enable";
+	};
+
+	reg_lcd: regulator-lcd {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd-lcd";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&pio 8 15 GPIO_ACTIVE_HIGH>;	/* PI15 */
+		enable-active-high;
+	};
+
+	spi_lcd: spi {
+		compatible = "spi-gpio";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		sck-gpios = <&pio 8 9 GPIO_ACTIVE_HIGH>;	/* PI9 */
+		mosi-gpios = <&pio 8 10 GPIO_ACTIVE_HIGH>;	/* PI10 */
+		cs-gpios = <&pio 8 8 GPIO_ACTIVE_HIGH>;		/* PI8 */
+		num-chipselects = <1>;
+
+		redux_panel: panel@0 {
+			compatible = "anbernic,rg34xx-sp-panel";
+			reg = <0>;
+			spi-max-frequency = <3125000>;
+			spi-3wire;
+			reset-gpios = <&pio 8 14 GPIO_ACTIVE_LOW>;	/* PI14 */
+			power-supply = <&reg_lcd>;
+			backlight = <&backlight>;
+			pinctrl-0 = <&lcd0_rgb888_pins>;
+			pinctrl-names = "default";
+
+			port {
+				panel_in_rgb: endpoint {
+					remote-endpoint = <&tcon_lcd0_out_lcd>;
+				};
+			};
+		};
+	};
+};
+
+/*
+ * Attach the display engine to the IOMMU (master 0), as upstream sun50i-h6.dtsi does for its mixer0.
+ * Bench 1 (2026-11-30, Dale's V2.0 unit, UART): once the video codec attaches a domain, the H616
+ * IOMMU translates every master; the mixer had no "iommus", so it scanned out from a physical CMA
+ * address and faulted every frame (master 0, dir rd) and the panel stayed black. sun8i-mixer makes
+ * the first mixer the DRM DMA device, so with this property framebuffers are mapped through the
+ * IOMMU. Desk-checked only; bench 2 confirms.
+ */
+&mixer0 {
+	iommus = <&iommu 0>;
+};
+
+&de {
+	status = "okay";
+};
+
+&pwm {
+	pinctrl-0 = <&pwm0_pin>, <&pwm2_pin>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&tcon_lcd0 {
+	status = "okay";
+};
+
+&tcon_lcd0_out_lcd {
+	remote-endpoint = <&panel_in_rgb>;
+};
+
+&tcon_top {
+	status = "okay";
+};
