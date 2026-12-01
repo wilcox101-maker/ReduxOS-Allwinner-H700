@@ -38,8 +38,9 @@ jobs:
       - name: Host tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gcc-aarch64-linux-gnu bison flex bc libssl-dev \
-            device-tree-compiler python3-ply python3-git rsync kmod cpio debhelper libdw-dev libelf-dev dpkg-dev fakeroot
+          sudo apt-get install -y -qq --no-install-recommends build-essential gcc-aarch64-linux-gnu bison flex bc \
+            libssl-dev device-tree-compiler python3-ply python3-git rsync kmod cpio debhelper libdw-dev libelf-dev \
+            dpkg-dev fakeroot
       - name: Kernel tree (checks run in ci.yml)
         run: WORK="$RUNNER_TEMP/k" ./kernel/prepare-tree.sh --no-checks
       - name: Build the kernel package
