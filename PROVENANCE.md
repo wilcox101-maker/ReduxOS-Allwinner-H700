@@ -92,6 +92,7 @@ not be published as a ReduxOS release (`check-licences.sh` fails unless `ALLOW_N
 | `yabasanshiro` | [libretro/yabause](https://github.com/libretro/yabause) branch `yabasanshiro` | `10f50efbbfed745757ce20d34ced7c80f06c68dd` | GPL-2.0 | public | SATURN |
 | `freej2me` | [hex007/freej2me](https://github.com/hex007/freej2me) (libretro core + `freej2me-lr.jar`, which bundles ObjectWeb ASM, BSD-3-Clause) | `eb4ac87e9a0b212ba701691eb67ee4892b2b1173` | GPL-3.0 | public | JAVA |
 | `easyrpg` | [EasyRPG/Player](https://github.com/EasyRPG/Player) (libretro core) with [EasyRPG/liblcf](https://github.com/EasyRPG/liblcf) `6854310c3432e553fd4ae672ce861899c80c3bd0` (MIT, static); links Ubuntu ICU, expat, inih, libpng, fmt, pixman, mpg123, vorbisfile, speexdsp | `f7dc476f919752f01b6e80424e09d012e8ea844b` | GPL-3.0 | public | EASYRPG |
+| `onsyuri` | [YuriSizuku/OnscripterYuri](https://github.com/YuriSizuku/OnscripterYuri) (ONScripter-Yuri libretro core; bundles SDL2, SDL_image, SDL_mixer, SDL_ttf + FreeType, bzip2 and Lua as pinned git submodules, licences shipped beside the core) | `c8d053c1af1e80900974ee184d645b1bdf03bc74` | GPL-2.0-or-later | public | ONS |
 
 ReduxOS is an independent project and is **not** affiliated with or endorsed by Allwinner, Anbernic, or
 Canonical/Ubuntu. "Ubuntu" is a trademark of Canonical Ltd.; used here descriptively to identify the base.

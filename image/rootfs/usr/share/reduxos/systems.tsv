@@ -35,7 +35,7 @@ NDS	Nintendo DS	desmume	bios7.bin;bios9.bin;firmware.bin	nds;zip
 NEOCD	Neo Geo CD	neocd	neocd.bin	cue;chd;zip
 NEOGEO	Neo Geo	fbneo	neogeo.zip	zip
 NGP	Neo Geo Pocket	race	-	ngp;ngc;zip
-ONS	ONScripter	todo:onscripter	-	zip
+ONS	ONScripter	onsyuri	-	txt;dat;___;nt2;nt3;ons
 OPENBOR	OpenBOR	via:portmaster	-	pak
 PCE	PC Engine / TG-16	beetle-pce-fast	-	pce;zip
 PCECD	PC Engine CD	beetle-pce-fast	syscard3.pce	cue;chd;zip

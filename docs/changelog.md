@@ -5,6 +5,12 @@ Device images so far are built in the H700 research repo
 not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Unreleased: R36 ONScripter (desk)
+- ONScripter visual novels (`onsyuri`, ONScripter-Yuri libretro core, GPL-2.0-or-later; Dale 2026-12-01 chose this
+  repo). Everything it needs (SDL2 + image/mixer/ttf, FreeType, bzip2, Lua) is a pinned git submodule, so the core
+  links only libc/libm/libstdc++. Loads under qemu-aarch64. Games are folders under `ONS/` (0.txt / nscript.dat).
+  Not yet run on a device.
+
 ## Unreleased: R36 cores hatarib + yabasanshiro (desk)
 - Atari ST (`hatarib`, Hatari with EmuTOS built in, so no TOS file is needed) and Sega Saturn (`yabasanshiro`, the
   libretro yabause `yabasanshiro` branch, `arm64_cortex_a53_gles3` build) are now source-built cores; both cross-build
@@ -15,7 +21,7 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   jar starts on a headless JVM (`+READY`, desk).
 - RPG Maker 2000/2003 (`easyrpg`, EasyRPG Player libretro, GPL-3.0) with liblcf (MIT) built static; Shift-JIS games
   need ICU, so it links Ubuntu's ICU, plus MIDI (built-in FmMidi), MP3 and Ogg. Loads under qemu-aarch64.
-  Still open: onscripter. Not yet run on a device.
+  Not yet run on a device.
 
 ## Unreleased (this repo's pipeline)
 - **R39** TF2 games card: mounted by slot, stock layout mapped onto `/roms`, read-only when absent or dirty,
