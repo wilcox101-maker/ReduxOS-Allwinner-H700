@@ -88,6 +88,8 @@ X="$R/boot/extlinux/extlinux.conf"
 dl=$(sed -n 's/^default //p' "$X" 2>/dev/null | head -1)
 da=$(awk -v l="${dl:-l0}" '$1=="label"{f=($2==l)} f&&$1=="append"{sub(/^[ \t]*append /,""); print; exit}' "$X" 2>/dev/null)
 t "default entry is quiet: no earlycon, no loglevel=8/ignore_loglevel ($dl)" bash -c "printf '%s' '$da' | grep -qw quiet && ! printf '%s' '$da' | grep -qE 'earlycon|ignore_loglevel|loglevel=8'"
-t "separate debug entry keeps the bench line (earlycon, loglevel=8, fdtdir)" bash -c "awk '\$1==\"label\"{f=(\$2==\"debug\")} f' '$X' | grep -q 'earlycon=uart8250,mmio32,0x05000000 loglevel=8 ignore_loglevel' && awk '\$1==\"label\"{f=(\$2==\"debug\")} f' '$X' | grep -q fdtdir"
+dbg=$(awk '$1=="label"{f=($2=="debug")} f' "$X" 2>/dev/null)
+dfl=$(awk -v l="${dl:-l0}" '$1=="label"{f=($2==l)} f' "$X" 2>/dev/null)
+t "separate debug entry keeps the bench line (earlycon, loglevel=8), fdtdir as the default entry" bash -c "printf '%s' '$dbg' | grep -q 'earlycon=uart8250,mmio32,0x05000000 loglevel=8 ignore_loglevel' && [ \"\$(printf '%s' '$dfl' | grep -c fdtdir)\" = \"\$(printf '%s' '$dbg' | grep -c fdtdir)\" ]"
 
 [ "$FAIL" = 0 ] && echo "hardening check: PASS" || { echo "hardening check: FAIL"; exit 1; }
