@@ -14,6 +14,7 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 - Install-time optional apps by display hardware ([`optional-apps.md`](optional-apps.md)): a local package marked
   `dual-screen` is installed when the device has 2+ built-in screens, otherwise listed as available. The public image
   ships no optional package. Not yet run on a device.
+
 ## Unreleased: S1-PERMS (desk/QEMU)
 - The frontend user (`player`) may write the panel brightness (`/sys/class/backlight/*/brightness`, group video,
   nothing else) and owns its state directory `/var/lib/redux` (0750). The codec mixer baseline is set once, so the
