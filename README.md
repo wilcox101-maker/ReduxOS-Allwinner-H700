@@ -30,14 +30,16 @@ Ubuntu 24.04.5 LTS login (right).</sub></p>
 | 2026-11-30 | **Bench 1:** first boot on a real unit (R33): 2 GiB DRAM, systemd to `graphical.target`, clean poweroff; panel stayed black (display-engine IOMMU faults) | `[V]` UART |
 | 2026-11-30 | **Bench 2, first light** (R33.1): picture on the panel, no IOMMU faults in the captured log, per-unit first boot (host keys, root grown) | `[V]` photo + UART |
 | 2026-12-01 | Merged into this repo: R40 debug boot entry (#20), D1 display layer + R37 `mixer0` IOMMU (#22), R39 TF2 games card + R41 boot-clock floor (#24), PANEL-A panel path (#25) | desk / QEMU |
-| next | **Bench 3** on the R33.2 card: full-boot IOMMU check, GPU renderer, firewall, TF2 mount, clock floor | planned |
+| 2026-12-01 | **Bench 3** (R33.2, mostly over Wi-Fi/SSH): pass on full-boot IOMMU (0 faults), GPU renderer `Mali-G31 (Panfrost)`, firewall, TF2 games card, NTP time + `mount -a`, Wi-Fi (iwd), speaker, boot entries, TF2 clock floor, PCF8563 clock; battery/thermal provisional. **Fail:** right-stick X reads negative (B3-11). **Known issue: the menu display freezes** (page flips stop landing), under desk investigation | `[V]` device (SSH, UART, heard) |
+| next | **Bench 4** on the first card built by this repo (`main` 1f21948, approved): panel tree from this repo, backlight, input, Bluetooth, suspend; waits on a desk reading of the display freeze | planned |
 
 | Area | State |
 |---|---|
 | Boots on the RG34XX-SP, panel lit, RetroArch menu | **works** `[V]` (images built in the H700 research repo) |
 | Per-unit first boot (SSH host keys, machine-id, root grow) | **works** `[V]` |
-| GPU renderer (Panfrost GLES vs fallback), firewall on device | in progress: not verified yet |
-| TF2 games card, RTC/clock, debug boot entry | in this repo (desk/QEMU); device check at bench 3 |
+| GPU renderer (Panfrost GLES), firewall | **works** `[V]` (bench 3) |
+| TF2 games card, PCF8563 clock, Wi-Fi (iwd), speaker, debug boot entry | **works** `[V]` (bench 3) |
+| Menu display keeps updating; right-stick X | in progress: display freeze and stick X fail found at bench 3 |
 | Device image built by this repo's own pipeline (S1), Redux frontend (S4) | in progress |
 | Other H700 models, other RG34XX-SP panels; ReduxDS (planned, separate) | not yet |
 
