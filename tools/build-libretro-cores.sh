@@ -86,6 +86,17 @@ while IFS=$'\t' read -r core url pin kind dir mk args so lic _systems; do
     fetch "$url" "$pin" "$src"
     args=${args//@TC@/$TC}   # @TC@ in cores.tsv args = this script's cmake cross toolchain file (hatarib)
     # shellcheck disable=SC2086
+    if [ "$core" = easyrpg ]; then   # EasyRPG Player needs liblcf (EasyRPG, MIT), pinned here, built static
+      lcf=$WORK/src/liblcf; LCF=$WORK/lcf-prefix
+      fetch https://github.com/EasyRPG/liblcf 6854310c3432e553fd4ae672ce861899c80c3bd0 "$lcf"
+      cmake -S "$lcf" -B "$lcf/build-aarch64" -DCMAKE_TOOLCHAIN_FILE="$TC" -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DLIBLCF_WITH_ICU=ON -DLIBLCF_WITH_XML=ON \
+        -DLIBLCF_ENABLE_TOOLS=OFF -DLIBLCF_ENABLE_TESTS=OFF -DLIBLCF_ENABLE_INSTALL=ON -DLIBLCF_UPDATE_MIMEDB=OFF \
+        -DCMAKE_INSTALL_PREFIX="$LCF"
+      cmake --build "$lcf/build-aarch64" -j"$JOBS" && cmake --install "$lcf/build-aarch64"
+      mkdir -p "$OUT/licences/easyrpg"; cp "$lcf/COPYING" "$OUT/licences/easyrpg/liblcf-COPYING"   # the static MIT part must ship its notice
+      args=${args//@LCF@/$LCF}
+    fi
     if [ "$kind" = cmake ]; then
       b=$src/build-aarch64; rm -rf "$b"
       cmake -S "$src/$dir" -B "$b" -DCMAKE_TOOLCHAIN_FILE="$TC" $args

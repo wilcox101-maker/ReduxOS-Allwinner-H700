@@ -27,7 +27,8 @@ permissions:
 
 concurrency:
   group: device-image-${{ github.ref }}
-  cancel-in-progress: true
+  # a push to main must finish its image (main moves often); only superseded PR runs are cancelled
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   kernel:
