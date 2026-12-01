@@ -39,6 +39,8 @@ libubootenv-tool
 rsync
 fdisk
 zstd
+# hwclock for the board RTC (PCF8563, rtc1; R43): bench 3 found it missing (Claudius letter 12-01-m)
+util-linux-extra
 
 # --- storage: exFAT game cards ---
 exfatprogs
