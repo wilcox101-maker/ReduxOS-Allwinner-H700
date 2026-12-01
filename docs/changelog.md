@@ -19,6 +19,11 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   repair on the player's request, no stale mounts after hot-remove ([`games-card.md`](games-card.md)). QEMU only.
 - **R41** boot clock floor (`/usr/lib/clock-epoch`) so `mount` no longer claims fstab was modified. QEMU only.
 
+## Unreleased: S1-CI follow-up (desk)
+- u-boot picks the panel tree for v1 units: PE6 low now boots `sun50i-h700-anbernic-rg34xx-sp-redux-panel.dtb`, so
+  `panel-mipi` binds to the owner's panel file (PANEL-A); PE6 high (v2) stays on the panel-less tree. The CI image job
+  now fails if the kernel's `SHA256SUMS` is missing. From KR's review of #30. Not yet run on a device.
+
 ## Unreleased: REDUXDS-PKG hook (desk/QEMU)
 - Install-time optional apps by display hardware ([`optional-apps.md`](optional-apps.md)): a local package marked
   `dual-screen` is installed when the device has 2+ built-in screens, otherwise listed as available. The public image

@@ -139,7 +139,7 @@ jobs:
           img=$(ls *.img)
           zstd -q -T0 -19 -o "$img.zst" "$img"
           sha256sum "$img" "$img.zst" > "${img%.img}.SHA256SUMS"
-          cp ../kernel-out/SHA256SUMS "${img%.img}.kernel-SHA256SUMS" 2>/dev/null || true
+          cp ../kernel-out/SHA256SUMS "${img%.img}.kernel-SHA256SUMS"
           cp ../u-boot-out/SHA256SUMS "${img%.img}.u-boot-SHA256SUMS"
           { echo "### ReduxOS device image (${{ matrix.dram }}) — CI, not run on hardware"; echo; echo '```'; cat "${img%.img}.SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
