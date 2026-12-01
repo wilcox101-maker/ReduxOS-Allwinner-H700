@@ -24,6 +24,11 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   `dual-screen` is installed when the device has 2+ built-in screens, otherwise listed as available. The public image
   ships no optional package. Not yet run on a device.
 
+## Unreleased: S1-PERMS (desk/QEMU)
+- The frontend user (`player`) may write the panel brightness (`/sys/class/backlight/*/brightness`, group video,
+  nothing else) and owns its state directory `/var/lib/redux` (0750). The codec mixer baseline is set once, so the
+  player's own volume survives reboots. For the S4 frontend (Redux #319). Not yet run on a device.
+
 ## Unreleased: PANEL-A (desk/QEMU)
 - **Panel (PANEL-PATH Option A):** generic MIPI DPI+SPI panel driver by reference; the owner makes the panel file from
   their own stock image (`tools/reduxos-panel-setup`) and `reduxos-panel-install.service` installs it from BOOT

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# S1-PERMS: the frontend (user "player", group video) sets the panel brightness through sysfs
+# (/sys/class/backlight/<dev>/brightness; on the RG34XX-SP the pwm-backlight node is "backlight").
+# Group video may write brightness only; every other backlight attribute stays root-only.
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/usr/bin/chgrp video /sys%p/brightness", RUN+="/usr/bin/chmod 0664 /sys%p/brightness"

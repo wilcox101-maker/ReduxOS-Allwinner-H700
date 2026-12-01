@@ -53,6 +53,9 @@ t "only redux has a sudoers rule" bash -c '! grep -rlsE "^[^#]*ALL" "$R"/etc/sud
 ww=$(find "$R/usr" "$R/etc" "$R/opt" "$R/boot" -xdev \( -type f -o -type d \) -perm -0002 ! -perm -1000 2>/dev/null | sed "s|^$R||" | head -5)
 t "no world-writable file or dir under /usr /etc /opt /boot" test -z "$ww"; [ -z "$ww" ] || echo "        $ww"
 t "uinput only for the input group (0660)" grep -q 'GROUP="input", MODE="0660"' "$R/etc/udev/rules.d/70-reduxos-uinput.rules"
+t "backlight: only brightness, only for group video (S1-PERMS)" bash -c "grep -q 'chgrp video /sys%p/brightness' '$R/etc/udev/rules.d/70-reduxos-backlight.rules' && grep -q 'chmod 0664 /sys%p/brightness' '$R/etc/udev/rules.d/70-reduxos-backlight.rules' && ! grep -qE 'chmod [0-7]*[2367] ' '$R/etc/udev/rules.d/70-reduxos-backlight.rules'"
+t "frontend state dir /var/lib/redux owned by player, not world-accessible (S1-PERMS)" grep -qx 'd /var/lib/redux 0750 player player -' "$R/etc/tmpfiles.d/reduxos-state.conf"
+t "mixer baseline set once, not on every boot (S1-PERMS)" grep -q 'mixer-baseline-done' "$R/usr/local/sbin/reduxos-audio-init.sh"
 # No root service may execute anything from a card (/roms is the games card; /boot is FAT, owner-writable)
 rc=$(grep -rhsE '^\s*Exec[A-Za-z]*=' "$R/etc/systemd/system" "$R/usr/lib/systemd/system" 2>/dev/null | grep -E '(/roms|/boot|/media|/mnt)/' | head -3)
 t "no systemd unit executes code from /roms, /boot, /media or /mnt" test -z "$rc"; [ -z "$rc" ] || echo "        $rc"
