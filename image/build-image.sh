@@ -163,7 +163,9 @@ chmod 0755 "$R"/usr/local/bin/* "$R"/usr/local/sbin/* "$R"/usr/local/libexec/* \
 if [ -n "${KERNEL_DEB:-}" ]; then
 	cp "$KERNEL_DEB" "$R/tmp/kernel.deb" && ch dpkg -i /tmp/kernel.deb && rm -f "$R/tmp/kernel.deb"
 fi
-ch u-boot-update
+# u-boot-update rewrites extlinux.conf; re-run the fallback hook after it so its entries (R40 debug,
+# R8 fallback file) are not lost (the kernel's postinst ran it before this rewrite).
+ch u-boot-update && ch /usr/local/sbin/h700-kernel-fallback
 
 echo "$IMG_DEVICE" > "$R/etc/hostname"; printf '127.0.1.1\t%s\n' "$IMG_DEVICE" >> "$R/etc/hosts"
 printf 'LABEL=rootfs\t/\text4\tdefaults,noatime\t0\t1\nLABEL=BOOT\t/boot\tvfat\tdefaults,noatime,umask=0077\t0\t2\n' > "$R/etc/fstab"

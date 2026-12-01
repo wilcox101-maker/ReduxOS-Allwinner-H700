@@ -83,4 +83,11 @@ echo "== no stock / vendor material"
 t "no stock device-lock strings (deeplayer) in /usr /opt /etc" bash -c '! grep -rlqa -e deeplayer -e debug2_reg2 "$R/usr" "$R/opt" "$R/etc" 2>/dev/null'
 t "no stock vendor apps (*.dge, dmenu.bin)" bash -c '! find "$R" -xdev \( -iname "*.dge" -o -iname "dmenu.bin" \) -print -quit | grep -q .'
 
+echo "== boot line (R40, release blocker)"
+X="$R/boot/extlinux/extlinux.conf"
+dl=$(sed -n 's/^default //p' "$X" 2>/dev/null | head -1)
+da=$(awk -v l="${dl:-l0}" '$1=="label"{f=($2==l)} f&&$1=="append"{sub(/^[ \t]*append /,""); print; exit}' "$X" 2>/dev/null)
+t "default entry is quiet: no earlycon, no loglevel=8/ignore_loglevel ($dl)" bash -c "printf '%s' '$da' | grep -qw quiet && ! printf '%s' '$da' | grep -qE 'earlycon|ignore_loglevel|loglevel=8'"
+t "separate debug entry keeps the bench line (earlycon, loglevel=8, fdtdir)" bash -c "awk '\$1==\"label\"{f=(\$2==\"debug\")} f' '$X' | grep -q 'earlycon=uart8250,mmio32,0x05000000 loglevel=8 ignore_loglevel' && awk '\$1==\"label\"{f=(\$2==\"debug\")} f' '$X' | grep -q fdtdir"
+
 [ "$FAIL" = 0 ] && echo "hardening check: PASS" || { echo "hardening check: FAIL"; exit 1; }
