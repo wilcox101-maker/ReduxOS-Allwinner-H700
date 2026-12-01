@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# reduxos-count-screens: how many BUILT-IN screens this device has, from the display hardware only
+# (never from a model name). Prints "screens=N source=drm|dt".
+#   DRM: connectors of built-in types (DPI, DSI, eDP, LVDS, SPI) listed under /sys/class/drm/card*-*/;
+#        external ports (HDMI, DP, VGA, USB/writeback/virtual) do not count.
+#   DT fallback (no DRM yet, e.g. panel driver not bound): enabled panel nodes in the device tree
+#        (a node whose compatible contains "panel", status absent or "okay").
+# Test roots: REDUX_SYSFS (default /sys), REDUX_DT (default /proc/device-tree).
+set -u
+SYS=${REDUX_SYSFS:-/sys}; DT=${REDUX_DT:-/proc/device-tree}
+n=0
+for c in "$SYS"/class/drm/card*-*; do
+	[ -e "$c" ] || continue
+	t=${c##*/card}; t=${t#*-}; t=${t%-*}	# card0-DPI-1 -> DPI
+	case "$t" in DPI|DSI|eDP|LVDS|SPI) n=$((n + 1)) ;; esac
+done
+if [ "$n" -gt 0 ]; then echo "screens=$n source=drm"; exit 0; fi
+n=0
+if [ -d "$DT" ]; then
+	while IFS= read -r f; do
+		d=${f%/compatible}
+		tr '\0' '\n' < "$f" | grep -q 'panel' || continue
+		[ -e "$d/status" ] && ! tr -d '\0' < "$d/status" | grep -qx 'okay\|ok' && continue
+		n=$((n + 1))
+	done < <(find "$DT" -name compatible 2>/dev/null)
+fi
+echo "screens=$n source=dt"
