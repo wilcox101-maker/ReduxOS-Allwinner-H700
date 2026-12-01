@@ -5,6 +5,9 @@ Device images so far are built in the H700 research repo
 not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Unreleased: hwclock (desk)
+- `util-linux-extra` added so `hwclock` can read and set the board RTC (bench 3 found it missing). Not yet run on a device.
+
 ## Unreleased: R36 ONScripter (desk)
 - ONScripter visual novels (`onsyuri`, ONScripter-Yuri libretro core, GPL-2.0-or-later; Dale 2026-12-01 chose this
   repo). Everything it needs (SDL2 + image/mixer/ttf, FreeType, bzip2, Lua) is a pinned git submodule, so the core
