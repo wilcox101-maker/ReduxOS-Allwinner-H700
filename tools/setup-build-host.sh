@@ -4,7 +4,7 @@
 # desk machine): cross toolchain, image tools, QEMU, the arm64 multiarch -dev packages that
 # tools/build-retroarch.sh and the GLES cores link against, and the aarch64 binfmt handler mmdebstrap uses.
 # Changes the HOST's apt configuration (adds arm64 from ports.ubuntu.com, pins the default sources to the
-# host architecture). Touches no block device. usage: sudo tools/setup-build-host.sh
+# host architecture; on mirror skew also adds Ubuntu's primary amd64 archive). Touches no block device. usage: sudo tools/setup-build-host.sh
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root (apt)" >&2; exit 1; }
 [ "$(dpkg --print-architecture)" = amd64 ] || { echo "expects an amd64 Ubuntu 24.04 host" >&2; exit 2; }
@@ -38,10 +38,33 @@ apt-get install -y -qq --no-install-recommends \
 	pkgconf file curl ca-certificates unzip zstd python3 dpkg-dev \
 	mmdebstrap arch-test genimage dosfstools mtools e2fsprogs fdisk \
 	qemu-user-static binfmt-support qemu-system-arm
-apt-get install -y -qq --no-install-recommends \
-	libdrm-dev:arm64 libgbm-dev:arm64 libegl-dev:arm64 libgles-dev:arm64 libudev-dev:arm64 libasound2-dev:arm64 \
-	libfreetype-dev:arm64 zlib1g-dev:arm64 liblzma-dev:arm64 libavcodec-dev:arm64 libavformat-dev:arm64 \
-	libavutil-dev:arm64 libswscale-dev:arm64 libswresample-dev:arm64
+ARM64_DEV=(libdrm-dev:arm64 libgbm-dev:arm64 libegl-dev:arm64 libgles-dev:arm64 libudev-dev:arm64 libasound2-dev:arm64
+	libfreetype-dev:arm64 zlib1g-dev:arm64 liblzma-dev:arm64 libavcodec-dev:arm64 libavformat-dev:arm64
+	libavutil-dev:arm64 libswscale-dev:arm64 libswresample-dev:arm64)
+# Multi-Arch: same libraries must have one version for amd64 and arm64. ports.ubuntu.com can be ahead of the
+# host's amd64 mirror (CI runners use a cloud mirror that lags; 2026-12-01: libicu74 3.2 on ports, 3.1 on the
+# runner's mirror -> "held broken packages"). If the arm64 set will not install, add Ubuntu's primary amd64
+# archive (same signing key) so apt can lift the amd64 half to the ports version, and try once more.
+if ! apt-get install -y -qq --no-install-recommends "${ARM64_DEV[@]}"; then
+	echo "arm64 -dev set did not install (mirror skew?): adding archive.ubuntu.com/security.ubuntu.com for amd64, retrying" >&2
+	cat > /etc/apt/sources.list.d/reduxos-amd64-primary.sources <<'EOF'
+Types: deb
+URIs: http://archive.ubuntu.com/ubuntu
+Suites: noble-updates
+Components: main universe
+Architectures: amd64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: http://security.ubuntu.com/ubuntu
+Suites: noble-security
+Components: main universe
+Architectures: amd64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+	apt-get update -qq
+	apt-get install -y -qq --no-install-recommends "${ARM64_DEV[@]}"
+fi
 
 # mmdebstrap runs arm64 binaries through binfmt; register it if the package didn't (containers, CI)
 if [ ! -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
