@@ -4,3 +4,5 @@ arm,cortex-a53              # CPU nodes, handled by the architecture code
 cache                       # L2 cache description
 simple-battery              # battery data, read by the charger/fuel-gauge driver
 allwinner,sun20i-d1-hstimer # only selectable on 32-bit ARM; arm64 uses the architected timer (arm,armv8-timer)
+anbernic,rg34xx-sp-panel    # panel: driver withheld until the panel path is decided (init tables are category C, PROVENANCE.md)
+anbernic,rg34xx-sp-v2-panel # newer panel (opt-in tree): same
