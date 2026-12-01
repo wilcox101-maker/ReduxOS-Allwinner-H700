@@ -42,6 +42,8 @@ zstd
 
 # --- storage: exFAT game cards ---
 exfatprogs
+# FAT32 games-card check and repair (fsck.vfat, R39)
+dosfstools
 
 # --- graphics: Mesa Panfrost KMS/GLES only (never mesa-vulkan-drivers) ---
 libegl1

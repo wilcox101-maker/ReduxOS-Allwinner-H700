@@ -1,0 +1,166 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# redux-games-card — the TF2 games card (R39). Mounts the card in the second microSD slot and maps the
+# stock Anbernic layout onto the games root, so an existing stock card works unchanged:
+#   <card>/Roms            -> /roms            (one folder per system, names as in systems.tsv)
+#   <card>/saves_RA        -> /roms/saves      (RetroArch savefile_directory)
+#   <card>/states_RA       -> /roms/states     (RetroArch savestate_directory)
+#   <card>/anbernic/bios   -> /roms/bios       (if the card has it; otherwise <card>/Roms/bios)
+# The whole card is at /mnt/tf2.
+#
+# Rules (master-task-list R39):
+#  (a) no card: /roms is the empty tree on the root filesystem, bound READ-ONLY, so nothing (saves, states,
+#      PortMaster installs) is ever written to the boot card in its place; the frontend shows "no games card".
+#  (b) a card that was not cleanly unmounted (FAT dirty bit, exFAT VolumeDirty, or fsck -n errors) is checked
+#      read-only first and then mounted READ-ONLY; it is repaired only when the user asks (`repair`).
+#  (c) hot-remove: everything under /roms and /mnt/tf2 is unmounted (lazily if busy); no stale mounts stay.
+#
+# usage: redux-games-card attach DEV | detach [DEV] | boot | repair | status
+#   attach/detach are run by reduxos-games-card@.service (udev, on insert/remove); boot by
+#   reduxos-games-card-guard.service; repair by reduxos-games-card-repair.service when the player asks.
+# Written from scratch for ReduxOS. Behaviour reference only (no code taken; that project has no licence):
+# cbepX's Anbernic StockOS MOD v4.0.5 card check/repair and its "no writes to SD1 when SD2 is missing" fix.
+set -u
+ROMS=${REDUX_ROMS:-/roms}
+CARD=${REDUX_CARD:-/mnt/tf2}
+RUN=${REDUX_RUN:-/run/reduxos}
+ST=$RUN/games-card
+USER_NAME=player
+
+say() { echo "redux-games-card: $*"; }
+
+mkdir -p "$RUN"
+exec 9> "$RUN/games-card.lock"
+flock 9
+
+status_get() { [ -f "$ST" ] && sed -n "s/^$1=//p" "$ST" | head -1; }
+status_set() {   # status_set STATE DEV FS MODE REASON
+	printf 'state=%s\ndev=%s\nfs=%s\nmode=%s\nreason=%s\ntime=%s\n' "$1" "$2" "$3" "$4" "$5" "$(date -Is)" > "$ST.tmp" &&
+		mv "$ST.tmp" "$ST"
+	say "state=$1 dev=${2:--} fs=${3:--} mode=${4:--} ${5:+($5)}"
+}
+
+# Every mount at or under /roms and /mnt/tf2, deepest first. Busy mounts are detached lazily: after a
+# hot-remove the device is gone, so the files can't be reached anyway and a lazy unmount is the safe end.
+unmount_all() {
+	local m
+	for _ in 1 2 3 4 5; do
+		mapfile -t ms < <(awk -v a="$ROMS" -v b="$CARD" '{t=$2; gsub(/\\040/," ",t)} t==a || index(t,a"/")==1 || t==b || index(t,b"/")==1 {print t}' /proc/mounts | sort -r)
+		[ ${#ms[@]} -eq 0 ] && return 0
+		for m in "${ms[@]}"; do umount "$m" 2>/dev/null || umount -l "$m" 2>/dev/null; done
+	done
+	awk -v a="$ROMS" -v b="$CARD" '$2==a || $2==b {f=1} END {exit !f}' /proc/mounts && { say "warning: mounts left under $ROMS/$CARD"; return 1; }
+	return 0
+}
+
+rescan() {   # rebuild the playlists (incl. the "Games card" status list) for the frontend
+	[ -d /run/systemd/system ] && systemctl --no-block restart reduxos-playlists.service 2>/dev/null
+	return 0
+}
+
+nocard() {   # (a): the root tree, read-only
+	unmount_all
+	mkdir -p "$ROMS"
+	if mount --bind "$ROMS" "$ROMS" && mount -o remount,bind,ro "$ROMS"; then
+		status_set nocard "" "" ro "${1:-no games card in TF2}"
+	else
+		status_set nocard "" "" error "could not make $ROMS read-only"
+	fi
+}
+
+exfat_dirty() {   # exFAT boot sector VolumeFlags (offset 106): bit 1 VolumeDirty, bit 2 MediaFailure
+	local f
+	f=$(dd if="$1" bs=1 skip=106 count=2 status=none | od -An -tu2 | tr -d ' ')
+	[ -n "$f" ] && [ $((f & 6)) -ne 0 ]
+}
+
+# Returns 0 when the filesystem is clean; prints the reason otherwise. Read-only (-n): never writes.
+check_clean() {   # check_clean DEV FS
+	case "$2" in
+	vfat)
+		fsck.vfat -n "$1" > "$RUN/games-card.fsck" 2>&1 || { echo "fsck.vfat -n: $(grep -m1 -iE 'dirty|error|differ|bad|invalid' "$RUN/games-card.fsck" || echo "rc $?")"; return 1; } ;;
+	exfat)
+		exfat_dirty "$1" && { echo "exFAT volume flagged dirty (not cleanly unmounted)"; return 1; }
+		fsck.exfat -n "$1" > "$RUN/games-card.fsck" 2>&1 || { echo "fsck.exfat -n: $(grep -m1 -iE 'corrupt|error|bad|invalid' "$RUN/games-card.fsck" || echo "errors found")"; return 1; } ;;
+	esac
+	return 0
+}
+
+bind_sub() {   # bind_sub SRC NAME MODE : <card>/SRC -> /roms/NAME
+	local src=$CARD/$1 dst=$ROMS/$2
+	[ "$3" = rw ] && mkdir -p "$src" "$dst" 2>/dev/null
+	[ -d "$src" ] && [ -d "$dst" ] || { say "note: $1 -> $2 not mapped (missing on a read-only card)"; return 0; }
+	mount --bind "$src" "$dst"
+}
+
+attach() {   # attach DEV
+	local dev=$1 fs mode=rw reason="" uid gid opts
+	for _ in $(seq 1 20); do [ -b "$dev" ] && break; sleep 0.5; done
+	[ -b "$dev" ] || { nocard "card $dev disappeared"; rescan; return 0; }
+	fs=$(blkid -p -o value -s TYPE "$dev" 2>/dev/null)
+	case "$fs" in
+	vfat|exfat) ;;
+	*) nocard "card in TF2 is ${fs:-unformatted}, not FAT32/exFAT"; rescan; return 0 ;;
+	esac
+	unmount_all
+	if ! reason=$(check_clean "$dev" "$fs"); then mode=ro; fi
+	uid=$(id -u "$USER_NAME" 2>/dev/null || echo 0); gid=$(id -g "$USER_NAME" 2>/dev/null || echo 0)
+	opts="nosuid,nodev,noatime,uid=$uid,gid=$gid,dmask=0022,fmask=0022"
+	[ "$fs" = vfat ] && opts="$opts,utf8,shortname=mixed,flush,errors=remount-ro"
+	mkdir -p "$CARD"
+	if ! mount -t "$fs" -o "$opts,$mode" "$dev" "$CARD"; then
+		if [ "$mode" = rw ] && mount -t "$fs" -o "$opts,ro" "$dev" "$CARD"; then
+			mode=ro; reason="read-write mount failed"
+		else
+			nocard "could not mount $dev ($fs)"; rescan; return 0
+		fi
+	fi
+	if [ "$mode" = rw ]; then mkdir -p "$CARD/Roms"; fi
+	if [ ! -d "$CARD/Roms" ]; then   # read-only card without a Roms folder: nothing to map
+		umount "$CARD"; nocard "card is read-only and has no Roms folder"
+		status_set nocard "$dev" "$fs" ro "card read-only (${reason:-check failed}) and has no Roms folder"; rescan; return 0
+	fi
+	mount --bind "$CARD/Roms" "$ROMS"
+	bind_sub saves_RA saves "$mode"
+	bind_sub states_RA states "$mode"
+	if [ -d "$CARD/anbernic/bios" ]; then bind_sub anbernic/bios bios "$mode"; else [ "$mode" = rw ] && mkdir -p "$ROMS/bios"; fi
+	if [ "$mode" = rw ]; then
+		REDUX_SETUP_KEEP=1 /usr/local/bin/redux-setup-roms "$ROMS" >/dev/null 2>&1 || say "note: redux-setup-roms on the card failed"
+		status_set mounted "$dev" "$fs" rw ""
+	else
+		status_set dirty "$dev" "$fs" ro "$reason"
+	fi
+	rescan
+}
+
+detach() {   # detach [DEV]: only if DEV is the attached card (or no DEV given)
+	local cur; cur=$(status_get dev)
+	[ -n "${1:-}" ] && [ -n "$cur" ] && [ "$1" != "$cur" ] && { say "detach $1: not the games card ($cur)"; return 0; }
+	nocard "games card removed"
+	rescan
+}
+
+repair() {   # (b): only on the user's request; fsck may change the card
+	local dev fs rc
+	rm -f "$RUN/request/repair"
+	dev=$(status_get dev); fs=$(status_get fs)
+	[ -n "$dev" ] && [ -b "$dev" ] || { say "repair: no games card"; return 1; }
+	unmount_all
+	say "repair: checking $dev ($fs)"
+	case "$fs" in
+	vfat) fsck.vfat -a -w "$dev"; rc=$? ;;
+	exfat) fsck.exfat -y "$dev"; rc=$? ;;
+	*) say "repair: unsupported filesystem $fs"; rc=8 ;;
+	esac
+	say "repair: fsck exit $rc"
+	attach "$dev"
+}
+
+case "${1:-status}" in
+attach) [ -n "${2:-}" ] || { echo "usage: $0 attach DEV" >&2; exit 2; }; attach "$2" ;;
+detach) detach "${2:-}" ;;
+boot)   [ -n "$(status_get state)" ] || { nocard; rescan; } ;;   # no card attached by udev so far
+repair) repair ;;
+status) [ -f "$ST" ] && cat "$ST" || echo "state=unknown" ;;
+*) echo "usage: $0 attach DEV | detach [DEV] | boot | repair | status" >&2; exit 2 ;;
+esac

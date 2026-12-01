@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# R39: the games card. The TF2 slot is the second microSD controller, mmc@4022000 (bench 2: mmc2,
+# "sunxi-mmc 4022000.mmc"). Its first partition (or a partitionless card) holding FAT32 or exFAT is the games
+# card; reduxos-games-card@.service mounts it, and stops (unmounts) when the device goes away.
+# Matched by slot (ID_PATH), never by mmcblk number, so the boot card (TF1, mmc@4020000) is never taken.
+ACTION!="add|change", GOTO="reduxos_games_card_end"
+SUBSYSTEM!="block", GOTO="reduxos_games_card_end"
+ENV{ID_PATH}!="platform-4022000.mmc", GOTO="reduxos_games_card_end"
+ENV{ID_FS_TYPE}!="vfat|exfat", GOTO="reduxos_games_card_end"
+ENV{DEVTYPE}=="partition", ENV{ID_PART_ENTRY_NUMBER}!="1", GOTO="reduxos_games_card_end"
+TAG+="systemd", ENV{SYSTEMD_WANTS}+="reduxos-games-card@%k.service"
+LABEL="reduxos_games_card_end"

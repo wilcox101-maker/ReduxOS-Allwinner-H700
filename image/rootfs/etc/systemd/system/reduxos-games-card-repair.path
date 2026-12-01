@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# R39 (b): the player asks for a games-card repair by creating /run/reduxos/request/repair (the
+# "Repair games card" entry does this). Only the request crosses the privilege boundary: no arguments.
+[Unit]
+Description=ReduxOS games card repair request
+[Path]
+PathExists=/run/reduxos/request/repair
+[Install]
+WantedBy=multi-user.target

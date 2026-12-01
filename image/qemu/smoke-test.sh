@@ -46,9 +46,13 @@ sys=$(val system); [ "$sys" = running ]; check "systemd state is running" $? "${
 # (CI 2026-12-01: root grown on the console, nothing from journalctl -u), so accept either (as H700 R38).
 fb=$( { section firstboot; grep -a 'h700-firstboot: root grown' "$LOG"; } | grep -o -m1 'root grown: [0-9]* -> [0-9]* bytes' || true)
 [ -n "$fb" ]; check "first boot grew the root filesystem" $? "${fb:-no 'root grown' line}"
-root_gib=$(section disk | awk '$1 ~ /^\/dev\/root|^\/dev\/vda2/ {print $2}' | head -1)
+# df's line for / (the root disk is not always vda once the R39 test cards are attached)
+root_gib=$(section disk | awk '$1 ~ /^\/dev\// && $NF == "/" {print $2}' | head -1)
 [[ "$root_gib" =~ ^[2-9]\.?[0-9]*G$ ]]; check "root filesystem is ≥ 2 GiB after growth" $? "${root_gib:-?}"
 has '^== apt: apt [0-9]'; check "apt installed" $? "$(val apt)"
+fst=$(val fstab)
+printf '%s' "$fst" | grep -q 'unchanged=yes newer-than-unit-load=no clock-epoch=2'
+check "fstab unchanged by first boot, not newer than systemd's unit load: no daemon-reload hint (R41)" $? "${fst:-none}"
 svc=$(section services | sed -n 2p)
 [ "$svc" = "active active active active active active" ]
 check "networkd, iwd, earlyoom, resolved, zram, nftables active" $? "${svc:-none}"
@@ -94,6 +98,18 @@ if printf '%s' "$fec" | grep -q 'cores='; then
 else
 	check "frontend core check ran" 1 "no '== fe:' line (python3 or frontend-check.py missing?)"
 fi
+
+# --- TF2 games card (R39): virtio test cards given the TF2 slot path; hot-remove = virtio unbind ---
+r39() { printf '%s\n' "$OUT" | sed -n "s/^== r39-$1: //p" | head -1; }
+for k in "a-boot|no card at boot: /roms read-only, nothing written to root, 'No games card' shown" \
+	 "b-vfat-dirty|dirty FAT32 card mounted read-only, games readable, writes refused" \
+	 "b-vfat-repair|repair only on the player's request, then read-write; saves go to saves_RA" \
+	 "c-vfat-remove|hot-remove (FAT32): no stale mounts, back to the read-only no-card tree" \
+	 "d-exfat|exFAT card read-write, stock layout created (Roms/<SYSTEM>, saves_RA, states_RA)" \
+	 "e-exfat-dirty|exFAT pulled while dirty: reinsert read-only, repair on request, data kept" \
+	 "f-exfat-remove|hot-remove (exFAT): no stale mounts"; do
+	v=$(r39 "${k%%|*}"); [ "${v%% *}" = ok ]; check "games card (R39): ${k#*|}" $? "${v:-no r39-${k%%|*} line}"
+done
 
 # --- kernel + boot menu ---
 kver=$(val kernel)
