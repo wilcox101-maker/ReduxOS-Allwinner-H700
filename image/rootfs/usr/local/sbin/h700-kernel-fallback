@@ -8,16 +8,21 @@ set -eu
 CONF=/boot/extlinux/extlinux.conf; FB=/boot/extlinux/extlinux-fallback.conf
 log() { echo "h700-kernel-fallback: $*"; }
 [ -f "$CONF" ] || { log "no $CONF yet"; exit 0; }
-# Debug entry (R40): the newest kernel with fdtdir, as l0 (so u-boot's PE6 panel selection still applies),
+# Debug entry (R40): the newest kernel, as l0 (so u-boot's PE6 panel selection still applies),
 # with the bench line: early console on the H700 UART and every kernel message. The default stays quiet.
 V=$(sed -n 's|^[ \t]*linux /vmlinuz-||p' "$CONF" | head -1)
 DEBUG_ARGS="earlycon=uart8250,mmio32,0x05000000 loglevel=8 ignore_loglevel"
 APPEND=$(sed -n 's|^[ \t]*append ||p' "$CONF" | head -1)
 DAPPEND="$(printf '%s' "$APPEND" | sed -E 's/(^| )quiet( |$)/ /; s/  +/ /g; s/^ //; s/ $//') $DEBUG_ARGS"
 FDTDIR=$(sed -n 's|^[ \t]*fdtdir ||p' "$CONF" | head -1)
-if [ -n "$V" ] && [ -n "$FDTDIR" ] && ! grep -q '^label debug$' "$CONF"; then
-	printf '\nlabel debug\n\tmenu label l0 debug (UART console, verbose) %s\n\tlinux /vmlinuz-%s\n\tfdtdir %s\n\tappend %s\n' \
-		"$V" "$V" "$FDTDIR" "$DAPPEND" >> "$CONF"
+# fdtdir only if l0 has one (u-boot-menu writes none for a kernel without DTBs, e.g. the CI profile's
+# Ubuntu kernel); the initrd line likewise follows l0.
+INITRD=$(sed -n 's|^[ \t]*initrd ||p' "$CONF" | head -1)
+if [ -n "$V" ] && ! grep -q '^label debug$' "$CONF"; then
+	{ printf '\nlabel debug\n\tmenu label l0 debug (UART console, verbose) %s\n\tlinux /vmlinuz-%s\n' "$V" "$V"
+	  [ -n "$INITRD" ] && printf '\tinitrd %s\n' "$INITRD"
+	  [ -n "$FDTDIR" ] && printf '\tfdtdir %s\n' "$FDTDIR"
+	  printf '\tappend %s\n' "$DAPPEND"; } >> "$CONF"
 	log "debug entry: debug ($V, earlycon + loglevel=8)"
 fi
 # Test-only entry (D1, from H700 bench 2; verbose like debug): the newest kernel with the IOMMU-off tree,
