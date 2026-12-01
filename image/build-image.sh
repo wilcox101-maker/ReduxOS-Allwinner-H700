@@ -194,7 +194,8 @@ G=$(grp video render input audio); ch useradd -m -s /bin/bash -G "${G%,}" player
 ch passwd -l player >/dev/null
 install -m 0644 "$R/etc/reduxos-skel-player/.bash_profile" "$R/home/player/.bash_profile"
 ch chown player:player /home/player/.bash_profile; rm -rf "$R/etc/reduxos-skel-player"
-G=$(grp sudo video render input audio); ch useradd -m -s /bin/bash -G "${G%,}" redux
+# adm: the admin reads the whole journal without sudo (bench 3, Dale 2026-12-01 "yes to prmissions")
+G=$(grp sudo adm video render input audio); ch useradd -m -s /bin/bash -G "${G%,}" redux
 ch passwd -l redux >/dev/null
 printf 'redux ALL=(ALL:ALL) NOPASSWD: ALL\n' > "$R/etc/sudoers.d/60-reduxos-admin"; chmod 0440 "$R/etc/sudoers.d/60-reduxos-admin"
 ch passwd -l root >/dev/null

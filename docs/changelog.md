@@ -7,6 +7,9 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
 ## Unreleased: hwclock (desk)
 - `util-linux-extra` added so `hwclock` can read and set the board RTC (bench 3 found it missing). Not yet run on a device.
+- The admin account `redux` joins `adm` (full journal without sudo), and the shared ALSA dmix is opened `0660` for
+  group `audio`, so the admin can play sound while `player` holds the device (bench 3: `-13 Permission denied`; Dale
+  2026-12-01: yes). `player` is not in `adm`. Not yet run on a device.
 
 ## Unreleased: R36 ONScripter (desk)
 - ONScripter visual novels (`onsyuri`, ONScripter-Yuri libretro core, GPL-2.0-or-later; Dale 2026-12-01 chose this
