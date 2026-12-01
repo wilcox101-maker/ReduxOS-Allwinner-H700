@@ -210,6 +210,11 @@ if [ -n "${CORES_DIR:-}" ]; then
 	for f in "$CORES_DIR"/*_libretro.so; do install -m 0644 "$f" "$LR/"; done
 	[ -d "$CORES_DIR/licences" ] && cp -a "$CORES_DIR/licences/." "$R/usr/share/doc/reduxos-cores/"
 	[ -f "$CORES_DIR/BUILD-SUMMARY.tsv" ] && cp "$CORES_DIR/BUILD-SUMMARY.tsv" "$R/usr/share/doc/reduxos-cores/"
+	# files a core needs in RetroArch's system dir (freej2me-lr.jar); redux-setup-roms copies them to <games>/bios
+	if [ -d "$CORES_DIR/system" ]; then
+		install -d "$R/usr/share/reduxos/system"
+		for f in "$CORES_DIR"/system/*; do install -m 0644 "$f" "$R/usr/share/reduxos/system/"; done
+	fi
 	echo "injected $(ls "$CORES_DIR"/*_libretro.so | wc -l) source-built cores"
 fi
 if [ -n "${PORTMASTER_ZIP:-}" ]; then
@@ -227,6 +232,8 @@ export IMG_HERE="$HERE" IMG_ROOT="$ROOT" IMG_DEVICE="$DEVICE" IMG_OUT="$OUT"
 export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}"
 
 log "1. rootfs ($SUITE, $(echo "$PKGS" | tr , '\n' | wc -l) packages requested, kernel: $KMODE, device: $DEVICE)"
+# man pages are excluded, but openjdk's postinst registers java.1.gz with update-alternatives, which needs
+# /usr/share/man/man1 to exist (Debian #863199); the empty dir is created first.
 # /boot is a separate tmpfs while packages install, so u-boot-menu sees a separate /boot (as on the
 # card) and writes FAT-relative paths; its content becomes the FAT partition.
 mmdebstrap --variant=minbase --arch=arm64 --components=main,universe \
@@ -238,6 +245,7 @@ mmdebstrap --variant=minbase --arch=arm64 --components=main,universe \
   --dpkgopt='force-confdef' --dpkgopt='force-confold' \
   --setup-hook='mkdir -p "$1/boot" && mount -t tmpfs -o size=512m h700boot "$1/boot"' \
   --setup-hook='mkdir -p "$1/etc/kernel" && printf "do_symlinks = no\n" > "$1/etc/kernel-img.conf"' \
+  --setup-hook='mkdir -p "$1/usr/share/man/man1"' \
   "${INITRD_HOOK[@]}" \
   --setup-hook="mkdir -p \"\$1/etc/default\" && sed 's|@ROOT@|$ROOT|' '$HERE/rootfs/etc/default/u-boot' > \"\$1/etc/default/u-boot\"" \
   --customize-hook="'$CUSTOMIZE' \"\$1\"" \

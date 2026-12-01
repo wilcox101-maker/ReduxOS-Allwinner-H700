@@ -48,7 +48,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
 	build-essential gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu cmake make git \
 	pkgconf file curl ca-certificates unzip zstd python3 dpkg-dev \
-	mmdebstrap arch-test genimage dosfstools exfatprogs mtools e2fsprogs fdisk \
+	mmdebstrap arch-test genimage dosfstools exfatprogs mtools e2fsprogs fdisk ant openjdk-17-jdk-headless \
 	qemu-user-static binfmt-support qemu-system-arm
 ARM64_DEV=(libdrm-dev:arm64 libgbm-dev:arm64 libegl-dev:arm64 libgles-dev:arm64 libudev-dev:arm64 libasound2-dev:arm64
 	libfreetype-dev:arm64 zlib1g-dev:arm64 liblzma-dev:arm64 libavcodec-dev:arm64 libavformat-dev:arm64

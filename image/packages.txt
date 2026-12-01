@@ -44,6 +44,8 @@ zstd
 exfatprogs
 # FAT32 games-card check and repair (fsck.vfat, R39)
 dosfstools
+# Java ME games: freej2me runs its Java half on this headless JRE (Dale 2026-12-01: "Just add it"; ~190 MB)
+openjdk-17-jre-headless
 
 # --- graphics: Mesa Panfrost KMS/GLES only (never mesa-vulkan-drivers) ---
 libegl1

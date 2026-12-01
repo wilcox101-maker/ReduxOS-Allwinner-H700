@@ -84,6 +84,7 @@ while IFS=$'\t' read -r core url pin kind dir mk args so lic _systems; do
   (
     set -e
     fetch "$url" "$pin" "$src"
+    args=${args//@TC@/$TC}   # @TC@ in cores.tsv args = this script's cmake cross toolchain file (hatarib)
     # shellcheck disable=SC2086
     if [ "$kind" = cmake ]; then
       b=$src/build-aarch64; rm -rf "$b"
@@ -91,7 +92,11 @@ while IFS=$'\t' read -r core url pin kind dir mk args so lic _systems; do
       cmake --build "$b" -j"$JOBS"
     else
       make -C "$src/$dir" -f "$mk" $args clean >/dev/null 2>&1 || true   # vice: one tree, two EMUTYPEs
-      make -C "$src/$dir" -f "$mk" $args CC=$T-gcc CXX=$T-g++ AR=$T-ar AS=$T-as\
+      if [ "$core" = freej2me ]; then   # its Java half: freej2me-lr.jar (system dir), built with ant + a JDK
+        command -v ant >/dev/null || { echo "freej2me needs ant + a JDK on the build host" >&2; exit 1; }
+        (cd "$src" && ant -q) && install -D -m 0644 "$src/build/freej2me-lr.jar" "$OUT/system/freej2me-lr.jar"
+      fi
+      make -C "$src/$dir" -f "$mk" $args CC=$T-gcc CXX=$T-g++ AR=$T-ar AS=$T-as RANLIB=$T-ranlib \
         STRIP=$T-strip -j"$JOBS"
     fi
   ) < /dev/null > "$log" 2>&1   # stdin closed: make/git must not eat the cores.tsv lines
