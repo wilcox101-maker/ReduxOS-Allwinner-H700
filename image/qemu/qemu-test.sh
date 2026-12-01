@@ -24,6 +24,10 @@ dd if="$W/disk.img" of="$W/p2" bs=512 skip="$P2" count="$P2SIZE" status=none
 inject() { debugfs -w -R "write $1 $2" "$W/p2" >/dev/null 2>&1; debugfs -w -R "sif $2 mode 0100755" "$W/p2" >/dev/null 2>&1; }
 inject "$HERE/guest-check" /usr/local/sbin/guest-check
 inject "$HERE/frontend-check.py" /usr/local/sbin/frontend-check.py
+inject "$HERE/r39-check" /usr/local/sbin/r39-check
+# R41: the image's fstab, to prove first boot leaves it unchanged
+debugfs -R "cat /etc/fstab" "$W/p2" 2>/dev/null | sha256sum | cut -c1-64 > "$W/fstab.sha"
+debugfs -w -R "write $W/fstab.sha /usr/local/sbin/r41-fstab.sha" "$W/p2" >/dev/null 2>&1
 # PANEL-A: a SYNTHETIC panel file (header only, no init data; not stock-derived) on the copy's BOOT
 # partition, to show first boot installs it. QEMU has no SPI panel, so binding is a bench row.
 { printf 'PANEL-FIRMWARE\0\001'; head -c 96 /dev/zero; } > "$W/test.panel"
@@ -34,10 +38,23 @@ debugfs -w -R "write $W/guest-check.service /etc/systemd/system/guest-check.serv
 debugfs -w -R "symlink /etc/systemd/system/multi-user.target.wants/guest-check.service /etc/systemd/system/guest-check.service" "$W/p2" >/dev/null 2>&1
 dd if="$W/p2" of="$W/disk.img" bs=512 seek="$P2" conv=notrunc status=none
 APPEND=$(mtype -i "$FAT" ::/extlinux/extlinux.conf | awk '/^[ \t]*append/{sub(/^[ \t]*append /,""); print; exit}' | sed 's/console=ttyS0,115200/console=ttyAMA0/; s/ quiet//')
+# R39: two test "games cards" for r39-check (virtio disks; r39-check gives them the TF2 slot path).
+#  tf2vfat : MBR, partition 1 FAT32 label TF2, stock layout (Roms/GBA/test.gba, saves_RA, states_RA), dirty bit set
+#  tf2exfat: partitionless exFAT label TF2, empty, clean
+for t in mkfs.vfat mkfs.exfat mmd; do command -v "$t" >/dev/null || { echo "missing host tool: $t" >&2; exit 2; }; done
+truncate -s 255M "$W/c1p"; mkfs.vfat -F 32 -n TF2 "$W/c1p" >/dev/null
+mmd -i "$W/c1p" ::/Roms ::/Roms/GBA ::/saves_RA ::/states_RA; printf 'r39\n' > "$W/t.gba"; mcopy -i "$W/c1p" "$W/t.gba" ::/Roms/GBA/test.gba
+printf '\x01' | dd of="$W/c1p" bs=1 seek=$((0x41)) count=1 conv=notrunc status=none   # FAT32 dirty bit (as after a power loss)
+truncate -s 256M "$W/card-vfat.img"; echo 'start=2048, type=c' | sfdisk -q "$W/card-vfat.img"
+dd if="$W/c1p" of="$W/card-vfat.img" bs=1M seek=1 conv=notrunc status=none; rm -f "$W/c1p"
+truncate -s 256M "$W/card-exfat.img"; mkfs.exfat -L TF2 "$W/card-exfat.img" >/dev/null
+CARDS=(-drive "file=$W/card-vfat.img,format=raw,if=none,id=c1" -device virtio-blk-device,drive=c1,serial=tf2vfat
+       -drive "file=$W/card-exfat.img,format=raw,if=none,id=c2" -device virtio-blk-device,drive=c2,serial=tf2exfat)
 OUTLOG="${IMG%.img}.qemu-$MB.log"
 echo "kernel $K${INITRD:+, initrd $I}; append: $APPEND"
-timeout 2400 qemu-system-aarch64 -M virt -cpu cortex-a53 -smp 4 -m "$MB" -nographic -no-reboot \
+# R41: start the guest clock where the device's sun6i RTC starts (bench 1: 1970-02-10), not at the host's time.
+timeout 3600 qemu-system-aarch64 -M virt -cpu cortex-a53 -smp 4 -m "$MB" -nographic -no-reboot -rtc base=1970-02-10T11:00:51 \
   -kernel "$W/vmlinuz" "${INITRD[@]}" -append "$APPEND" \
-  -drive "file=$W/disk.img,format=raw,if=none,id=hd0" -device virtio-blk-device,drive=hd0 \
+  -drive "file=$W/disk.img,format=raw,if=none,id=hd0" -device virtio-blk-device,drive=hd0,serial=root "${CARDS[@]}" \
   -netdev user,id=n0 -device virtio-net-device,netdev=n0 > "$OUTLOG" 2>&1 || true
 echo "log: $OUTLOG"

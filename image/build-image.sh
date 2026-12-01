@@ -169,12 +169,18 @@ ch u-boot-update && ch /usr/local/sbin/h700-kernel-fallback
 
 echo "$IMG_DEVICE" > "$R/etc/hostname"; printf '127.0.1.1\t%s\n' "$IMG_DEVICE" >> "$R/etc/hosts"
 printf 'LABEL=rootfs\t/\text4\tdefaults,noatime\t0\t1\nLABEL=BOOT\t/boot\tvfat\tdefaults,noatime,umask=0077\t0\t2\n' > "$R/etc/fstab"
+# R41: the device boots with its clock at 1970 (sun6i RTC), which systemd only advances to its own build date, older
+# than /etc/fstab: mount then claims "fstab has been modified" though nothing edited it. /usr/lib/clock-epoch
+# (systemd >= 247) moves the boot clock to the image date; fstab gets the same time, so systemd's unit-load stamp
+# is always newer.
+: > "$R/usr/lib/clock-epoch" && touch -d "@$SOURCE_DATE_EPOCH" "$R/usr/lib/clock-epoch" "$R/etc/fstab"
 printf '[Match]\nName=en* eth*\n[Network]\nDHCP=yes\n' > "$R/etc/systemd/network/20-wired.network"
 mkdir -p "$R/etc/iwd"
 printf '[General]\nEnableNetworkConfiguration=true\n[Network]\nNameResolvingService=systemd\n' > "$R/etc/iwd/main.conf"
 
 ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.service h700-boot-ok.service \
 	triggerhappy.service reduxos-audio-init.service reduxos-roms-setup.service reduxos-playlists.service \
+	reduxos-games-card-guard.service reduxos-games-card-repair.path \
 	reduxos-panel-install.service
 # SSH is off until the owner provisions a key (h700-firstboot); no fetches of motd.ubuntu.com
 ch systemctl disable ssh.service ssh.socket 2>/dev/null || true

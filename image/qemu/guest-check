@@ -6,7 +6,9 @@ sleep 30
 echo "GCBEGIN"
 echo "== system: $(systemctl is-system-running)"; systemctl --failed --no-legend --plain
 echo "== firstboot"; { journalctl -b -u h700-firstboot --no-pager -o cat; journalctl -b -t h700-firstboot --no-pager -o cat; } 2>/dev/null | sort -u | tail -6
-echo "== disk"; lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS /dev/vda; df -h / /boot | tail -2
+RD=/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -1)	# R39: the test cards are extra virtio disks
+echo "== fstab: unchanged=$( [ "$(sha256sum < /etc/fstab | cut -c1-64)" = "$(cat /usr/local/sbin/r41-fstab.sha 2>/dev/null)" ] && echo yes || echo no) newer-than-unit-load=$( [ /etc/fstab -nt /run/systemd/systemd-units-load ] && echo yes || echo no) clock-epoch=$(date -u -r /usr/lib/clock-epoch +%F 2>/dev/null || echo none)"
+echo "== disk"; lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS "$RD"; df -h / /boot | tail -2
 echo "== ssh host keys: $(ls /etc/ssh/ssh_host_*_key 2>/dev/null | wc -l)"
 echo "== machine-id: $(cat /etc/machine-id)"
 echo "== apt: $(apt --version 2>&1 | head -1)"
@@ -19,6 +21,7 @@ echo "== creds: root=$(passwd -S root | awk '{print $2}') player=$(passwd -S pla
 echo "== frontend: player=$(getent passwd player >/dev/null && echo yes || echo no) ra=$(command -v retroarch >/dev/null && echo yes || echo no) cores=$(ls /usr/lib/aarch64-linux-gnu/libretro/*.so 2>/dev/null | wc -l) autologin=$(grep -ho 'autologin player' /etc/systemd/system/getty@tty1.service.d/*.conf 2>/dev/null | head -1) thd=$(systemctl is-active triggerhappy) audio=$(systemctl is-active reduxos-audio-init)"
 echo "== ra-closure: $(ldd "$(command -v retroarch)" 2>/dev/null | awk '{print $1}' | grep -E 'Qt[56]|libX|libxcb|wayland|pulse|jack|SDL|vulkan' | tr '\n' ' ')"
 command -v python3 >/dev/null && [ -x /usr/local/sbin/frontend-check.py ] && timeout 900 /usr/local/sbin/frontend-check.py 2>&1 | grep "^== fe"
+[ -x /usr/local/sbin/r39-check ] && timeout 1500 /usr/local/sbin/r39-check 2>&1 | grep "^== r39"
 echo "== ra-features: $(retroarch --features 2>/dev/null | tr -d ' \t' | grep -iE '^(KMS|EGL|OpenGLES|udev|ALSA|FFmpeg|Qt|X11|Wayland|PulseAudio|JACK|SDL2?|Vulkan)[^:]*:' | tr '\n' ' ')"
 echo "== kernel: $(uname -r)"; cat /proc/cmdline
 echo "== extlinux"; grep -E '^\s*(linux|fdtdir|fdt|append)' /boot/extlinux/extlinux.conf | head -4

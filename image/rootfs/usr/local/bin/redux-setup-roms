@@ -10,7 +10,7 @@ T=${1:-/roms}
 [ -f "$SYS" ] || { echo "missing $SYS" >&2; exit 1; }
 mkdir -p "$T/bios" || { echo "cannot write $T" >&2; exit 1; }
 # BIOS folder: README for redux-bios-check.
-cat > "$T/bios/README.txt" <<TXT
+[ "${REDUX_SETUP_KEEP:-0}" = 1 ] && [ -e "$T/bios/README.txt" ] || cat > "$T/bios/README.txt" <<TXT
 Drop BIOS files here (flat, exact filenames). Then run:  redux-bios-check
 This folder is RetroArch's "system" directory. No BIOS is shipped: add your own,
 legally obtained. Optional: list "filename<TAB>md5" lines in bios-reference.tsv
@@ -20,6 +20,8 @@ n=0
 while IFS=$'\t' read -r folder label core bios exts; do
   case "$folder" in ''|\#*) continue;; esac
   d="$T/$folder"; mkdir -p "$d"; n=$((n+1))
+  # R39: on a user's games card, add a README only where none exists (no rewrite of 50+ files each insert)
+  [ "${REDUX_SETUP_KEEP:-0}" = 1 ] && [ -e "$d/README.txt" ] && continue
   { echo "$label"
     echo "Default core/engine: $core"
     echo "Extensions: $exts"

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# R39 (b): repair the games card (fsck.vfat -a / fsck.exfat -y) on the player's request, then remount.
+[Unit]
+Description=ReduxOS games card repair (on request)
+ConditionPathExists=/usr/local/sbin/redux-games-card
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/redux-games-card repair
+TimeoutStartSec=30min
