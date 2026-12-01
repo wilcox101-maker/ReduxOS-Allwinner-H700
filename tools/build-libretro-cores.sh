@@ -94,7 +94,7 @@ while IFS=$'\t' read -r core url pin kind dir mk args so lic _systems; do
         -DLIBLCF_ENABLE_TOOLS=OFF -DLIBLCF_ENABLE_TESTS=OFF -DLIBLCF_ENABLE_INSTALL=ON -DLIBLCF_UPDATE_MIMEDB=OFF \
         -DCMAKE_INSTALL_PREFIX="$LCF"
       cmake --build "$lcf/build-aarch64" -j"$JOBS" && cmake --install "$lcf/build-aarch64"
-      mkdir -p "$OUT/licences/easyrpg"; cp "$lcf/COPYING" "$OUT/licences/easyrpg/liblcf-COPYING" 2>/dev/null || true
+      mkdir -p "$OUT/licences/easyrpg"; cp "$lcf/COPYING" "$OUT/licences/easyrpg/liblcf-COPYING"   # the static MIT part must ship its notice
       args=${args//@LCF@/$LCF}
     fi
     if [ "$kind" = cmake ]; then
