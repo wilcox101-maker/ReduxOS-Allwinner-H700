@@ -5,7 +5,13 @@ screen hardware is detected otherwise make it available to be installed if user 
 between the image (root side, DR) and the frontend (user side, Owner). It names no package's code: an optional package is a local
 `.deb` the image may carry. **No public ReduxOS image or release carries ReduxDS** until Dale decides to publish it.
 
-Status: **desk design.** Nothing here is built or run yet.
+Status: **desk design, partly superseded.** The first-boot half is built as DR's hook (#32): see
+[`optional-apps.md`](optional-apps.md). **Where the two differ, `optional-apps.md` wins:** the auto-install marker is the
+`.deb` control field `X-ReduxOS-Auto-Install: dual-screen` (not a `.rule` file), and the state is one file,
+`/var/lib/reduxos/optional-apps.tsv` (`package<TAB>installed|available<TAB>reason`), not per-package `.state` files.
+Still open from this page: the **install-on-request** path below (`/run/reduxos/request/install-<package>`, answered by a
+root unit that writes `installing` / `installed` / `failed <reason>` into the same `.tsv`). The frontend reads the `.tsv`
+(Redux #322).
 
 ## Where things are
 | Path | Who writes it | What it is |
