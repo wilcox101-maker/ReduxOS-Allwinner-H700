@@ -5,7 +5,7 @@
 sleep 30
 echo "GCBEGIN"
 echo "== system: $(systemctl is-system-running)"; systemctl --failed --no-legend --plain
-echo "== firstboot"; journalctl -b -u h700-firstboot --no-pager -o cat | tail -6
+echo "== firstboot"; { journalctl -b -u h700-firstboot --no-pager -o cat; journalctl -b -t h700-firstboot --no-pager -o cat; } 2>/dev/null | sort -u | tail -6
 echo "== disk"; lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS /dev/vda; df -h / /boot | tail -2
 echo "== ssh host keys: $(ls /etc/ssh/ssh_host_*_key 2>/dev/null | wc -l)"
 echo "== machine-id: $(cat /etc/machine-id)"
