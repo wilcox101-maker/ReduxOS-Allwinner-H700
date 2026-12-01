@@ -134,10 +134,10 @@ jobs:
       - name: Compress + checksums
         if: steps.want.outputs.go == '1'
         run: |
+          sudo chown "$(id -u):$(id -g)" "$OUT" "$OUT"/*.img "$OUT"/*.tsv "$OUT"/*.txt 2>/dev/null || true
           cd "$OUT"
           img=$(ls *.img)
-          sudo zstd -q -T0 -19 -o "$img.zst" "$img"
-          sudo chown "$(id -u)" "$img.zst"
+          zstd -q -T0 -19 -o "$img.zst" "$img"
           sha256sum "$img" "$img.zst" > "${img%.img}.SHA256SUMS"
           cp ../kernel-out/SHA256SUMS "${img%.img}.kernel-SHA256SUMS" 2>/dev/null || true
           cp ../u-boot-out/SHA256SUMS "${img%.img}.u-boot-SHA256SUMS"
