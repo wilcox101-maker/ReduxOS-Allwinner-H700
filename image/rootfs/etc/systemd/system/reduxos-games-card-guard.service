@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# R39 (a): if no games card was found at boot, bind the root-filesystem /roms tree read-only, so nothing is
+# ever written to the boot card in the games card's place, and show "no games card" in the frontend.
+[Unit]
+Description=ReduxOS games card: no-card guard (TF2)
+After=local-fs.target reduxos-roms-setup.service systemd-udev-trigger.service
+Before=reduxos-playlists.service getty@tty1.service
+ConditionPathExists=/usr/local/sbin/redux-games-card
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/redux-games-card boot
+[Install]
+WantedBy=multi-user.target

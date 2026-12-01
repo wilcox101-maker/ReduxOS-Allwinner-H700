@@ -34,4 +34,20 @@ while IFS=$'\t' read -r folder label core bios exts; do
     printf '  ]\n}\n'; } > "$out.tmp" && mv "$out.tmp" "$out"
   total=$((total+n)); lists=$((lists+1))
 done < "$SYS"
-echo "redux-scan-roms: $total games in $lists playlists ($PL)"
+# R39: a "Games card" list whenever the TF2 card isn't mounted normally: "No games card", or a read-only
+# card that needs a check (status + "Repair games card"). Entries run through the redux_exec launcher core.
+gc="$PL/ReduxOS - Games card.lpl"; st=$(sed -n 's/^state=//p' "${REDUX_CARD_STATUS:-/run/reduxos/games-card}" 2>/dev/null)
+xc=$CORES/redux_exec_libretro.so; A=${REDUX_CARD_APPS:-/usr/share/reduxos/card-apps}
+case "$st" in
+  nocard) ents=("No games card") ;;
+  dirty)  ents=("Games card status" "Repair games card") ;;
+  *)      ents=() ;;
+esac
+if [ ${#ents[@]} -gt 0 ] && [ -f "$xc" ]; then
+  { printf '{\n  "version": "1.5",\n  "default_core_path": "%s",\n  "default_core_name": "redux_exec",\n  "items": [\n' "$xc"
+    for i in "${!ents[@]}"; do
+      printf '    {"path": "%s", "label": "%s", "core_path": "%s", "core_name": "redux_exec", "crc32": "DETECT", "db_name": "ReduxOS - Games card.lpl"}' \
+        "$(esc "$A/${ents[$i]}.sh")" "$(esc "${ents[$i]}")" "$xc"; [ "$i" -lt $((${#ents[@]}-1)) ] && printf ','; printf '\n'
+    done; printf '  ]\n}\n'; } > "$gc.tmp" && mv "$gc.tmp" "$gc"
+else rm -f "$gc"; fi
+echo "redux-scan-roms: $total games in $lists playlists ($PL)${st:+; games card: $st}"
