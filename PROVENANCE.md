@@ -84,6 +84,8 @@ not be published as a ReduxOS release (`check-licences.sh` fails unless `ALLOW_N
 | `flycast` | [flyinghead/flycast](https://github.com/flyinghead/flycast) | `6ab783f3be291894b9962523f381dd22b82f52d0` | GPL-2.0 | public | DREAMCAST;NAOMI |
 | `ppsspp` | [hrydgard/ppsspp](https://github.com/hrydgard/ppsspp) | `77106069bf68fd80d4a7a5a519ae9d06b5677c4b` | GPL-2.0 | public | PSP |
 | `pcsx_rearmed` | [libretro/pcsx_rearmed](https://github.com/libretro/pcsx_rearmed) | `7b0e8f8fadfbce3d170d195b9d9eecaabfa08c8e` | GPL-2.0 | public | PS |
+| `hatarib` | [bbbradsmith/hatariB](https://github.com/bbbradsmith/hatariB) (Hatari + EmuTOS + SDL2 + zlib, built in) | `793b4e009125c2549a27b6c63ef43d0d929b6494` | GPL-2.0 | public | ATARIST |
+| `yabasanshiro` | [libretro/yabause](https://github.com/libretro/yabause) branch `yabasanshiro` | `10f50efbbfed745757ce20d34ced7c80f06c68dd` | GPL-2.0 | public | SATURN |
 
 ReduxOS is an independent project and is **not** affiliated with or endorsed by Allwinner, Anbernic, or
 Canonical/Ubuntu. "Ubuntu" is a trademark of Canonical Ltd.; used here descriptively to identify the base.

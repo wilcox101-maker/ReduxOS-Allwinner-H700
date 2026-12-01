@@ -8,7 +8,7 @@
 # licence: SPDX id, or "nc (...)" for a NON-COMMERCIAL licence. nc cores are SKIPPED unless
 #   tools/build-libretro-cores.sh --include-nc is given (private builds only): an image carrying one
 #   may not be published as a ReduxOS release, and tools/check-licences.sh fails on it unless ALLOW_NC=1.
-# kind: make = make -C <dir> -f <makefile> <args>;  cmake = cmake -S <dir> <args> + build
+# kind: make = make -C <dir> -f <makefile> <args> (@TC@ in args = the cmake cross toolchain file);  cmake = cmake -S <dir> <args> + build
 # so:   the produced file, relative to the source root (or to the cmake build dir for kind=cmake)
 #core	repo	pin	kind	dir	makefile	args	so	licence	systems
 stella2014	https://github.com/libretro/stella2014-libretro	7d1361e407e63f29e52892655069e5fb4096e691	make	.	Makefile	platform=unix	stella2014_libretro.so	GPL-2.0	A2600
@@ -34,3 +34,5 @@ fbneo	https://github.com/libretro/FBNeo	84b9ef052091b8c0885a479f444ae08bd840bc4c
 flycast	https://github.com/flyinghead/flycast	6ab783f3be291894b9962523f381dd22b82f52d0	cmake	.	-	-DLIBRETRO=ON -DUSE_GLES=ON -DUSE_VULKAN=OFF -DCMAKE_BUILD_TYPE=Release	flycast_libretro.so	GPL-2.0	DREAMCAST;NAOMI
 ppsspp	https://github.com/hrydgard/ppsspp	77106069bf68fd80d4a7a5a519ae9d06b5677c4b	cmake	.	-	-DLIBRETRO=ON -DUSING_GLES2=ON -DUSING_EGL=OFF -DUSE_FFMPEG=ON -DUSE_SYSTEM_FFMPEG=OFF -DUSE_DISCORD=OFF -DUSE_MINIUPNPC=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-as-needed,-lGLESv2	lib/ppsspp_libretro.so	GPL-2.0	PSP
 pcsx_rearmed	https://github.com/libretro/pcsx_rearmed	7b0e8f8fadfbce3d170d195b9d9eecaabfa08c8e	make	.	Makefile.libretro	platform=unix	pcsx_rearmed_libretro.so	GPL-2.0	PS
+hatarib	https://github.com/bbbradsmith/hatariB	793b4e009125c2549a27b6c63ef43d0d929b6494	make	.	makefile.libretro	platform=unix CMAKEFLAGS_EXTRA=-DCMAKE_TOOLCHAIN_FILE=@TC@ WERROR=-Wl,--no-as-needed	hatarib_libretro.so	GPL-2.0	ATARIST
+yabasanshiro	https://github.com/libretro/yabause	10f50efbbfed745757ce20d34ced7c80f06c68dd	make	yabause/src/libretro	Makefile	platform=arm64_cortex_a53_gles3	yabause/src/libretro/yabasanshiro_libretro.so	GPL-2.0	SATURN
