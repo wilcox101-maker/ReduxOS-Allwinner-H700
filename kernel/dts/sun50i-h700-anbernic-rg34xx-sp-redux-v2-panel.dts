@@ -11,5 +11,5 @@
 #include "sun50i-h700-redux-display.dtsi"
 
 &redux_panel {
-	compatible = "anbernic,rg34xx-sp-v2-panel";
+	compatible = "anbernic,rg34xx-sp-v2-panel", "panel-mipi-dpi-spi";
 };

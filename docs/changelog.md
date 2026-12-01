@@ -5,6 +5,11 @@ Device images so far are built in the H700 research repo
 not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Unreleased: PANEL-A (desk/QEMU)
+- **Panel (PANEL-PATH Option A):** generic MIPI DPI+SPI panel driver by reference; the owner makes the panel file from
+  their own stock image (`tools/reduxos-panel-setup`) and `reduxos-panel-install.service` installs it from BOOT
+  ([`panel.md`](panel.md)). No panel table in the repository or the image. Not yet run on a device.
+
 ## R33.1 — 2026-11-30 (bench 2, debug card) — first light
 - **Image:** `reduxos-r33.1-c2232fe-lpddr4.img`, built from H700 `c2232fe` (PR #80, merged `47b768b`).
   sha256 `.img` `08bd541fcd9f81a244fa70ac7c338270d0f21a87d6ac2659fb48cb3830f00e4d`;

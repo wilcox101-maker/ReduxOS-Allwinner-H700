@@ -57,6 +57,9 @@ t "uinput only for the input group (0660)" grep -q 'GROUP="input", MODE="0660"' 
 rc=$(grep -rhsE '^\s*Exec[A-Za-z]*=' "$R/etc/systemd/system" "$R/usr/lib/systemd/system" 2>/dev/null | grep -E '(/roms|/boot|/media|/mnt)/' | head -3)
 t "no systemd unit executes code from /roms, /boot, /media or /mnt" test -z "$rc"; [ -z "$rc" ] || echo "        $rc"
 t "launcher only accepts card scripts as the unprivileged player" grep -q '/roms/PORTS/\*|/roms/APPS/\*|/opt/tools/PortMaster/\*) ;;' "$R/usr/local/bin/redux-launch"
+echo "== panel (PANEL-PATH Option A)"
+t "panel-file installer present and enabled" bash -c "test -x '$R/usr/local/sbin/reduxos-panel-install' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-panel-install.service'"
+t "no panel file shipped (made by the owner from their own stock card)" bash -c "! find '$R' -xdev -name '*.panel' | grep -q ."
 # uids are compared numerically: the host's user names are not the image's
 t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ "$(stat -c %u "$R/opt/tools/PortMaster")" = "$(awk -F: '"'"'$1=="player"{print $3}'"'"' "$R/etc/passwd")" ]'
 

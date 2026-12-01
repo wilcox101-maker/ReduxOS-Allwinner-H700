@@ -174,7 +174,8 @@ mkdir -p "$R/etc/iwd"
 printf '[General]\nEnableNetworkConfiguration=true\n[Network]\nNameResolvingService=systemd\n' > "$R/etc/iwd/main.conf"
 
 ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.service h700-boot-ok.service \
-	triggerhappy.service reduxos-audio-init.service reduxos-roms-setup.service reduxos-playlists.service
+	triggerhappy.service reduxos-audio-init.service reduxos-roms-setup.service reduxos-playlists.service \
+	reduxos-panel-install.service
 # SSH is off until the owner provisions a key (h700-firstboot); no fetches of motd.ubuntu.com
 ch systemctl disable ssh.service ssh.socket 2>/dev/null || true
 ch systemctl disable motd-news.timer e2scrub_all.timer e2scrub_reap.service 2>/dev/null || true

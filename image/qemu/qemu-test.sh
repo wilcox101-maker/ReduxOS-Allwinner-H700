@@ -24,6 +24,11 @@ dd if="$W/disk.img" of="$W/p2" bs=512 skip="$P2" count="$P2SIZE" status=none
 inject() { debugfs -w -R "write $1 $2" "$W/p2" >/dev/null 2>&1; debugfs -w -R "sif $2 mode 0100755" "$W/p2" >/dev/null 2>&1; }
 inject "$HERE/guest-check" /usr/local/sbin/guest-check
 inject "$HERE/frontend-check.py" /usr/local/sbin/frontend-check.py
+# PANEL-A: a SYNTHETIC panel file (header only, no init data; not stock-derived) on the copy's BOOT
+# partition, to show first boot installs it. QEMU has no SPI panel, so binding is a bench row.
+{ printf 'PANEL-FIRMWARE\0\001'; head -c 96 /dev/zero; } > "$W/test.panel"
+mmd -i "$FAT" ::/reduxos ::/reduxos/panels 2>/dev/null || mmd -i "$FAT" ::/reduxos/panels 2>/dev/null || true
+mcopy -o -i "$FAT" "$W/test.panel" "::/reduxos/panels/anbernic,rg34xx-sp-panel.panel"
 printf '[Unit]\nAfter=multi-user.target\n[Service]\nType=simple\nExecStart=/usr/local/sbin/guest-check\nStandardOutput=journal+console\n[Install]\nWantedBy=multi-user.target\n' > "$W/guest-check.service"
 debugfs -w -R "write $W/guest-check.service /etc/systemd/system/guest-check.service" "$W/p2" >/dev/null 2>&1
 debugfs -w -R "symlink /etc/systemd/system/multi-user.target.wants/guest-check.service /etc/systemd/system/guest-check.service" "$W/p2" >/dev/null 2>&1

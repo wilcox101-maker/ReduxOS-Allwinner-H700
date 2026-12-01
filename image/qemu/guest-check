@@ -22,6 +22,7 @@ command -v python3 >/dev/null && [ -x /usr/local/sbin/frontend-check.py ] && tim
 echo "== ra-features: $(retroarch --features 2>/dev/null | tr -d ' \t' | grep -iE '^(KMS|EGL|OpenGLES|udev|ALSA|FFmpeg|Qt|X11|Wayland|PulseAudio|JACK|SDL2?|Vulkan)[^:]*:' | tr '\n' ' ')"
 echo "== kernel: $(uname -r)"; cat /proc/cmdline
 echo "== extlinux"; grep -E '^\s*(linux|fdtdir|fdt|append)' /boot/extlinux/extlinux.conf | head -4
+echo "== panel: installed=$(ls /lib/firmware/panels/ 2>/dev/null | paste -sd, -) svc=$(systemctl is-active reduxos-panel-install.service) result=$(systemctl show -p Result --value reduxos-panel-install.service)"
 echo "== journal: $(test -d /var/log/journal && echo persistent || echo volatile)"
 echo "== mem"; free -m | head -2
 echo "GCEND"

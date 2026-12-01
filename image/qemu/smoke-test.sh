@@ -66,6 +66,8 @@ printf '%s' "$sshd" | grep -q 'permitrootlogin without-password' && printf '%s' 
 check "sshd: no password login (root key-only)" $? "$(printf '%s' "$sshd" | cut -d' ' -f3-)"
 cr=$(val creds); [ "$cr" = "root=L player=L redux=L keys=0" ]
 check "no shipped credential (all passwords locked, no keys)" $? "${cr:-none}"
+pn=$(val panel); [[ "$pn" == "installed=anbernic,rg34xx-sp-panel.panel "*"result=success" ]]
+check "owner's panel file installed from BOOT on first boot (PANEL-A; synthetic file, no SPI panel in QEMU)" $? "${pn:-none}"
 jn=$(val journal); [ "$jn" = persistent ]; check "persistent journal" $? "${jn:-none}"
 
 # --- frontend ---
