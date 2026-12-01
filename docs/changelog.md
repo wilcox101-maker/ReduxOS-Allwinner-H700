@@ -5,6 +5,11 @@ Device images so far are built in the H700 research repo
 not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Unreleased: right stick X fix (desk)
+- Kernel patch `0006`: `adc-joystick` inverted an axis against the limits of the wrong `ABS_*` code (its index, not its
+  code), so the right stick X (axis 2, `ABS_RX`, inverted range) read as minus the raw value (bench 3, B3-11: rest about
+  -2120, outside 0-4096). Upstream bug since the inverted-axis support; the fix is compile-tested only, not yet run on a device.
+
 ## Unreleased: R36 ONScripter (desk)
 - ONScripter visual novels (`onsyuri`, ONScripter-Yuri libretro core, GPL-2.0-or-later; Dale 2026-12-01 chose this
   repo). Everything it needs (SDL2 + image/mixer/ttf, FreeType, bzip2, Lua) is a pinned git submodule, so the core

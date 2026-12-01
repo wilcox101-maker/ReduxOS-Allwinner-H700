@@ -1,0 +1,55 @@
+From 3b06e084507e91273da637bca4040241c48304fe Mon Sep 17 00:00:00 2001
+From: Redux_Kernel_Research <redux@invalid>
+Date: Tue, 1 Dec 2026 16:00:40 -0500
+Subject: [PATCH 6/6] Input: adc-joystick - invert using the axis code, not its
+ index
+
+adc_joystick_invert() looks up the minimum and maximum of the axis it
+is given with input_abs_get_min()/input_abs_get_max(), which take an
+ABS_* code. Both callers pass the axis index i instead of
+joy->axes[i].code. The two only agree when axis i reports code i, so
+any other inverted axis is inverted against the limits of an unrelated
+(usually unset, 0/0) code and is reported as the negated raw value.
+
+On the Anbernic RG34XX-SP the right stick X axis is axis 2, reports
+ABS_RX (3) and has abs-range = <4096 0>: evtest showed it resting near
+-2120 instead of +1976, while the inverted left X axis (axis 0, ABS_X)
+looked correct only because index and code are both 0.
+
+Pass the axis code in both the polled and the buffered path.
+
+Fixes: 6560cfcfb465 ("Input: adc-joystick - handle inverted axes")
+
+Draft for the Redux project, compile-tested only. Found on hardware
+(evtest, RG34XX-SP, 2026-12-01); the fix itself is not yet run on a device.
+
+This patch was drafted with an AI coding assistant (Claude).
+---
+ drivers/input/joystick/adc-joystick.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/input/joystick/adc-joystick.c b/drivers/input/joystick/adc-joystick.c
+index 71aa1f0..2bf56ed 100644
+--- a/drivers/input/joystick/adc-joystick.c
++++ b/drivers/input/joystick/adc-joystick.c
+@@ -45,7 +45,7 @@ static void adc_joystick_poll(struct input_dev *input)
+ 		if (ret < 0)
+ 			return;
+ 		if (joy->axes[i].inverted)
+-			val = adc_joystick_invert(input, i, val);
++			val = adc_joystick_invert(input, joy->axes[i].code, val);
+ 		input_report_abs(input, joy->axes[i].code, val);
+ 	}
+ 	input_sync(input);
+@@ -95,7 +95,7 @@ static int adc_joystick_handle(const void *data, void *private)
+ 		else
+ 			val &= GENMASK(msb, 0);
+ 		if (joy->axes[i].inverted)
+-			val = adc_joystick_invert(joy->input, i, val);
++			val = adc_joystick_invert(joy->input, joy->axes[i].code, val);
+ 		input_report_abs(joy->input, joy->axes[i].code, val);
+ 	}
+ 
+-- 
+2.43.0
+
