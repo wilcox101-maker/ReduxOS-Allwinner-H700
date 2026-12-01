@@ -19,6 +19,11 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   repair on the player's request, no stale mounts after hot-remove ([`games-card.md`](games-card.md)). QEMU only.
 - **R41** boot clock floor (`/usr/lib/clock-epoch`) so `mount` no longer claims fstab was modified. QEMU only.
 
+## Unreleased: REDUXDS-PKG hook (desk/QEMU)
+- Install-time optional apps by display hardware ([`optional-apps.md`](optional-apps.md)): a local package marked
+  `dual-screen` is installed when the device has 2+ built-in screens, otherwise listed as available. The public image
+  ships no optional package. Not yet run on a device.
+
 ## Unreleased: PANEL-A (desk/QEMU)
 - **Panel (PANEL-PATH Option A):** generic MIPI DPI+SPI panel driver by reference; the owner makes the panel file from
   their own stock image (`tools/reduxos-panel-setup`) and `reduxos-panel-install.service` installs it from BOOT
