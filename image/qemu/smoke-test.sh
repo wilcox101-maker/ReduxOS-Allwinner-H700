@@ -72,6 +72,8 @@ cr=$(val creds); [ "$cr" = "root=L player=L redux=L keys=0" ]
 check "no shipped credential (all passwords locked, no keys)" $? "${cr:-none}"
 pn=$(val panel); [[ "$pn" == "installed=anbernic,rg34xx-sp-panel.panel "*"result=success" ]]
 check "owner's panel file installed from BOOT on first boot (PANEL-A; synthetic file, no SPI panel in QEMU)" $? "${pn:-none}"
+op=$(val optional); printf '%s' "$op" | grep -q '^done=yes screens=0 source=dt listed=0'
+check "optional-apps hook ran once; QEMU has no built-in screen, nothing listed (REDUXDS-PKG)" $? "${op:-none}"
 pm=$(val perms); printf '%s' "$pm" | grep -q '^state=player:player:750 player-writes=yes'
 check "frontend state dir /var/lib/redux: player-owned and writable by player (S1-PERMS)" $? "${pm:-none}"
 jn=$(val journal); [ "$jn" = persistent ]; check "persistent journal" $? "${jn:-none}"

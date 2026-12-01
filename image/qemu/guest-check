@@ -26,6 +26,7 @@ echo "== ra-features: $(retroarch --features 2>/dev/null | tr -d ' \t' | grep -i
 echo "== kernel: $(uname -r)"; cat /proc/cmdline
 echo "== extlinux"; grep -E '^\s*(linux|fdtdir|fdt|append)' /boot/extlinux/extlinux.conf | head -4
 echo "== panel: installed=$(ls /lib/firmware/panels/ 2>/dev/null | paste -sd, -) svc=$(systemctl is-active reduxos-panel-install.service) result=$(systemctl show -p Result --value reduxos-panel-install.service)"
+echo "== optional: done=$(test -e /var/lib/reduxos/optional-apps-done && echo yes || echo no) $(/usr/local/sbin/reduxos-count-screens 2>/dev/null) listed=$(wc -l < /var/lib/reduxos/optional-apps.tsv 2>/dev/null || echo none)"
 echo "== perms: state=$(stat -c '%U:%G:%a' /var/lib/redux 2>/dev/null) player-writes=$(runuser -u player -- sh -c 'echo x > /var/lib/redux/.probe && rm -f /var/lib/redux/.probe && echo yes' 2>/dev/null || echo no) mixer-stamp=$(test -e /var/lib/reduxos/mixer-baseline-done && echo yes || echo no)"
 echo "== journal: $(test -d /var/log/journal && echo persistent || echo volatile)"
 echo "== mem"; free -m | head -2

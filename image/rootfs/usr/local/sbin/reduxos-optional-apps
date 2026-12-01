@@ -1,0 +1,40 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# reduxos-optional-apps: install-time policy for optional apps that ship as local packages
+# (REDUXDS-PKG; Dale 2026-12-01: "automatically install ReduxDS when ReduxOS is installed if dual screen
+# hardware is detected otherwise make it available to be installed if user chooses").
+# Generic hook only: it holds no app code. An app is a .deb placed in /usr/share/reduxos/optional/ by a
+# build that is allowed to carry it; the public image ships that folder empty.
+#   - a package whose control field "X-ReduxOS-Auto-Install" is "dual-screen" is installed when
+#     reduxos-count-screens reports 2 or more built-in screens;
+#   - every other optional package is listed as "available" (the user can install it later).
+# Runs once per card (reduxos-optional-apps.service, stamp /var/lib/reduxos/optional-apps-done).
+# State: /var/lib/reduxos/optional-apps.tsv  (package<TAB>installed|available<TAB>reason).
+# Test hooks: REDUX_OPT_DIR, REDUX_STATE_DIR, REDUX_COUNT_SCREENS, REDUX_DPKG.
+set -u
+OPT=${REDUX_OPT_DIR:-/usr/share/reduxos/optional}
+ST=${REDUX_STATE_DIR:-/var/lib/reduxos}
+COUNT=${REDUX_COUNT_SCREENS:-/usr/local/sbin/reduxos-count-screens}
+DPKG=${REDUX_DPKG:-dpkg}
+say() { echo "reduxos-optional-apps: $*"; }
+mkdir -p "$ST"
+out="$ST/optional-apps.tsv"; : > "$out.tmp"
+scr=$("$COUNT" 2>/dev/null); n=$(printf '%s' "$scr" | sed -n 's/^screens=\([0-9]*\).*/\1/p'); n=${n:-0}
+say "$scr"
+for deb in "$OPT"/*.deb; do
+	[ -f "$deb" ] || continue
+	pkg=$(dpkg-deb -f "$deb" Package 2>/dev/null) || { say "skip $deb (not a package)"; continue; }
+	auto=$(dpkg-deb -f "$deb" X-ReduxOS-Auto-Install 2>/dev/null)
+	if [ "$auto" = dual-screen ] && [ "$n" -ge 2 ]; then
+		if "$DPKG" -i "$deb" >/dev/null 2>&1; then
+			printf '%s\tinstalled\t%s built-in screens\n' "$pkg" "$n" >> "$out.tmp"; say "installed $pkg ($n screens)"
+		else
+			printf '%s\tavailable\tinstall failed\n' "$pkg" >> "$out.tmp"; say "install of $pkg FAILED; left available"
+		fi
+	else
+		printf '%s\tavailable\t%s built-in screen(s)\n' "$pkg" "$n" >> "$out.tmp"; say "$pkg available"
+	fi
+done
+mv "$out.tmp" "$out"
+date -u +%FT%TZ > "$ST/optional-apps-done"
+exit 0
