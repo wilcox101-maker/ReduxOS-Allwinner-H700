@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""reduxos-panel-setup: make the RG34XX-SP panel files from YOUR OWN stock Anbernic image.
+
+ReduxOS ships no panel init table (PANEL-PATH Option A, Dale 2026-12-01; PROVENANCE.md, category C).
+The panel driver loads its init sequence from /lib/firmware/panels/<compatible>.panel; this tool
+makes those files from a stock image you own, on your PC, and writes them to a folder you choose.
+
+usage: reduxos-panel-setup STOCK_IMAGE OUT_DIR [--panel v1|v2|both]
+  STOCK_IMAGE  a stock RG34XX-SP card image (.img; the first 36 MiB are enough). Read only.
+  OUT_DIR      a folder; the tool writes OUT_DIR/reduxos/panels/<compatible>.panel there.
+Then copy the "reduxos" folder onto the ReduxOS card's BOOT partition (FAT, readable on any PC):
+on first boot reduxos-panel-install.service copies the files to /lib/firmware/panels/.
+This tool never writes to a card or a block device, only into OUT_DIR.
+
+Panels: v1 = original panel (board strap PE6 low; from the 2025 or V1.0.6 stock image),
+        v2 = newer panel (PE6 high; from the V1.0.6 stock image only).
+A file is written only if it matches the known-good file for that panel (see gen_panel_firmware.py).
+Needs: python3 and capstone (pip install capstone), in your own venv or user site.
+"""
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PANEL = os.path.join(HERE, 'panel')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('image')
+    ap.add_argument('out')
+    ap.add_argument('--panel', choices=['v1', 'v2', 'both'], default='both')
+    a = ap.parse_args()
+    if not os.path.isfile(a.image):
+        sys.exit(f'{a.image}: not a file (give the stock image file, not a device)')
+    try:
+        import capstone  # noqa: F401  (needed by the extractor)
+    except ImportError:
+        sys.exit('capstone is missing: pip install capstone')
+    dest = os.path.join(a.out, 'reduxos')
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, os.path.join(PANEL, 'extract_rg34xxsp_panels.py'),
+                        a.image, '-o', tmp], check=True)
+        subprocess.run([sys.executable, os.path.join(PANEL, 'gen_panel_firmware.py'),
+                        os.path.join(tmp, 'stock_panel_seqs.json'), dest, '--panel', a.panel],
+                       check=True)
+    made = sorted(os.listdir(os.path.join(dest, 'panels'))) if os.path.isdir(os.path.join(dest, 'panels')) else []
+    if not made:
+        sys.exit('no panel file written (see the messages above)')
+    print(f'\nDone: {", ".join(made)} in {os.path.join(dest, "panels")}')
+    print('Copy the "reduxos" folder onto the ReduxOS card\'s BOOT partition, then boot the card.')
+    print('These files hold data from your stock firmware: keep them for your own devices; do not share them.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/*
+ * TEST ONLY (bench 2, 2026-11-30): the RG34XX-SP original-panel tree (PE6 = 0) with the IOMMU off, to
+ * isolate the display-engine IOMMU fault seen on bench 1. The IOMMU node is disabled, the display mixer
+ * no longer references it, and the video codec (cedrus), which needs the IOMMU, is disabled with it.
+ * Booted only from the extra extlinux entry "iommuoff"; the default entry keeps the IOMMU on.
+ */
+#include "sun50i-h700-anbernic-rg34xx-sp-redux-panel.dts"
+
+&iommu {
+	status = "disabled";
+};
+
+&mixer0 {
+	/delete-property/ iommus;
+};
+
+&{/soc/video-codec@1c0e000} {
+	status = "disabled";
+};

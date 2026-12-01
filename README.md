@@ -16,6 +16,33 @@ A completely wide-open base, on hardware you own, that you can read, rebuild, an
 > this repo's own pipeline is not yet device-validated). See
 > [`docs/status.md`](docs/status.md), the [`docs/roadmap.md`](docs/roadmap.md) and the [`docs/changelog.md`](docs/changelog.md). Desk-only findings are marked as such throughout.
 
+## Progress
+
+<p align="center">
+  <img src="docs/img/device/bench2-retroarch-menu.jpg" alt="RetroArch's RGUI main menu on the RG34XX-SP panel, ReduxOS bench 2" width="48%">
+  <img src="docs/img/device/bench2-uart-boot.jpg" alt="UART console: graphical.target reached, h700-boot-ok, Ubuntu 24.04.5 LTS login" width="48%">
+</p>
+<p align="center"><sub>Bench 2, 2026-11-30, on Dale's RG34XX_SP V2.0: RetroArch on the panel (left); UART boot to the
+Ubuntu 24.04.5 LTS login (right).</sub></p>
+
+| Date | Milestone | Evidence |
+|---|---|---|
+| 2026-11-30 | **Bench 1:** first boot on a real unit (R33): 2 GiB DRAM, systemd to `graphical.target`, clean poweroff; panel stayed black (display-engine IOMMU faults) | `[V]` UART |
+| 2026-11-30 | **Bench 2, first light** (R33.1): picture on the panel, no IOMMU faults in the captured log, per-unit first boot (host keys, root grown) | `[V]` photo + UART |
+| 2026-12-01 | Merged into this repo: R40 debug boot entry (#20), D1 display layer + R37 `mixer0` IOMMU (#22), R39 TF2 games card + R41 boot-clock floor (#24), PANEL-A panel path (#25) | desk / QEMU |
+| next | **Bench 3** on the R33.2 card: full-boot IOMMU check, GPU renderer, firewall, TF2 mount, clock floor | planned |
+
+| Area | State |
+|---|---|
+| Boots on the RG34XX-SP, panel lit, RetroArch menu | **works** `[V]` (images built in the H700 research repo) |
+| Per-unit first boot (SSH host keys, machine-id, root grow) | **works** `[V]` |
+| GPU renderer (Panfrost GLES vs fallback), firewall on device | in progress: not verified yet |
+| TF2 games card, RTC/clock, debug boot entry | in this repo (desk/QEMU); device check at bench 3 |
+| Device image built by this repo's own pipeline (S1), Redux frontend (S4) | in progress |
+| Other H700 models, other RG34XX-SP panels; ReduxDS (planned, separate) | not yet |
+
+Detail: [`docs/status.md`](docs/status.md) · [`docs/changelog.md`](docs/changelog.md) · [`docs/roadmap.md`](docs/roadmap.md)
+
 ## What it is
 - **Base:** Ubuntu 24.04 LTS (Noble), `arm64`/aarch64, built from a package manifest — no stock rootfs.
 - **Kernel:** mainline-track Linux for the H700 (own config/device tree), not a vendor kernel.

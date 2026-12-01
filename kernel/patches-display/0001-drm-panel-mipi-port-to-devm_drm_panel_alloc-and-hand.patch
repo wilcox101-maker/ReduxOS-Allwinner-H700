@@ -1,0 +1,59 @@
+From 063d765b3262cf38100b3b60fe3282dba7e1eaa9 Mon Sep 17 00:00:00 2001
+From: Deep Research <redux@invalid>
+Date: Tue, 1 Dec 2026 07:57:32 -0500
+Subject: [PATCH 1/2] drm: panel: mipi: port to devm_drm_panel_alloc and handle
+ RGB101010
+
+The Generic MIPI-DSI/DPI(+SPI) panel driver (patchwork series 937983 v2,
+Hironori KIKUCHI) was written before drm_panel_init() was replaced by the
+refcounted devm_drm_panel_alloc(), and before MIPI_DSI_FMT_RGB101010 was
+added. Allocate the panel with devm_drm_panel_alloc() (the same change
+ROCKNIX carries in its H700 tree, tag 20261101) and map RGB101010 to
+MEDIA_BUS_FMT_RGB101010_1X30, so the driver builds with W=1.
+
+This patch was drafted with an AI coding assistant (Claude) and checked by
+building with W=1 (arm64, gcc 13.3.0). It has not been tested on hardware.
+---
+ drivers/gpu/drm/panel/panel-mipi.c | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-mipi.c b/drivers/gpu/drm/panel/panel-mipi.c
+index a4da1fd2e..2904260cf 100644
+--- a/drivers/gpu/drm/panel/panel-mipi.c
++++ b/drivers/gpu/drm/panel/panel-mipi.c
+@@ -973,9 +973,10 @@ static int panel_mipi_probe(struct device *dev, int connector_type)
+ 	struct panel_mipi *mipi;
+ 	int err;
+ 
+-	mipi = devm_kzalloc(dev, sizeof(*mipi), GFP_KERNEL);
+-	if (!mipi)
+-		return -ENOMEM;
++	mipi = devm_drm_panel_alloc(dev, __typeof(*mipi), panel, &panel_mipi_funcs,
++				    connector_type);
++	if (IS_ERR(mipi))
++		return PTR_ERR(mipi);
+ 
+ 	mutex_init(&mipi->lock);
+ 
+@@ -1014,8 +1015,6 @@ static int panel_mipi_probe(struct device *dev, int connector_type)
+ 		return err;
+ 
+ 	/* DRM panel setup */
+-	drm_panel_init(&mipi->panel, dev, &panel_mipi_funcs, connector_type);
+-
+ 	err = panel_mipi_set_backlight(&mipi->panel, dev, mipi);
+ 	if (err)
+ 		return dev_err_probe(dev, err, "Failed to set backlight\n");
+@@ -1066,6 +1065,9 @@ static int panel_mipi_dsi_probe(struct mipi_dsi_device *dsi)
+ 	case MIPI_DSI_FMT_RGB565:
+ 		mipi->bus_format = MEDIA_BUS_FMT_RGB565_1X16;
+ 		break;
++	case MIPI_DSI_FMT_RGB101010:
++		mipi->bus_format = MEDIA_BUS_FMT_RGB101010_1X30;
++		break;
+ 	}
+ 
+ 	err = mipi_dsi_attach(dsi);
+-- 
+2.43.0
+

@@ -32,39 +32,32 @@ Components: main universe
 Architectures: arm64
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 EOF
+# Redundant amd64 source (S1-CI, 2026-12-01): on CI runners some pool files come from security.ubuntu.com, which
+# answered 503/502 for hours on 2026-12-01, so every run failed before building anything. archive.ubuntu.com serves
+# the same files under the same key, so apt can fetch from either; Acquire::Retries covers short blips.
+cat > /etc/apt/sources.list.d/reduxos-amd64-primary.sources <<'SRC'
+Types: deb
+URIs: http://archive.ubuntu.com/ubuntu
+Suites: noble noble-updates noble-security
+Components: main universe
+Architectures: amd64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+SRC
+printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/apt.conf.d/80-reduxos-retries
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
 	build-essential gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu cmake make git \
 	pkgconf file curl ca-certificates unzip zstd python3 dpkg-dev \
-	mmdebstrap arch-test genimage dosfstools mtools e2fsprogs fdisk \
+	mmdebstrap arch-test genimage dosfstools exfatprogs mtools e2fsprogs fdisk \
 	qemu-user-static binfmt-support qemu-system-arm
 ARM64_DEV=(libdrm-dev:arm64 libgbm-dev:arm64 libegl-dev:arm64 libgles-dev:arm64 libudev-dev:arm64 libasound2-dev:arm64
 	libfreetype-dev:arm64 zlib1g-dev:arm64 liblzma-dev:arm64 libavcodec-dev:arm64 libavformat-dev:arm64
 	libavutil-dev:arm64 libswscale-dev:arm64 libswresample-dev:arm64)
 # Multi-Arch: same libraries must have one version for amd64 and arm64. ports.ubuntu.com can be ahead of the
 # host's amd64 mirror (CI runners use a cloud mirror that lags; 2026-12-01: libicu74 3.2 on ports, 3.1 on the
-# runner's mirror -> "held broken packages"). If the arm64 set will not install, add Ubuntu's primary amd64
-# archive (same signing key) so apt can lift the amd64 half to the ports version, and try once more.
-if ! apt-get install -y -qq --no-install-recommends "${ARM64_DEV[@]}"; then
-	echo "arm64 -dev set did not install (mirror skew?): adding archive.ubuntu.com/security.ubuntu.com for amd64, retrying" >&2
-	cat > /etc/apt/sources.list.d/reduxos-amd64-primary.sources <<'EOF'
-Types: deb
-URIs: http://archive.ubuntu.com/ubuntu
-Suites: noble-updates
-Components: main universe
-Architectures: amd64
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-
-Types: deb
-URIs: http://security.ubuntu.com/ubuntu
-Suites: noble-security
-Components: main universe
-Architectures: amd64
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-EOF
-	apt-get update -qq
-	apt-get install -y -qq --no-install-recommends "${ARM64_DEV[@]}"
-fi
+# runner's mirror -> "held broken packages"). The archive.ubuntu.com source added above (noble-updates and
+# noble-security for amd64) lets apt lift the amd64 half to the ports version.
+apt-get install -y -qq --no-install-recommends "${ARM64_DEV[@]}"
 
 # mmdebstrap runs arm64 binaries through binfmt; register it if the package didn't (containers, CI)
 if [ ! -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then

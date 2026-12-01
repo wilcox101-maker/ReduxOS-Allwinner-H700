@@ -1,0 +1,96 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# R39 QEMU check: the TF2 games card. Injected by qemu-test.sh next to r7-check and run by it; prints
+# "== r39-<step>: ok|FAIL <detail>" lines that smoke-test.sh checks. QEMU is not the RG34XX-SP: the two
+# "cards" are virtio disks given the TF2 slot's ID_PATH by a test-only udev rule (written to /run, so the
+# shipped rule is what then fires), and a hot-remove is simulated by unbinding the virtio disk, which
+# removes the block device the way a card-detect removal does. Desk only; the real slot is a bench row.
+#   tf2vfat : MBR + FAT32 partition 1, label TF2, stock layout (Roms/GBA/test.gba, saves_RA), dirty bit set
+#   tf2exfat: partitionless exFAT, label TF2, empty and clean
+set -u
+PL=/home/player/.config/retroarch/playlists
+GC="$PL/ReduxOS - Games card.lpl"
+st() { sed -n "s/^$1=//p" /run/reduxos/games-card 2>/dev/null; }
+r() { echo "== r39-$1: $2"; }
+waitfor() {   # waitfor STATE [SECONDS]
+	for _ in $(seq 1 "${2:-240}"); do [ "$(st state)" = "$1" ] && return 0; sleep 1; done; return 1
+}
+waitgc() {    # waitgc 1|0 [LABEL]: wait for the "Games card" playlist to appear (with LABEL) / disappear
+	for _ in $(seq 1 120); do
+		if [ "$1" = 1 ]; then [ -f "$GC" ] && grep -q "\"label\": \"$2\"" "$GC" && return 0
+		else [ ! -f "$GC" ] && return 0; fi
+		sleep 1
+	done; return 1
+}
+mnts() { awk '$2=="/roms" || $2 ~ "^/roms/" || $2=="/mnt/tf2" || $2 ~ "^/mnt/tf2/"' /proc/mounts; }
+player_write() { runuser -u player -- sh -c "echo r39 > '$1'" 2>/dev/null; }
+noroot_writes() {   # (a): nothing lands on the root filesystem's /roms
+	! player_write /roms/saves/r39-probe.srm && ! player_write /roms/r39-probe && ! touch /roms/r39-root 2>/dev/null &&
+		[ ! -e /roms/saves/r39-probe.srm ] && [ ! -e /roms/r39-probe ] && [ ! -e /roms/r39-root ]
+}
+byid() { readlink -f "/dev/disk/by-id/virtio-$1" 2>/dev/null; }
+vdev() { basename "$(readlink -f "/sys/block/$1/device")"; }   # virtio device (virtioN) behind a disk
+add_rule() {   # add_rule SERIAL: test-only, gives that disk the TF2 slot's ID_PATH, then lets 80-reduxos-… run
+	mkdir -p /run/udev/rules.d
+	printf 'SUBSYSTEM=="block", ENV{ID_SERIAL}=="%s", ENV{ID_PATH}="platform-4022000.mmc"\n' "$1" >> /run/udev/rules.d/79-r39-test.rules
+	udevadm control --reload
+}
+trig() { udevadm trigger --action=add "/sys/class/block/$1"; udevadm settle -t 60; }
+
+for _ in $(seq 1 120); do [ -n "$(st state)" ] && systemctl -q is-active reduxos-playlists.service && break; sleep 1; done
+echo "== r39: start state=$(st state) guard=$(systemctl is-active reduxos-games-card-guard.service) repair.path=$(systemctl is-active reduxos-games-card-repair.path) fsck.vfat=$(command -v fsck.vfat >/dev/null && echo yes || echo no) fsck.exfat=$(command -v fsck.exfat >/dev/null && echo yes || echo no)"
+
+# (a) boot with no games card (both disks present, neither matched yet)
+ro=$(findmnt -no OPTIONS /roms 2>/dev/null | tr , '\n' | grep -cx ro)
+if [ "$(st state)" = nocard ] && [ "$ro" = 1 ] && noroot_writes && waitgc 1 "No games card"; then
+	r a-boot "ok state=nocard /roms=ro no-writes=yes list='No games card'"
+else r a-boot "FAIL state=$(st state) ro=$ro gc=$( [ -f "$GC" ] && echo yes || echo no )"; fi
+
+# (b) vfat card that was not cleanly unmounted -> read-only, games readable, nothing written
+V=$(byid tf2vfat-part1); VD=$(basename "$(byid tf2vfat)")
+add_rule tf2vfat; trig "$(basename "$V")"
+if waitfor dirty && [ "$(st mode)" = ro ] && [ "$(st fs)" = vfat ] && [ -f /roms/GBA/test.gba ] &&
+	! player_write /roms/saves/r39.srm && findmnt -no OPTIONS /mnt/tf2 | grep -qw ro && waitgc 1 "Repair games card"; then
+	r b-vfat-dirty "ok state=dirty mode=ro fs=vfat game=readable writes=refused list='Repair games card' why='$(st reason)'"
+else r b-vfat-dirty "FAIL state=$(st state) mode=$(st mode) fs=$(st fs) dev=$V game=$([ -f /roms/GBA/test.gba ] && echo yes || echo no) why='$(st reason)'"; fi
+
+# (b) repair only on the user's request (the player drops the request; root repairs) -> read-write
+runuser -u player -- touch /run/reduxos/request/repair 2>/dev/null; rq=$?
+if [ $rq = 0 ] && waitfor mounted && [ "$(st mode)" = rw ] && player_write /roms/saves/r39.srm &&
+	[ -f /mnt/tf2/saves_RA/r39.srm ] && [ "$(stat -c %U /roms/saves)" = player ] && waitgc 0; then
+	fsck.vfat -n "$V" >/dev/null 2>&1; clean=$?
+	r b-vfat-repair "ok player-request=yes state=mounted mode=rw save->saves_RA=yes owner=player fsck-after=$clean list=gone"
+else r b-vfat-repair "FAIL request=$rq state=$(st state) mode=$(st mode) save=$([ -f /mnt/tf2/saves_RA/r39.srm ] && echo yes || echo no)"; fi
+
+# (c) hot-remove the vfat card -> no stale mounts, back to (a)
+sync; echo "$(vdev "$VD")" > /sys/bus/virtio/drivers/virtio_blk/unbind
+if waitfor nocard 120 && [ "$(mnts | wc -l)" = 1 ] && mnts | grep -q ' /roms .*ro[,]' && noroot_writes &&
+	! systemctl -q is-active "reduxos-games-card@$(basename "$V").service" && waitgc 1 "No games card"; then
+	r c-vfat-remove "ok state=nocard stale-mounts=0 /roms=root-ro service=stopped list='No games card'"
+else r c-vfat-remove "FAIL state=$(st state) mounts='$(mnts | awk '{print $2"("$4")"}' | paste -sd' ')'"; fi
+
+# exFAT, partitionless, clean and empty -> read-write, stock layout created on it
+E=$(byid tf2exfat); ED=$(basename "$E"); EV=$(vdev "$ED")
+add_rule tf2exfat; trig "$ED"
+if waitfor mounted && [ "$(st fs)" = exfat ] && [ "$(st mode)" = rw ] && [ -d /mnt/tf2/Roms/GBA ] && [ -d /mnt/tf2/saves_RA ] &&
+	[ -d /mnt/tf2/states_RA ] && player_write /roms/states/r39.state && [ -f /mnt/tf2/states_RA/r39.state ]; then
+	r d-exfat "ok state=mounted fs=exfat mode=rw layout=Roms/<SYSTEM>+saves_RA+states_RA state->states_RA=yes"
+else r d-exfat "FAIL state=$(st state) fs=$(st fs) mode=$(st mode) dev=$E why='$(st reason)'"; fi
+
+# (b)+(c) on exFAT: pull the card while it is mounted with the volume marked dirty (as at a power loss),
+# put it back -> read-only; then repair on request -> read-write with the state file intact
+sync; printf '\x02\x00' | dd of="$E" bs=1 seek=106 count=2 conv=notrunc oflag=direct status=none
+echo "$EV" > /sys/bus/virtio/drivers/virtio_blk/unbind
+waitfor nocard 120; s1=$(st state); m1=$(mnts | wc -l)
+echo "$EV" > /sys/bus/virtio/drivers/virtio_blk/bind; udevadm settle -t 60
+E2=$(byid tf2exfat)
+if [ "$s1" = nocard ] && [ "$m1" = 1 ] && waitfor dirty && [ "$(st mode)" = ro ] && ! player_write /roms/states/r39b.state; then
+	runuser -u player -- touch /run/reduxos/request/repair 2>/dev/null
+	if waitfor mounted && [ "$(st mode)" = rw ] && [ -f /roms/states/r39.state ]; then
+		r e-exfat-dirty "ok yank->nocard stale-mounts=0, reinsert->dirty ro, repair->rw, data kept"
+	else r e-exfat-dirty "FAIL repair: state=$(st state) mode=$(st mode)"; fi
+else r e-exfat-dirty "FAIL yank:$s1/$m1 reinsert: state=$(st state) mode=$(st mode) dev=$E2 why='$(st reason)'"; fi
+EV2=$(vdev "$(basename "$E2")"); sync; echo "$EV2" > /sys/bus/virtio/drivers/virtio_blk/unbind
+waitfor nocard 120 && [ "$(mnts | wc -l)" = 1 ] && r f-exfat-remove "ok stale-mounts=0" ||
+	r f-exfat-remove "FAIL state=$(st state) mounts=$(mnts | wc -l)"
+echo "== r39: done $(journalctl -b -t redux-games-card -u 'reduxos-games-card*' --no-pager -o cat 2>/dev/null | grep -c 'state=') state changes"

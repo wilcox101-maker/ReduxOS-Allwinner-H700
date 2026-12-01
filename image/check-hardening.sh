@@ -57,6 +57,16 @@ t "uinput only for the input group (0660)" grep -q 'GROUP="input", MODE="0660"' 
 rc=$(grep -rhsE '^\s*Exec[A-Za-z]*=' "$R/etc/systemd/system" "$R/usr/lib/systemd/system" 2>/dev/null | grep -E '(/roms|/boot|/media|/mnt)/' | head -3)
 t "no systemd unit executes code from /roms, /boot, /media or /mnt" test -z "$rc"; [ -z "$rc" ] || echo "        $rc"
 t "launcher only accepts card scripts as the unprivileged player" grep -q '/roms/PORTS/\*|/roms/APPS/\*|/opt/tools/PortMaster/\*) ;;' "$R/usr/local/bin/redux-launch"
+t "launcher also allows ReduxOS's own games-card entries (R39)" grep -q '^  /usr/share/reduxos/card-apps/\*) ;;' "$R/usr/local/bin/redux-launch"
+echo "== games card (TF2, R39)"
+t "games card tool + fsck tools present" bash -c "test -x '$R/usr/local/sbin/redux-games-card' && test -x '$R/usr/sbin/fsck.vfat' && test -x '$R/usr/sbin/fsck.exfat'"
+t "games card matched by the TF2 slot path only (never TF1)" bash -c "grep -q 'ENV{ID_PATH}!=\"platform-4022000.mmc\"' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' && ! grep -v '^#' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' | grep -q '4020000'"
+t "no-card guard + repair path enabled" bash -c "test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-games-card-guard.service' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-games-card-repair.path'"
+t "repair request dir is root:player 0770 (no arguments cross)" grep -q '^d /run/reduxos/request 0770 root player' "$R/etc/tmpfiles.d/reduxos-games-card.conf"
+t "boot clock floor shipped, fstab not newer than it (R41)" bash -c "test -e '$R/usr/lib/clock-epoch' && ! test '$R/etc/fstab' -nt '$R/usr/lib/clock-epoch'"
+echo "== panel (PANEL-PATH Option A)"
+t "panel-file installer present and enabled" bash -c "test -x '$R/usr/local/sbin/reduxos-panel-install' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-panel-install.service'"
+t "no panel file shipped (made by the owner from their own stock card)" bash -c "! find '$R' -xdev -name '*.panel' | grep -q ."
 # uids are compared numerically: the host's user names are not the image's
 t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ "$(stat -c %u "$R/opt/tools/PortMaster")" = "$(awk -F: '"'"'$1=="player"{print $3}'"'"' "$R/etc/passwd")" ]'
 
@@ -82,5 +92,14 @@ t "journal kept across reboots" grep -qx 'Storage=persistent' "$R/etc/systemd/jo
 echo "== no stock / vendor material"
 t "no stock device-lock strings (deeplayer) in /usr /opt /etc" bash -c '! grep -rlqa -e deeplayer -e debug2_reg2 "$R/usr" "$R/opt" "$R/etc" 2>/dev/null'
 t "no stock vendor apps (*.dge, dmenu.bin)" bash -c '! find "$R" -xdev \( -iname "*.dge" -o -iname "dmenu.bin" \) -print -quit | grep -q .'
+
+echo "== boot line (R40, release blocker)"
+X="$R/boot/extlinux/extlinux.conf"
+dl=$(sed -n 's/^default //p' "$X" 2>/dev/null | head -1)
+da=$(awk -v l="${dl:-l0}" '$1=="label"{f=($2==l)} f&&$1=="append"{sub(/^[ \t]*append /,""); print; exit}' "$X" 2>/dev/null)
+t "default entry is quiet: no earlycon, no loglevel=8/ignore_loglevel ($dl)" bash -c "printf '%s' '$da' | grep -qw quiet && ! printf '%s' '$da' | grep -qE 'earlycon|ignore_loglevel|loglevel=8'"
+dbg=$(awk '$1=="label"{f=($2=="debug")} f' "$X" 2>/dev/null)
+dfl=$(awk -v l="${dl:-l0}" '$1=="label"{f=($2==l)} f' "$X" 2>/dev/null)
+t "separate debug entry keeps the bench line (earlycon, loglevel=8), fdtdir as the default entry" bash -c "printf '%s' '$dbg' | grep -q 'earlycon=uart8250,mmio32,0x05000000 loglevel=8 ignore_loglevel' && [ \"\$(printf '%s' '$dfl' | grep -c fdtdir)\" = \"\$(printf '%s' '$dbg' | grep -c fdtdir)\" ]"
 
 [ "$FAIL" = 0 ] && echo "hardening check: PASS" || { echo "hardening check: FAIL"; exit 1; }

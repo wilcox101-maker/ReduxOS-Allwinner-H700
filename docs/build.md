@@ -40,8 +40,8 @@ copies `kernel/dts/` in, and runs the desk checks (DTB schema check, W=1 build o
 (SD slot 1, serial console) is built in, and that every enabled DT node has its driver, then builds
 `linux-image-<ver>-rg34xxsp_*.deb` into `$WORK/kernel-out/` (`KERNEL_DEB=`). Needs `bison flex bc libssl-dev
 device-tree-compiler dpkg-dev fakeroot rsync kmod cpio debhelper libdw-dev libelf-dev` (+ `dtschema` for the
-schema check). No display yet: the panel needs the display layer and an owner-generated panel file
-(PROVENANCE.md, category C).
+schema check). The panel needs an owner-generated panel file
+(PROVENANCE.md, category C; [`panel.md`](panel.md)); without it the panel stays dark.
 
 ## Bootloader (`uboot/`)
 `uboot/build-uboot.sh [--dram lpddr4|lpddr3|all] [--sources] [--config-only]` builds TF-A BL31 (`v2.14.0`) and

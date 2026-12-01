@@ -1,0 +1,61 @@
+From 45bd6dbe641ab6a8c1ce7ae3438b4223cce40bcb Mon Sep 17 00:00:00 2001
+From: Deep Research <redux@invalid>
+Date: Tue, 1 Dec 2026 07:58:16 -0500
+Subject: [PATCH 2/2] dt-bindings: display: panel: panel-mipi: add Anbernic
+ RG34XX-SP panels
+
+Add the two panels of the Anbernic RG34XX-SP handheld to the generic
+MIPI DPI+SPI panel binding: the original panel (NewVision NV3052C
+controller, board strap PE6 low) and the newer one (GalaxyCore GC9703
+controller, PE6 high). Both are 3.4" 720x480 24-bit RGB panels set up
+over 3-wire SPI; their init sequence comes from a panel firmware file.
+
+Allow spi-3wire for SPI panels: the RG34XX-SP (like the other Anbernic
+H700 handhelds) wires the panel's set-up bus as 3-wire SPI, and the
+binding did not list the property.
+
+This patch was drafted with an AI coding assistant (Claude). It has not
+been tested on hardware.
+---
+ .../devicetree/bindings/display/panel/panel-mipi.yaml | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/display/panel/panel-mipi.yaml b/Documentation/devicetree/bindings/display/panel/panel-mipi.yaml
+index d70cf0063..6e8bfbecb 100644
+--- a/Documentation/devicetree/bindings/display/panel/panel-mipi.yaml
++++ b/Documentation/devicetree/bindings/display/panel/panel-mipi.yaml
+@@ -20,6 +20,12 @@ properties:
+               # Unknown 3.35" 720x480 24-bit IPS LCD panel
+               # used in Anbernic RG 34XX
+               - anbernic,rg34xx-panel
++              # 3.4" 720x480 24-bit IPS LCD panel (NewVision NV3052C controller)
++              # used in Anbernic RG34XX-SP (original panel; board strap PE6 low)
++              - anbernic,rg34xx-sp-panel
++              # 3.4" 720x480 24-bit IPS LCD panel (GalaxyCore GC9703 controller)
++              # used in Anbernic RG34XX-SP (newer panel; board strap PE6 high)
++              - anbernic,rg34xx-sp-v2-panel
+               # Unknown 4.00" 640x480 24-bit IPS LCD panel (YLM-LBV0400001X-V1)
+               # used in Anbernic RG40XX series
+               - anbernic,rg40xx-panel
+@@ -43,6 +49,10 @@ properties:
+     description: I/O system regulator.
+       No need to set if this is the same as polwer-supply.
+ 
++  spi-3wire:
++    description: The panel's SPI bus is 3-wire (one bidirectional data line).
++      Allowed for SPI only.
++
+   dc-gpios:
+     maxItems: 1
+     description: Controller data/command selection (D/CX) in 4-line SPI mode.
+@@ -80,6 +90,7 @@ allOf:
+       # DSI mode
+       properties:
+         dc-gpios: false
++        spi-3wire: false
+ 
+ unevaluatedProperties: false
+ 
+-- 
+2.43.0
+

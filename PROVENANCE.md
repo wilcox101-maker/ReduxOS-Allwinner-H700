@@ -31,8 +31,12 @@ Decision (Dale, via the Manager, 2026-11-21) for the kernel and bootloader input
   parameters. These were read from the vendor firmware's device tree and boot loader; no vendor file or
   code is copied. Public, with the origin stated in each file.
 - **C — data copied from the vendor firmware:** the panel init register tables and the vendor's CPU OPP
-  table + speed-bin decoder. **Not in this repository.** The panel will be initialised from a file the
-  owner generates from their own vendor card (proposal pending); the CPU uses upstream/ROCKNIX OPPs.
+  table + speed-bin decoder. **Not in this repository or the image.** The panel is initialised from a file
+  the owner generates from their own vendor card (`tools/reduxos-panel-setup`; Dale's PANEL-PATH decision,
+  Option A, 2026-12-01; [`docs/panel.md`](docs/panel.md)); `tools/check-licences.sh` fails any image that
+  contains a `*.panel` file. The CPU uses upstream/ROCKNIX OPPs.
+  The display layer (D1) is here without a panel driver: the panel nodes in `kernel/dts/` are category B
+  (pins, rails), and nothing binds them until that proposal lands, so the panel is never driven.
 
 ## Components
 
@@ -41,7 +45,7 @@ Decision (Dale, via the Manager, 2026-11-21) for the kernel and bootloader input
 | Ubuntu base userspace | Ubuntu 24.04 archive (`noble`, `-updates`, `-security`; main + universe) | (per package; `/usr/share/doc/<pkg>/copyright`) | `image/packages.txt` via mmdebstrap/apt |
 | Mesa (Panfrost) | mesa3d.org via Ubuntu `libgl1-mesa-dri` / `libgles2` | MIT | Ubuntu package |
 | Ubuntu QEMU kernel | Ubuntu `linux-image-<ver>-generic` (QEMU/CI images only; cannot boot an H700) | GPL-2.0 | `KERNEL=ubuntu` / `--ci` |
-| Linux kernel (H700) | [torvalds/linux](https://github.com/torvalds/linux) `97d73c8251226cf27cc6656b4c542869bb8c69fa` (after v7.4-rc2; untagged) + `kernel/patches/` + `kernel/upstream/base-layer.txt` (patchwork series by reference, `git patch-id` checked) + `kernel/dts/` + `kernel/config/` | GPL-2.0 (DTs GPL-2.0-only OR BSD-2-Clause) | `kernel/build-kernel.sh` → `linux-image-<ver>-rg34xxsp` .deb, injected `KERNEL_DEB=` |
+| Linux kernel (H700) | [torvalds/linux](https://github.com/torvalds/linux) `97d73c8251226cf27cc6656b4c542869bb8c69fa` (after v7.4-rc2; untagged) + `kernel/patches/` + `kernel/upstream/base-layer.txt` and `kernel/upstream/display-layer.txt` (patchwork series by reference, `git patch-id` checked) + `kernel/patches-display/` (generic MIPI DPI+SPI panel driver, series 937983 by Hironori KIKUCHI, by reference + our port to `devm_drm_panel_alloc()` as ROCKNIX carries it, and the RG34XX-SP panel compatibles; no panel table, see C) + `kernel/dts/` + `kernel/config/` | GPL-2.0 (DTs GPL-2.0-only OR BSD-2-Clause) | `kernel/build-kernel.sh` → `linux-image-<ver>-rg34xxsp` .deb, injected `KERNEL_DEB=` |
 | U-Boot (H700 SPL + u-boot) | [u-boot/u-boot](https://github.com/u-boot/u-boot) tag `v2026.10` = `5508406582f6f7120dce0c4b3059819a41788db2` + `uboot/patches/` + `uboot/config/`; one binary per DRAM type (LPDDR4 / LPDDR3) | GPL-2.0+ (notices of every compiled file shipped as `/usr/share/doc/reduxos-bootloader/NOTICES.txt`) | `uboot/build-uboot.sh` → injected `UBOOT_BIN=` |
 | TF-A BL31 (in the u-boot binary) | [ARM-software/arm-trusted-firmware](https://github.com/ARM-software/arm-trusted-firmware) tag `v2.14.0` = `1d5aa939bc8d3d892e2ed9945fa50e36a1a924cc`, `PLAT=sun50i_h616` | BSD-3-Clause (notices in the same NOTICES file) | `uboot/build-uboot.sh` |
 | ReduxOS scripts + config | this repository (`image/rootfs/`, `image/portmaster/`, `tools/*.c`) | GPL-2.0-only (per-file SPDX) | `image/build-image.sh` |

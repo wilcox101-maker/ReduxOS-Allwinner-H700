@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# R39: mount the TF2 games card %I at /roms (stock layout mapped). Started by udev on insert; BindsTo the
+# device, so a hot-remove stops it and ExecStop unmounts everything (no stale mounts).
+[Unit]
+Description=ReduxOS games card %I (TF2)
+BindsTo=dev-%i.device
+After=dev-%i.device local-fs.target reduxos-roms-setup.service
+Before=reduxos-playlists.service
+ConditionPathExists=/usr/local/sbin/redux-games-card
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/redux-games-card attach /dev/%I
+ExecStop=/usr/local/sbin/redux-games-card detach /dev/%I
+# a read-only check (fsck -n) of a large, full card can take a few minutes
+TimeoutStartSec=15min
