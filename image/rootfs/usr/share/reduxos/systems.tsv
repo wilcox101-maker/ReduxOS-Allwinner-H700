@@ -15,7 +15,7 @@ CPS2	Capcom CPS-2	fbneo	neogeo.zip	zip
 CPS3	Capcom CPS-3	fbneo	neogeo.zip	zip
 DOS	MS-DOS	dosbox_pure	-	exe;com;bat;conf;zip
 DREAMCAST	Sega Dreamcast	flycast	dc_boot.bin;dc_flash.bin	cdi;gdi;chd;zip
-EASYRPG	RPG Maker 2000/3	todo:easyrpg	-	zip;ldb
+EASYRPG	RPG Maker 2000/3	easyrpg	-	zip;ldb
 FBNEO	Arcade (FinalBurn Neo)	fbneo	neogeo.zip	zip
 FC	Nintendo NES	nestopia	-	nes;fds;unf;zip
 FDS	Famicom Disk System	nestopia	disksys.rom	fds;zip
