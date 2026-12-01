@@ -37,3 +37,4 @@ pcsx_rearmed	https://github.com/libretro/pcsx_rearmed	7b0e8f8fadfbce3d170d195b9d
 hatarib	https://github.com/bbbradsmith/hatariB	793b4e009125c2549a27b6c63ef43d0d929b6494	make	.	makefile.libretro	platform=unix CMAKEFLAGS_EXTRA=-DCMAKE_TOOLCHAIN_FILE=@TC@ WERROR=-Wl,--no-as-needed,-ludev	hatarib_libretro.so	GPL-2.0	ATARIST
 yabasanshiro	https://github.com/libretro/yabause	10f50efbbfed745757ce20d34ced7c80f06c68dd	make	yabause/src/libretro	Makefile	platform=arm64_cortex_a53_gles3	yabause/src/libretro/yabasanshiro_libretro.so	GPL-2.0	SATURN
 freej2me	https://github.com/hex007/freej2me	eb4ac87e9a0b212ba701691eb67ee4892b2b1173	make	src/libretro	Makefile	platform=unix	src/libretro/freej2me_libretro.so	GPL-3.0	JAVA
+onsyuri	https://github.com/YuriSizuku/OnscripterYuri	c8d053c1af1e80900974ee184d645b1bdf03bc74	cmake	src/onsyuri_libretro	-	-DCMAKE_BUILD_TYPE=Release	onsyuri_libretro.so	GPL-2.0-or-later	ONS

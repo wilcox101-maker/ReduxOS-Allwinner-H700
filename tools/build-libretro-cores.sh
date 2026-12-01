@@ -111,6 +111,13 @@ while IFS=$'\t' read -r core url pin kind dir mk args so lic _systems; do
     mkdir -p "$OUT/licences/$core"
     find "$src" -maxdepth 2 -iregex '.*/\(license\|licence\|copying\|copyright\)[^/]*' -type f \
       -exec cp {} "$OUT/licences/$core/" \; 2>/dev/null
+    # bundled sources (onsyuri: SDL2, SDL_image/mixer/ttf, FreeType, bzip2, Lua) keep their own licence files
+    if [ -d "$src/$dir/deps" ]; then
+      find "$src/$dir/deps" -maxdepth 4 -type f -iregex '.*/\(license\|licence\|copying\|copyright\|ftl\)[^/]*' |
+        while read -r lf; do rel=${lf#"$src/$dir/deps/"}; cp "$lf" "$OUT/licences/$core/deps-${rel//\//-}"; done
+      # Lua keeps its MIT licence text at the end of lua.h (no separate file)
+      [ -f "$src/$dir/deps/lua/lua.h" ] && cp "$src/$dir/deps/lua/lua.h" "$OUT/licences/$core/deps-lua-lua.h"
+    fi
     printf "%s\t%s\n" "$url" "$pin" > "$OUT/licences/$core/SOURCE"
     sz=$(stat -c %s "$dst"); sum=$(sha256sum "$dst" | cut -d' ' -f1)
     printf "%s\tok\t%s\t%s\t%s\t%s\n" "$core" "$pin" "$sz" "$sum" "$lic" >> "$SUMMARY"

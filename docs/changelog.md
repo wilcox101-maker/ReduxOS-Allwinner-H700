@@ -5,6 +5,12 @@ Device images so far are built in the H700 research repo
 not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Unreleased: R36 ONScripter (desk)
+- ONScripter visual novels (`onsyuri`, ONScripter-Yuri libretro core, GPL-2.0-or-later; Dale 2026-12-01 chose this
+  repo). Everything it needs (SDL2 + image/mixer/ttf, FreeType, bzip2, Lua) is a pinned git submodule, so the core
+  links only libc/libm/libstdc++. Loads under qemu-aarch64. Games are folders under `ONS/` (0.txt / nscript.dat).
+  Not yet run on a device.
+
 ## Unreleased: R36 cores hatarib + yabasanshiro (desk)
 - Atari ST (`hatarib`, Hatari with EmuTOS built in, so no TOS file is needed) and Sega Saturn (`yabasanshiro`, the
   libretro yabause `yabasanshiro` branch, `arm64_cortex_a53_gles3` build) are now source-built cores; both cross-build
