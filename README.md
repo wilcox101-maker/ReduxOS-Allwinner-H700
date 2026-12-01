@@ -29,7 +29,7 @@ Ubuntu 24.04.5 LTS login (right).</sub></p>
 |---|---|---|
 | 2026-11-30 | **Bench 1:** first boot on a real unit (R33): 2 GiB DRAM, systemd to `graphical.target`, clean poweroff; panel stayed black (display-engine IOMMU faults) | `[V]` UART |
 | 2026-11-30 | **Bench 2, first light** (R33.1): picture on the panel, no IOMMU faults in the captured log, per-unit first boot (host keys, root grown) | `[V]` photo + UART |
-| 2026-12-01 | Merged into this repo: R40 debug boot entry (#20), D1 display layer + R37 `mixer0` IOMMU (#22), R39 TF2 games card + R41 boot-clock floor (#24); PANEL-A panel path (#25, in review) | desk / QEMU |
+| 2026-12-01 | Merged into this repo: R40 debug boot entry (#20), D1 display layer + R37 `mixer0` IOMMU (#22), R39 TF2 games card + R41 boot-clock floor (#24), PANEL-A panel path (#25) | desk / QEMU |
 | next | **Bench 3** on the R33.2 card: full-boot IOMMU check, GPU renderer, firewall, TF2 mount, clock floor | planned |
 
 | Area | State |
