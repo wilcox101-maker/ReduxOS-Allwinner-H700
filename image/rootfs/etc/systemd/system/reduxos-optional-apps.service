@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# REDUXDS-PKG: install-time policy for optional local packages (dual-screen auto-install), once per card.
+[Unit]
+Description=ReduxOS: optional apps by display hardware (once per card)
+After=h700-firstboot.service systemd-udev-settle.service reduxos-panel-install.service
+ConditionPathExists=!/var/lib/reduxos/optional-apps-done
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/reduxos-optional-apps
+StandardOutput=journal+console
+[Install]
+WantedBy=multi-user.target
