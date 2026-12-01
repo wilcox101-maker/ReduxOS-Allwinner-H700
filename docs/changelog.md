@@ -12,7 +12,10 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 - Java ME (`freej2me`, GPL-3.0): the libretro core plus its Java half `freej2me-lr.jar`, built from source with ant;
   the jar ships in `/usr/share/reduxos/system/` and `redux-setup-roms` copies it into the games card's `bios` folder
   (RetroArch's system dir). The image now carries Ubuntu's `openjdk-17-jre-headless` (~190 MB; Dale 2026-12-01). The
-  jar starts on a headless JVM (`+READY`, desk). Still open: easyrpg, onscripter. Not yet run on a device.
+  jar starts on a headless JVM (`+READY`, desk).
+- RPG Maker 2000/2003 (`easyrpg`, EasyRPG Player libretro, GPL-3.0) with liblcf (MIT) built static; Shift-JIS games
+  need ICU, so it links Ubuntu's ICU, plus MIDI (built-in FmMidi), MP3 and Ogg. Loads under qemu-aarch64.
+  Still open: onscripter. Not yet run on a device.
 
 ## Unreleased (this repo's pipeline)
 - **R39** TF2 games card: mounted by slot, stock layout mapped onto `/roms`, read-only when absent or dirty,
