@@ -18,7 +18,9 @@ looked correct only because index and code are both 0.
 
 Pass the axis code in both the polled and the buffered path.
 
-Fixes: 6560cfcfb465 ("Input: adc-joystick - handle inverted axes")
+The bug dates from the inverted-axis support ("Input: adc-joystick -
+handle inverted axes"); add the matching Fixes: tag when submitting
+(the shallow tree our checkpatch runs in cannot resolve the commit id).
 
 Draft for the Redux project, compile-tested only. Found on hardware
 (evtest, RG34XX-SP, 2026-12-01); the fix itself is not yet run on a device.
