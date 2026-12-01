@@ -8,8 +8,11 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 ## Unreleased: R36 cores hatarib + yabasanshiro (desk)
 - Atari ST (`hatarib`, Hatari with EmuTOS built in, so no TOS file is needed) and Sega Saturn (`yabasanshiro`, the
   libretro yabause `yabasanshiro` branch, `arm64_cortex_a53_gles3` build) are now source-built cores; both cross-build
-  and load (`retro_get_system_info`) under qemu-aarch64. A Saturn BIOS is optional (HLE). Still open: easyrpg,
-  onscripter (needs a pinned dependency tarball), freej2me (needs a JRE). Not yet run on a device.
+  and load (`retro_get_system_info`) under qemu-aarch64. A Saturn BIOS is optional (HLE).
+- Java ME (`freej2me`, GPL-3.0): the libretro core plus its Java half `freej2me-lr.jar`, built from source with ant;
+  the jar ships in `/usr/share/reduxos/system/` and `redux-setup-roms` copies it into the games card's `bios` folder
+  (RetroArch's system dir). The image now carries Ubuntu's `openjdk-17-jre-headless` (~190 MB; Dale 2026-12-01). The
+  jar starts on a headless JVM (`+READY`, desk). Still open: easyrpg, onscripter. Not yet run on a device.
 
 ## Unreleased (this repo's pipeline)
 - **R39** TF2 games card: mounted by slot, stock layout mapped onto `/roms`, read-only when absent or dirty,

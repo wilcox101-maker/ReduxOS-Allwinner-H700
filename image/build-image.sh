@@ -210,6 +210,11 @@ if [ -n "${CORES_DIR:-}" ]; then
 	for f in "$CORES_DIR"/*_libretro.so; do install -m 0644 "$f" "$LR/"; done
 	[ -d "$CORES_DIR/licences" ] && cp -a "$CORES_DIR/licences/." "$R/usr/share/doc/reduxos-cores/"
 	[ -f "$CORES_DIR/BUILD-SUMMARY.tsv" ] && cp "$CORES_DIR/BUILD-SUMMARY.tsv" "$R/usr/share/doc/reduxos-cores/"
+	# files a core needs in RetroArch's system dir (freej2me-lr.jar); redux-setup-roms copies them to <games>/bios
+	if [ -d "$CORES_DIR/system" ]; then
+		install -d "$R/usr/share/reduxos/system"
+		for f in "$CORES_DIR"/system/*; do install -m 0644 "$f" "$R/usr/share/reduxos/system/"; done
+	fi
 	echo "injected $(ls "$CORES_DIR"/*_libretro.so | wc -l) source-built cores"
 fi
 if [ -n "${PORTMASTER_ZIP:-}" ]; then

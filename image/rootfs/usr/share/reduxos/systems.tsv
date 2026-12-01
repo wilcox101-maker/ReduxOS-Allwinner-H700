@@ -55,4 +55,4 @@ VB	Virtual Boy	beetle-vb	-	vb;zip
 VIC20	Commodore VIC-20	vice_xvic	-	prg;crt;zip
 WS	WonderSwan	beetle-wswan	-	ws;wsc;zip
 APPS	Apps (native)	redux_exec	-	sh;desktop
-JAVA	Java ME	todo:freej2me	-	jar
+JAVA	Java ME	freej2me	-	jar
