@@ -232,6 +232,8 @@ export IMG_HERE="$HERE" IMG_ROOT="$ROOT" IMG_DEVICE="$DEVICE" IMG_OUT="$OUT"
 export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}"
 
 log "1. rootfs ($SUITE, $(echo "$PKGS" | tr , '\n' | wc -l) packages requested, kernel: $KMODE, device: $DEVICE)"
+# man pages are excluded, but openjdk's postinst registers java.1.gz with update-alternatives, which needs
+# /usr/share/man/man1 to exist (Debian #863199); the empty dir is created first.
 # /boot is a separate tmpfs while packages install, so u-boot-menu sees a separate /boot (as on the
 # card) and writes FAT-relative paths; its content becomes the FAT partition.
 mmdebstrap --variant=minbase --arch=arm64 --components=main,universe \
@@ -243,6 +245,7 @@ mmdebstrap --variant=minbase --arch=arm64 --components=main,universe \
   --dpkgopt='force-confdef' --dpkgopt='force-confold' \
   --setup-hook='mkdir -p "$1/boot" && mount -t tmpfs -o size=512m h700boot "$1/boot"' \
   --setup-hook='mkdir -p "$1/etc/kernel" && printf "do_symlinks = no\n" > "$1/etc/kernel-img.conf"' \
+  --setup-hook='mkdir -p "$1/usr/share/man/man1"' \
   "${INITRD_HOOK[@]}" \
   --setup-hook="mkdir -p \"\$1/etc/default\" && sed 's|@ROOT@|$ROOT|' '$HERE/rootfs/etc/default/u-boot' > \"\$1/etc/default/u-boot\"" \
   --customize-hook="'$CUSTOMIZE' \"\$1\"" \
