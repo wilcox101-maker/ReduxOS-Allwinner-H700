@@ -91,6 +91,16 @@ and grows the root partition to the card.
   from `BOOT`. The file is read as data only; nothing on the card is executed.
 - Without that file there is no remote login at all; the console shell (as `player`) still works.
 
+## CI-built device images (S1-CI)
+`.github/workflows/device-image.yml` builds a full device image in GitHub Actions: kernel `.deb`
+(`kernel/build-kernel.sh --build`), SPL + u-boot + TF-A (`uboot/build-uboot.sh --dram all`), then
+`image/build-image.sh --dram <type>` with RetroArch, the launcher core, the OSK pointer and PortMaster, followed by
+the hardening and licence checks. Run it from Actions → device-image → Run workflow (LPDDR4, LPDDR3 or both); it also
+runs on pushes to `main` that touch `kernel/`, `uboot/`, `image/` or `tools/` (LPDDR4). The artifact
+`reduxos-device-<dram>-<run>` holds `.img.zst`, `SHA256SUMS` (image + kernel + u-boot) and the manifest, kept 14 days.
+It has no panel file (the owner adds theirs, [`panel.md`](panel.md)) and only public cores. Not a release, and not
+run on hardware until a bench says so.
+
 ## Writing to a card (manual)
 > **Destructive — double-check the device node.** `zstdcat out/<image>.img.zst | sudo dd of=/dev/sdX bs=4M
 > status=progress conv=fsync` (replace `/dev/sdX` with your card). Nothing in this repo writes a card
