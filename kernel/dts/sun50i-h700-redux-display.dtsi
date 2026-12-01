@@ -87,7 +87,7 @@
  * IOMMU translates every master; the mixer had no "iommus", so it scanned out from a physical CMA
  * address and faulted every frame (master 0, dir rd) and the panel stayed black. sun8i-mixer makes
  * the first mixer the DRM DMA device, so with this property framebuffers are mapped through the
- * IOMMU. Desk-checked only; bench 2 confirms.
+ * IOMMU. R37 [V] bench 2 (2026-11-30, H700 R33.1): picture on the panel, no IOMMU page faults.
  */
 &mixer0 {
 	iommus = <&iommu 0>;
