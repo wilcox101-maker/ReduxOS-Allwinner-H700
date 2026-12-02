@@ -7,15 +7,15 @@ Rows and Pass lines for B4-1…B4-10 are in H700 [`bench4-kit.md`](https://githu
 ## The card
 | What | Value |
 |---|---|
-| Build | ReduxOS `main` **dd7bfca**, `device-image` run **46753227496** (Owner-approved 12-01 19:15; DR re-hash matches). It is 1f21948 plus the right-stick fix #40 and `hwclock` #41; same u-boot and boot layout. 1f21948 is superseded |
-| `.img.zst` | `4b9bac70412c2eff17d69e7c87e6935661c29a943dad5a497c2231053d063e54` |
-| `.img` | `aa43497bea14a8c4aadf21f821087012fb2925a4cb61403665f54974d2655e0c` |
+| Build | ReduxOS `main` **f7cb3ba**, `device-image` run **46794071748** (Owner letter 12-01-c; DR re-hash matches, research-sync 12-01 22:30). It is dd7bfca plus B3-SMALL #43 (admin in `adm`, shared dmix); same kernel sources, u-boot and boot layout (DR: boot-layout PASS). dd7bfca is the fallback |
+| `.img.zst` | `08cea74f2cbfeb852df2d54fb90eae9c58699098979bf302bc49cff4686fc68f` |
+| `.img` | `aec7dd11c29ccad73d662605786b18c718e267059a1bd67c9e3ef44970742289` |
 
 1. `sha256sum -c` against the artifact's `SHA256SUMS` before writing. **Writing the card is Dale's manual step.**
 2. Panel file (PANEL-PATH Option A): `tools/reduxos-panel-setup <stock.img> <folder>` on the PC, copy `<folder>/reduxos` to
    the card's BOOT partition. It stays on Dale's machines: never committed, shared or pasted.
 3. **Wi-Fi/SSH route (UART lead broken):** add the iwd profile `/var/lib/iwd/<SSID>.psk` to the card's root filesystem the
-   same way as bench 3 (proven 12-01; SSH as `dale` at the address the router gives). The `.psk` holds the passphrase: it
+   same way as bench 3 (proven 12-01; SSH as `redux`, the image's admin account (there is no `dale` account), at the address the router gives). The `.psk` holds the passphrase: it
    never goes in a log, letter or repo. **Don't add `reduxos-bench-diag.service` this time** (KR: it changes timing); if it
    is on the card anyway, write that in the read-out.
 4. Log: `script -f bench4-<date>.log` (or PuTTY over SSH), `echo == <row> ==` before each row.
@@ -34,6 +34,8 @@ Rows and Pass lines for B4-1…B4-10 are in H700 [`bench4-kit.md`](https://githu
 | 9 | L1 TF2 card `rw` after `chkdsk` | SSH | `findmnt /roms` shows `rw` (bench 3: `ro`, dirty boot sector) |
 | 10 | L2 headphones (B3-7) | ears | `sudo -u player speaker-test -t wav -c 2 -l 1` with headphones in |
 | 11 | L3 battery/thermal 10 min (B3-8) | SSH | `capacity`, `status`, zone temps at 0 and 10 min. Also `sudo hwclock -r -f /dev/rtc1` (B3-12; `hwclock` is on this card) |
+| 11a | L4 journal for the admin (#43) | SSH | `getfacl /var/log/journal` shows `group:adm`; `journalctl -b \| tail -3` as `redux` without `sudo` works |
+| 11b | L5 shared audio (#43, bench-3 dmix `-13`) | SSH + ears | `sudo -u player speaker-test -t wav -c 2 -l 3 &` then, as `redux`, `speaker-test -t wav -c 2 -l 1`: both play, no `-13` |
 | 12 | B4-9 suspend / resume | power key | |
 | 13 | **F3 A/B: `video_threaded = "false"`** | SSH | In the player's `retroarch.cfg` (path: RetroArch log `Config:` line). Reboot, repeat F1 for 30 min. Put it back after |
 | 14 | **F4 A/B: one `iommuoff` boot** | boot menu | Label `iommuoff` (test only, original panel). Repeat F1 for 30 min. Next boot back on the default entry |
