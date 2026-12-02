@@ -80,7 +80,7 @@ service added on the PC (not the approved card file byte for byte). Results: Cla
   Intermittent: display and buttons worked on the earlier UART boots. KR is reading the flip-done / vblank-event path
   (incl. R37's `&mixer0` IOMMU change). Next bench data: retroarch per-thread `wchan`, `dri/1/state` twice, `modetest -v`.
 - **Small fixes (DR):** add `dale` to `adm` and `audio`; ship `util-linux-extra` (`hwclock`).
-- **Bench 4** (first card built by this repo, `main` 1f21948) is approved and runs next; DISPLAY-FREEZE rows join it.
+- **Bench 4** (first card built by this repo, `main` dd7bfca) is approved and runs next; DISPLAY-FREEZE rows join it.
 
 ## Notes
 The build tooling was ported from a prior research line. Not yet here: the panel driver (display layer ported, D1: DE33 + TCON + PWM by reference, panel bindings and trees, R37 `mixer0` IOMMU, `iommuoff` test entry; the panel init is category C, pending the panel path), and the cores hatarib, yabasanshiro, easyrpg and

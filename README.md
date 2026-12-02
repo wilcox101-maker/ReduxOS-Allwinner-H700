@@ -31,7 +31,7 @@ Ubuntu 24.04.5 LTS login (right).</sub></p>
 | 2026-11-30 | **Bench 2, first light** (R33.1): picture on the panel, no IOMMU faults in the captured log, per-unit first boot (host keys, root grown) | `[V]` photo + UART |
 | 2026-12-01 | Merged into this repo: R40 debug boot entry (#20), D1 display layer + R37 `mixer0` IOMMU (#22), R39 TF2 games card + R41 boot-clock floor (#24), PANEL-A panel path (#25) | desk / QEMU |
 | 2026-12-01 | **Bench 3** (R33.2, mostly over Wi-Fi/SSH): pass on full-boot IOMMU (0 faults), GPU renderer `Mali-G31 (Panfrost)`, firewall, TF2 games card, NTP time + `mount -a`, Wi-Fi (iwd), speaker, boot entries, TF2 clock floor, PCF8563 clock; battery/thermal provisional. **Fail:** right-stick X reads negative (B3-11). **Known issue: the menu display freezes** (page flips stop landing), under desk investigation | `[V]` device (SSH, UART, heard) |
-| next | **Bench 4** on the first card built by this repo (`main` 1f21948, approved): panel tree from this repo, backlight, input, Bluetooth, suspend; waits on a desk reading of the display freeze | planned |
+| next | **Bench 4** on the first card built by this repo (`main` dd7bfca, approved: adds the right-stick fix and `hwclock`): panel tree from this repo, backlight, input, Bluetooth, suspend; runs 2026-12-02 with the display-freeze checks | planned |
 
 | Area | State |
 |---|---|

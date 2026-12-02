@@ -7,9 +7,9 @@ Rows and Pass lines for B4-1…B4-10 are in H700 [`bench4-kit.md`](https://githu
 ## The card
 | What | Value |
 |---|---|
-| Build | ReduxOS `main` **1f21948**, `device-image` run **46722078489** (Owner-approved 12-01 15:20) |
-| `.img.zst` | `d2c152216df4b998f98e217e9c14869008f054931c79207ba4ad73d01a152c5e` |
-| `.img` | `e29435ecd424dca5c4b001da02a57320cd1b7069117946b703d6c7a57a394fc2` |
+| Build | ReduxOS `main` **dd7bfca**, `device-image` run **46753227496** (Owner-approved 12-01 19:15; DR re-hash matches). It is 1f21948 plus the right-stick fix #40 and `hwclock` #41; same u-boot and boot layout. 1f21948 is superseded |
+| `.img.zst` | `4b9bac70412c2eff17d69e7c87e6935661c29a943dad5a497c2231053d063e54` |
+| `.img` | `aa43497bea14a8c4aadf21f821087012fb2925a4cb61403665f54974d2655e0c` |
 
 1. `sha256sum -c` against the artifact's `SHA256SUMS` before writing. **Writing the card is Dale's manual step.**
 2. Panel file (PANEL-PATH Option A): `tools/reduxos-panel-setup <stock.img> <folder>` on the PC, copy `<folder>/reduxos` to
@@ -33,14 +33,14 @@ Rows and Pass lines for B4-1…B4-10 are in H700 [`bench4-kit.md`](https://githu
 | 8 | B4-7 `redux-shell`, OSK, `redux-files` | eyes + SSH | |
 | 9 | L1 TF2 card `rw` after `chkdsk` | SSH | `findmnt /roms` shows `rw` (bench 3: `ro`, dirty boot sector) |
 | 10 | L2 headphones (B3-7) | ears | `sudo -u player speaker-test -t wav -c 2 -l 1` with headphones in |
-| 11 | L3 battery/thermal 10 min (B3-8) | SSH | `capacity`, `status`, zone temps at 0 and 10 min |
+| 11 | L3 battery/thermal 10 min (B3-8) | SSH | `capacity`, `status`, zone temps at 0 and 10 min. Also `sudo hwclock -r -f /dev/rtc1` (B3-12; `hwclock` is on this card) |
 | 12 | B4-9 suspend / resume | power key | |
 | 13 | **F3 A/B: `video_threaded = "false"`** | SSH | In the player's `retroarch.cfg` (path: RetroArch log `Config:` line). Reboot, repeat F1 for 30 min. Put it back after |
 | 14 | **F4 A/B: one `iommuoff` boot** | boot menu | Label `iommuoff` (test only, original panel). Repeat F1 for 30 min. Next boot back on the default entry |
 | — | B4-8 ReduxDS | — | only if Dale has the private build on the card; B4-10 only on a PE6-high unit (not this one) |
 
 **F2 freeze data (as root over SSH, KR's list, H700 [`display-freeze-desk.md`](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/display-freeze-desk.md)):**
-the 8 lines under "Device data list", copied as they are, plus the boot entry in use. Read-only apart from `drm.debug`,
+the 9 lines under "Device data list" (KR 19:00: the TCON IRQ is found by name, `lcd-controller`, not as 342), copied as they are, plus the boot entry in use. Read-only apart from `drm.debug`,
 which the list sets back to 0 (and which resets at reboot). If no freeze happens in any run, that is a result too: write
 the minutes watched per boot entry.
 
