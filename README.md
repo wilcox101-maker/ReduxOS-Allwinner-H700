@@ -86,7 +86,7 @@ This is the point of a ground-up build — see the full table in
 - The stock device-lock ("deeplayer") or any dependency on it.
 - Shared factory credentials (SSH host keys, root password, Wi-Fi PSK) — ReduxOS generates these per unit.
 
-The in-house NDS work, "ReduxDS", is a **separate** project and is **not** part of ReduxOS.
+The in-house NDS work, "ReduxDS", is a **separate** project and is **included** as a part of ReduxOS.
 
 ## Quick start (build)
 ```sh
