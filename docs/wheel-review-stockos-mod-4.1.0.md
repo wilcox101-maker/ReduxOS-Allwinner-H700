@@ -15,7 +15,7 @@ built from source; stock and vendor material is never a wheel)?
 ## Verdict
 **Nothing to reuse as code.** Three reasons, any one enough:
 1. **No licence.** Without one, the code is all rights reserved; it can't be merged into a GPL-3.0 repo.
-   (Per CONTRIBUTING, an unclear licence goes to Dale; here we don't use the code, so there is nothing to ask.)
+   (Per CONTRIBUTING, an unclear licence goes to the maintainer; here we don't use the code, so there is nothing to ask.)
 2. **Not a wheel by our rule.** The v4.1.0 Bluetooth fix works on Anbernic's stock OS: vendor kernel 4.9
    and the vendor Bluetooth stack. That is stock material, and ReduxOS runs neither.
 3. **No source for the change.** The fix is only in the release packages; we build from source only.

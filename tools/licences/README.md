@@ -9,4 +9,4 @@ u-boot does not include. Each file is the licence text exactly as published; do 
 
 Why: u-boot's `include/capitalization.h` (compiled in through `CONFIG_EFI_UNICODE_CAPITALIZATION=y`, a defconfig
 default) is tagged `Unicode-DFS-2016`; that licence requires its copyright and permission notice to appear with copies
-or in associated documentation. Decision (Dale, 2026-11-14): ship the text in the notices, keep the option, no binary change.
+or in associated documentation. Decision (maintainer, 2026-11-14): ship the text in the notices, keep the option, no binary change.

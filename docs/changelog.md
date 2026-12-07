@@ -1,5 +1,7 @@
 # Changelog
 
+> Codes and tags on this page are explained in the [glossary](glossary.md).
+
 Device images so far are built in the H700 research repo
 ([Allwinner-H700-Custom-Kernel-Research](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research)),
 not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
@@ -13,11 +15,11 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 ## Unreleased: hwclock (desk)
 - `util-linux-extra` added so `hwclock` can read and set the board RTC (bench 3 found it missing). Not yet run on a device.
 - The admin account `redux` joins `adm` (full journal without sudo), and the shared ALSA dmix is opened `0660` for
-  group `audio`, so the admin can play sound while `player` holds the device (bench 3: `-13 Permission denied`; Dale
+  group `audio`, so the admin can play sound while `player` holds the device (bench 3: `-13 Permission denied`; maintainer
   2026-12-01: yes). `player` is not in `adm`. Not yet run on a device.
 
 ## Unreleased: R36 ONScripter (desk)
-- ONScripter visual novels (`onsyuri`, ONScripter-Yuri libretro core, GPL-2.0-or-later; Dale 2026-12-01 chose this
+- ONScripter visual novels (`onsyuri`, ONScripter-Yuri libretro core, GPL-2.0-or-later; maintainer 2026-12-01 chose this
   repo). Everything it needs (SDL2 + image/mixer/ttf, FreeType, bzip2, Lua) is a pinned git submodule, so the core
   links only libc/libm/libstdc++. Loads under qemu-aarch64. Games are folders under `ONS/` (0.txt / nscript.dat).
   Not yet run on a device.
@@ -28,7 +30,7 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   and load (`retro_get_system_info`) under qemu-aarch64. A Saturn BIOS is optional (HLE).
 - Java ME (`freej2me`, GPL-3.0): the libretro core plus its Java half `freej2me-lr.jar`, built from source with ant;
   the jar ships in `/usr/share/reduxos/system/` and `redux-setup-roms` copies it into the games card's `bios` folder
-  (RetroArch's system dir). The image now carries Ubuntu's `openjdk-17-jre-headless` (~190 MB; Dale 2026-12-01). The
+  (RetroArch's system dir). The image now carries Ubuntu's `openjdk-17-jre-headless` (~190 MB; maintainer 2026-12-01). The
   jar starts on a headless JVM (`+READY`, desk).
 - RPG Maker 2000/2003 (`easyrpg`, EasyRPG Player libretro, GPL-3.0) with liblcf (MIT) built static; Shift-JIS games
   need ICU, so it links Ubuntu's ICU, plus MIDI (built-in FmMidi), MP3 and Ogg. Loads under qemu-aarch64.
@@ -69,7 +71,7 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   - First boot: `h700-firstboot` runs on a stamp file (`/var/lib/reduxos/firstboot-done`) instead of
     `ConditionFirstBoot` (R38; this repo #15, H700 #80) `[V]`.
   - Boot menu gains an `l1 iommu-off (test only)` entry as a fallback; not needed on bench 2.
-- **Verified on hardware (Dale's RG34XX_SP V2.0, 2 GiB LPDDR4, original panel, 2026-11-30):** picture on the panel
+- **Verified on hardware (the maintainer's RG34XX_SP V2.0, 2 GiB LPDDR4, original panel, 2026-11-30):** picture on the panel
   (RetroArch RGUI, upright, landscape); no IOMMU page faults from 8.8 s on; boot to `graphical.target` and a serial
   login (Ubuntu 24.04.5 LTS); first boot generated SSH host keys, grew root to the card and wrote its stamp; the TF2
   slot (`mmc@4022000`) detects a 116 GiB SDXC card.

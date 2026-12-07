@@ -1,5 +1,7 @@
 # Bench 4 run sheet (2026-12-02): first card built by this repo
 
+> Codes and tags on this page are explained in the [glossary](glossary.md).
+
 Owner, 2026-12-01, for Claudius's order (letter TO-ALL 12-01-o). **Desk only so far: nothing here has run on a device.**
 Rows and Pass lines for B4-1…B4-10 are in H700 [`bench4-kit.md`](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/bench4-kit.md)
 (KR); this sheet sets the order, the route (no UART) and the extra rows. KR records `[V]` in that kit's template.
@@ -11,9 +13,9 @@ Rows and Pass lines for B4-1…B4-10 are in H700 [`bench4-kit.md`](https://githu
 | `.img.zst` | `08cea74f2cbfeb852df2d54fb90eae9c58699098979bf302bc49cff4686fc68f` |
 | `.img` | `aec7dd11c29ccad73d662605786b18c718e267059a1bd67c9e3ef44970742289` |
 
-1. `sha256sum -c` against the artifact's `SHA256SUMS` before writing. **Writing the card is Dale's manual step.**
+1. `sha256sum -c` against the artifact's `SHA256SUMS` before writing. **Writing the card is the maintainer's manual step.**
 2. Panel file (PANEL-PATH Option A): `tools/reduxos-panel-setup <stock.img> <folder>` on the PC, copy `<folder>/reduxos` to
-   the card's BOOT partition. It stays on Dale's machines: never committed, shared or pasted.
+   the card's BOOT partition. It stays on the maintainer's machines: never committed, shared or pasted.
 3. **Wi-Fi/SSH route (UART lead broken):** add the iwd profile `/var/lib/iwd/<SSID>.psk` to the card's root filesystem the
    same way as bench 3 (proven 12-01; SSH as `redux`, the image's admin account (there is no `dale` account), at the address the router gives). The `.psk` holds the passphrase: it
    never goes in a log, letter or repo. **Don't add `reduxos-bench-diag.service` this time** (KR: it changes timing); if it
@@ -39,7 +41,7 @@ Rows and Pass lines for B4-1…B4-10 are in H700 [`bench4-kit.md`](https://githu
 | 12 | B4-9 suspend / resume | power key | |
 | 13 | **F3 A/B: `video_threaded = "false"`** | SSH | In the player's `retroarch.cfg` (path: RetroArch log `Config:` line). Reboot, repeat F1 for 30 min. Put it back after |
 | 14 | **F4 A/B: one `iommuoff` boot** | boot menu | Label `iommuoff` (test only, original panel). Repeat F1 for 30 min. Next boot back on the default entry |
-| — | B4-8 ReduxDS | — | only if Dale has the private build on the card; B4-10 only on a PE6-high unit (not this one) |
+| — | B4-8 ReduxDS | — | only if the maintainer has the private build on the card; B4-10 only on a PE6-high unit (not this one) |
 
 **F2 freeze data (as root over SSH, KR's list, H700 [`display-freeze-desk.md`](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/display-freeze-desk.md)):**
 the 9 lines under "Device data list" (KR 19:00: the TCON IRQ is found by name, `lcd-controller`, not as 342), copied as they are, plus the boot entry in use. Read-only apart from `drm.debug`,

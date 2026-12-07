@@ -23,7 +23,7 @@ component must have a row below (first column = its name), with the pin it was b
 
 ## Board facts and the clean-room line
 
-Decision (Dale, via the Manager, 2026-11-21) for the kernel and bootloader inputs:
+Decision (maintainer, via the Manager, 2026-11-21) for the kernel and bootloader inputs:
 - **A — upstream and original work:** build scripts, checker tools, config fragments, pinned upstream
   sources, upstream patches carried by reference. Public.
 - **B — hardware facts, written as our own code/DT:** which pins and rails the board uses, regulator and
@@ -32,7 +32,7 @@ Decision (Dale, via the Manager, 2026-11-21) for the kernel and bootloader input
   code is copied. Public, with the origin stated in each file.
 - **C — data copied from the vendor firmware:** the panel init register tables and the vendor's CPU OPP
   table + speed-bin decoder. **Not in this repository or the image.** The panel is initialised from a file
-  the owner generates from their own vendor card (`tools/reduxos-panel-setup`; Dale's PANEL-PATH decision,
+  the owner generates from their own vendor card (`tools/reduxos-panel-setup`; the maintainer's PANEL-PATH decision,
   Option A, 2026-12-01; [`docs/panel.md`](docs/panel.md)); `tools/check-licences.sh` fails any image that
   contains a `*.panel` file. The CPU uses upstream/ROCKNIX OPPs.
   The display layer (D1) is here without a panel driver: the panel nodes in `kernel/dts/` are category B

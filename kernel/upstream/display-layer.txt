@@ -43,7 +43,7 @@ patch  4 e8b00768102951244927ecf054314f6e02f9ff1b apply
 patch  5 a3e2055ed7f3b5751a3e02d57e674b25ee404ff7 apply
 
 ## Generic MIPI DPI+SPI panel driver (v2, Hironori KIKUCHI; not merged upstream). Back in ReduxOS for
-## Dale's PANEL-PATH decision (Option A, 2026-12-01): the panel's init sequence comes from a file the
+## The maintainer's PANEL-PATH decision (Option A, 2026-12-01): the panel's init sequence comes from a file the
 ## owner makes from their own stock card (panels/<compatible>.panel), never from this repository.
 ## Patch 3's Kconfig/Makefile hunks drifted (reanchored); kernel/patches-display/0001 ports the driver
 ## to devm_drm_panel_alloc() and RGB101010 (as ROCKNIX tag 20261101 carries it).

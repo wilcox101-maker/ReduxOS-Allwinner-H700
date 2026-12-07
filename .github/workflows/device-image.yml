@@ -5,7 +5,7 @@
 #
 # Runs on demand (Actions -> device-image -> Run workflow) and on pushes to main that touch the kernel,
 # bootloader or image. It never writes a card: the result is a workflow artifact (.img.zst + SHA256SUMS +
-# reports), kept 14 days. Writing a card stays Dale's manual step; an image is not a release.
+# reports), kept 14 days. Writing a card stays the maintainer's manual step; an image is not a release.
 # These images have NOT been run on hardware unless a bench says so.
 name: device-image
 on:
