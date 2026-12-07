@@ -6,7 +6,7 @@
   stock firmware stays out of this repo.
 - **Provenance.** Pin every upstream (tag + hash) and add it to [`PROVENANCE.md`](PROVENANCE.md) with its
   licence.
-- **Better wheel (Dale, 2026-11-30): "if a better wheel has been invented, we will use it giving credit".**
+- **Better wheel (maintainer, 2026-11-30): "if a better wheel has been invented, we will use it giving credit".**
   Before building something, look for proven open-source work that already does it: upstream first, then
   projects such as ROCKNIX, Knulli, muOS, cbepX's StockOS MOD and libretro. Where it is better, use it
   rather than rewrite it, provided that:
@@ -19,7 +19,7 @@
   - our changes to it are marked as ours, and a tool never adds its own `Signed-off-by`.
 
   Stock and vendor material is not a "wheel": the no-stock-material rule above is unchanged. If a licence
-  or its terms are unclear, ask Dale before using the work.
+  or its terms are unclear, ask the maintainer before using the work.
 - **Evidence tags.** Every claim states whether it was checked on hardware (`[V]`) or is desk-only.
 - **Security defaults are not optional.** Per-unit credentials, firewall-on, least privilege — don't regress
   them (see [`SECURITY.md`](SECURITY.md) / [`docs/risks-eliminated.md`](docs/risks-eliminated.md)).

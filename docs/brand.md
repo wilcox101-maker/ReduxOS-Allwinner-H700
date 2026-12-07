@@ -14,7 +14,7 @@ not derived from Anbernic, Allwinner, or Canonical/Ubuntu branding, and ReduxOS 
 | `ReduxOS-logo-gold.png` | Gold | **Release** — switch to this at the 1.0 release milestone. |
 | `ReduxOS-logo-monogram.png` | Orange C+R monogram | **Promotion** — social/marketing and general promotional use. |
 
-### Medal-tier progression (Dale, 2026-11-20)
+### Medal-tier progression (maintainer, 2026-11-20)
 Bronze → Silver → Gold, tied to project stage: **bronze while building, silver at beta, gold at release.**
 The orange monogram is the general promotional mark. To advance a phase, swap the logo referenced at the top
 of `README.md` to the next finish and set the repo's social-preview image to match.

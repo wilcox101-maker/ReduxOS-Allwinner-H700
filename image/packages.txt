@@ -46,7 +46,7 @@ util-linux-extra
 exfatprogs
 # FAT32 games-card check and repair (fsck.vfat, R39)
 dosfstools
-# Java ME games: freej2me runs its Java half on this headless JRE (Dale 2026-12-01: "Just add it"; ~190 MB)
+# Java ME games: freej2me runs its Java half on this headless JRE (maintainer 2026-12-01: "Just add it"; ~190 MB)
 openjdk-17-jre-headless
 # RPG Maker 2000/2003 (easyrpg core, R36): its shared libraries
 libinih1

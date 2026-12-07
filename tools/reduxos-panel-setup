@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """reduxos-panel-setup: make the RG34XX-SP panel files from YOUR OWN stock Anbernic image.
 
-ReduxOS ships no panel init table (PANEL-PATH Option A, Dale 2026-12-01; PROVENANCE.md, category C).
+ReduxOS ships no panel init table (PANEL-PATH Option A, maintainer 2026-12-01; PROVENANCE.md, category C).
 The panel driver loads its init sequence from /lib/firmware/panels/<compatible>.panel; this tool
 makes those files from a stock image you own, on your PC, and writes them to a folder you choose.
 

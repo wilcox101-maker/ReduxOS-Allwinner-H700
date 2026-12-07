@@ -2,8 +2,8 @@
 
 **Status: desk/QEMU only.** This is the generic, public half of REDUXDS-PKG; it carries no app code.
 
-Dale (2026-12-01, 08:06): "automatically install ReduxDS when ReduxOS is installed if dual screen hardware is detected
-otherwise make it available to be installed if user chooses." ReduxDS itself is private until Dale's publish decision,
+The maintainer (2026-12-01, 08:06): "automatically install ReduxDS when ReduxOS is installed if dual screen hardware is detected
+otherwise make it available to be installed if user chooses." ReduxDS itself is private until the maintainer's publish decision,
 so the public image ships the hook and an **empty** `/usr/share/reduxos/optional/`.
 
 ## How it works

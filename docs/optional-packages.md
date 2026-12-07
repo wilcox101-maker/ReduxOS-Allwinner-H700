@@ -1,9 +1,9 @@
 # Optional packages: install at setup, or on request
 
-Board row **REDUXDS-PKG** (Owner + DR). Dale, 2026-12-01 08:06: "automatically install ReduxDS when ReduxOS is installed if dual
+Board row **REDUXDS-PKG** (Owner + DR). The maintainer, 2026-12-01 08:06: "automatically install ReduxDS when ReduxOS is installed if dual
 screen hardware is detected otherwise make it available to be installed if user chooses." This page is the **generic** contract
 between the image (root side, DR) and the frontend (user side, Owner). It names no package's code: an optional package is a local
-`.deb` the image may carry. **No public ReduxOS image or release carries ReduxDS** until Dale decides to publish it.
+`.deb` the image may carry. **No public ReduxOS image or release carries ReduxDS** until the maintainer decides to publish it.
 
 Status: **desk design, partly superseded.** The first-boot half is built as DR's hook (#32): see
 [`optional-apps.md`](optional-apps.md). **Where the two differ, `optional-apps.md` wins:** the auto-install marker is the

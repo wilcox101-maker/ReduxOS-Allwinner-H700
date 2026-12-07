@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
 # reduxos-optional-apps: install-time policy for optional apps that ship as local packages
-# (REDUXDS-PKG; Dale 2026-12-01: "automatically install ReduxDS when ReduxOS is installed if dual screen
+# (REDUXDS-PKG; maintainer 2026-12-01: "automatically install ReduxDS when ReduxOS is installed if dual screen
 # hardware is detected otherwise make it available to be installed if user chooses").
 # Generic hook only: it holds no app code. An app is a .deb placed in /usr/share/reduxos/optional/ by a
 # build that is allowed to carry it; the public image ships that folder empty.

@@ -1,7 +1,9 @@
 # Status
 
+> Codes and tags on this page are explained in the [glossary](glossary.md).
+
 **Stage:** first light on a device (2026-11-30). The device images so far are **built in the H700 research repo**
-(R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01 (bench 4 card). Unit: Dale's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
+(R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01 (bench 4 card). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
 The unit's board: [`img/device/rg34xxsp-v2-board.jpg`](img/device/rg34xxsp-v2-board.jpg) (RG34XX_SP V2.0, H700).
 Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, `[S]` source, `[V]` seen on the device
 (how: UART log or photo). Anything the bench-2 UART log still has to show is marked **not verified**.
@@ -32,7 +34,7 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
 </p>
 
 Image: R33.1 at `c2232fe` (`[D]` `R33.1-c2232fe-SHA256SUMS`): `08bd541f…0e4d` = decompressed `.img`,
-`20ca49d6…ac347` = `.img.zst`, same build; this is the card Dale flashed.
+`20ca49d6…ac347` = `.img.zst`, same build; this is the card the maintainer flashed.
 
 | Criterion | Result | Evidence |
 |---|---|---|

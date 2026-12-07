@@ -2,7 +2,7 @@
 
 **Status: desk/QEMU only.** Nothing here has run on an RG34XX-SP yet.
 
-Dale's decision (2026-12-01, H700 `docs/decisions/2026-12-01-dale-decision-panel-path.md`): ReduxOS ships **no panel
+The maintainer's decision (2026-12-01, H700 `docs/decisions/2026-12-01-dale-decision-panel-path.md`): ReduxOS ships **no panel
 init table**. The init sequences of both RG34XX-SP panels exist only in Anbernic's firmware (category C in
 [`../PROVENANCE.md`](../PROVENANCE.md)), so each owner makes the panel file from their own stock image.
 
