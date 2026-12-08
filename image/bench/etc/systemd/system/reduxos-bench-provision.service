@@ -1,0 +1,12 @@
+# BENCH BUILD ONLY: import the owner's Wi-Fi and SSH key from the FAT BOOT partition on every boot.
+[Unit]
+Description=ReduxOS bench: import Wi-Fi and SSH key from /boot/reduxos
+After=local-fs.target h700-firstboot.service
+Before=iwd.service ssh.socket
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/reduxos-bench-provision
+
+[Install]
+WantedBy=multi-user.target

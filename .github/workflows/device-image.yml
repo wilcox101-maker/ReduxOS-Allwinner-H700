@@ -16,6 +16,10 @@ on:
         type: choice
         options: [lpddr4, lpddr3, both]
         default: lpddr4
+      bench:
+        description: BENCH build (UART autologin as redux; Wi-Fi + SSH key from BOOT on every boot). Test units only
+        type: boolean
+        default: false
   pull_request:
     paths: [ '.github/workflows/device-image.yml' ]   # test the workflow itself when it changes
   push:
@@ -123,7 +127,7 @@ jobs:
           deb=$(ls kernel-out/linux-image-*-rg34xxsp_*.deb | grep -v -- '-dbg_')
           ub=$(ls u-boot-out/u-boot-*-${{ matrix.dram }}-*.bin)
           echo "kernel: $deb"; echo "u-boot: $ub"
-          sudo OUT="$OUT" SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" KERNEL_DEB="$(readlink -f "$deb")" \
+          sudo OUT="$OUT" BENCH="${{ inputs.bench && 1 || 0 }}" SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" KERNEL_DEB="$(readlink -f "$deb")" \
             UBOOT_BIN="$(readlink -f "$ub")" RETROARCH_DEB="$(ls "$ART"/retroarch/reduxos-retroarch_*_arm64.deb)" \
             CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
             PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" ./image/build-image.sh --dram ${{ matrix.dram }}
@@ -146,7 +150,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.want.outputs.go == '1'
         with:
-          name: reduxos-device-${{ matrix.dram }}-${{ github.run_id }}
+          name: reduxos-device-${{ matrix.dram }}${{ inputs.bench && '-bench' || '' }}-${{ github.run_id }}
           retention-days: 14
           if-no-files-found: error
           compression-level: 0

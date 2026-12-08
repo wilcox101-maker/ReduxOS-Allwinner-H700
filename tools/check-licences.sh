@@ -86,6 +86,8 @@ while IFS= read -r f; do
 	is_owned "$p" && continue
 	# base-files' relative links inside /usr/local (e.g. man -> share/man)
 	if [ -L "$f" ]; then case $(readlink "$f") in /*|*..*) ;; *) continue ;; esac; fi
+	# a BENCH=1 image (marked /etc/reduxos-bench) also carries this repo's image/bench/
+	[ -e "$R/etc/reduxos-bench" ] && [ -e "$REPO/image/bench$p" ] && continue
 	[ -e "$REPO/image/rootfs$p" ] || { bad "unaccounted file (not from a package or image/rootfs/): $p"; stray=$((stray + 1)); }
 done < <(find "$R/usr/local" "$R/opt" \( -type f -o -type l \) 2>/dev/null)
 echo "2d. /usr/local + /opt: $stray unaccounted files"

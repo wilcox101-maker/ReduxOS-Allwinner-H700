@@ -1,0 +1,2 @@
+This is a ReduxOS BENCH build (BENCH=1): UART autologin as redux, and BOOT/reduxos/wifi.txt + authorized_keys
+are imported on every boot. For the maintainer's test units only; not a release.

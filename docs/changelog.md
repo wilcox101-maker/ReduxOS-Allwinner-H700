@@ -7,6 +7,14 @@ Device images so far are built in the H700 research repo
 not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Unreleased: bench build option (desk)
+- `BENCH=1` / device-image input `bench`: a test-unit image (`-bench` in its name) with UART autologin as `redux`, and
+  `BOOT/reduxos/wifi.txt` (name, password) + `authorized_keys` imported on every boot; `bench-f2` collects the
+  DISPLAY-FREEZE data in one command. Never a release image: `check-hardening.sh` fails these files without the bench
+  marker. Maintainer's yes, 2026-12-08. Not run on hardware.
+- Games card: a FAT volume-label mismatch (root dir vs boot sector) alone no longer marks TF2 dirty and read-only
+  (bench 4: `fsck.vfat -n` exit 1 for labels 'TF2' vs 'System'). Desk only.
+
 ## Unreleased: right stick X fix (desk)
 - Kernel patch `0006`: `adc-joystick` inverted an axis against the limits of the wrong `ABS_*` code (its index, not its
   code), so the right stick X (axis 2, `ABS_RX`, inverted range) read as minus the raw value (bench 3, B3-11: rest about
