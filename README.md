@@ -13,7 +13,8 @@ Anbernic stock firmware — no vendor binaries, no stock BIOS, no device-lock, n
 A completely wide-open base, on hardware you own, that you can read, rebuild, and change.
 
 > **Status: early.** First light on a real device was 2026-11-30, on an RG34XX_SP V2.0, with the R33.1 image built in
-> the H700 research repo; this repo's own build pipeline is not yet device-validated.
+> the H700 research repo. On 2026-12-08 the first card built by this repo's own pipeline (a bench build, not a
+> release image) ran bench 4 on the same unit: most rows pass, three fail, see [the read-out](docs/bench4-readout-2026-12-08.md).
 > There is no download yet: today you build the image yourself (see [Quick start](#quick-start-build)).
 > Desk-only findings are marked as such throughout. Details: [`docs/status.md`](docs/status.md),
 > [`docs/roadmap.md`](docs/roadmap.md), [`docs/changelog.md`](docs/changelog.md).
@@ -89,7 +90,9 @@ Ubuntu 24.04.5 LTS login (right).</sub></p>
 | 2026-11-30 | **Bench 2, first light** (R33.1): picture on the panel, no IOMMU faults in the captured log, per-unit first boot (host keys, root grown) | `[V]` photo + UART |
 | 2026-12-01 | Merged into this repo: R40 debug boot entry (#20), D1 display layer + R37 `mixer0` IOMMU (#22), R39 TF2 games card + R41 boot-clock floor (#24), PANEL-A panel path (#25) | desk / QEMU |
 | 2026-12-01 | **Bench 3** (R33.2, mostly over Wi-Fi/SSH): pass on full-boot IOMMU (0 faults), GPU renderer `Mali-G31 (Panfrost)`, firewall, TF2 games card, NTP time + `mount -a`, Wi-Fi (iwd), speaker, boot entries, TF2 clock floor, PCF8563 clock; battery/thermal provisional. **Fail:** right-stick X reads negative (B3-11). **Known issue: the menu display freezes** (page flips stop landing), under desk investigation | `[V]` device (SSH, UART, heard) |
-| next | **Bench 4** on the first card built by this repo (`main` f7cb3ba, approved: adds the right-stick fix, `hwclock` and the B3-SMALL groups): panel tree from this repo, backlight, input, Bluetooth, suspend; runs 2026-12-02 with the display-freeze checks | planned |
+| 2026-12-08 | **Bench 4**, first card built by this repo (bench build, device-image run 48106608835): pass on the panel path from this repo (tree, panel file, picture correct), backlight, right-stick X (B3-11 fixed), headphones (L/R), shared audio, admin journal, battery/thermal + RTC, Wi-Fi at 5 GHz; no display freeze in 31 min. **Fail:** on-screen keyboard shell can't start (B4-7), suspend with Wi-Fi loaded (B4-9), TF2 read-only on a label mismatch (fixed, desk). Bluetooth intermittent; freeze A/B tests deferred. [Read-out](docs/bench4-readout-2026-12-08.md) | `[V]` UART + Wi-Fi |
+| 2026-12-08 | Merged: bench build option + TF2 label fix (#49); suspend sleep hook for Wi-Fi, `acl`, `wlan0` kept across driver reload, stale apt source removed (#50); rotating crowned-gear README banner (#51) | desk |
+| next | Next bench: check the bench 4 desk fixes, Bluetooth on several boots, the freeze A/B tests (F3, F4) | planned, no date |
 
 | Area | State |
 |---|---|
@@ -97,8 +100,10 @@ Ubuntu 24.04.5 LTS login (right).</sub></p>
 | Per-unit first boot (SSH host keys, machine-id, root grow) | **works** `[V]` |
 | GPU renderer (Panfrost GLES), firewall | **works** `[V]` (bench 3) |
 | TF2 games card, PCF8563 clock, Wi-Fi (iwd), speaker, debug boot entry | **works** `[V]` (bench 3) |
-| Menu display keeps updating; right-stick X | in progress: display freeze and stick X fail found at bench 3 |
-| Device image built by this repo's own pipeline (S1), Redux frontend (S4) | in progress |
+| Panel set up from this repo's tree + panel file, backlight, right-stick X, headphones, shared audio | **works** `[V]` (bench 4) |
+| Menu display keeps updating | in progress: freeze found at bench 3; none in 31 min at bench 4; A/B tests still to run |
+| Bluetooth; suspend; on-screen keyboard shell | in progress: Bluetooth comes up on some boots only; suspend enters and leaves with the Wi-Fi sleep hook, but light sleep only (`s2idle`) and the panel stays lit; shell fails to start (bench 4) |
+| Device image built by this repo's own pipeline | a bench build booted and ran bench 4 `[V]`; release image (S1) and Redux frontend (S4) in progress |
 | Other H700 models, other RG34XX-SP panels; ReduxDS (planned, separate) | not yet |
 
 Detail: [`docs/status.md`](docs/status.md) · [`docs/changelog.md`](docs/changelog.md) · [`docs/roadmap.md`](docs/roadmap.md)

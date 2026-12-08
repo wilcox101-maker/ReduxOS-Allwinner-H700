@@ -3,7 +3,8 @@
 > Codes and tags on this page are explained in the [glossary](glossary.md).
 
 **Stage:** first light on a device (2026-11-30). The device images so far are **built in the H700 research repo**
-(R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01 (bench 4 card). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
+(R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01, and its bench build
+ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
 The unit's board: [`img/device/rg34xxsp-v2-board.jpg`](img/device/rg34xxsp-v2-board.jpg) (RG34XX_SP V2.0, H700).
 Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, `[S]` source, `[V]` seen on the device
 (how: UART log or photo). Anything the bench-2 UART log still has to show is marked **not verified**.
@@ -23,8 +24,29 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
       reached; machine-id committed by systemd (`systemd-machine-id-commit`). No PSK on this image (no hotspot)
 - [x] **Firewall-enabled baseline** — `[V]` SSH, bench 3: `inet reduxos` table, input policy drop; allows lo,
       established, ICMP, DHCP, SSH
-- [ ] **Display keeps updating** — **FAIL, open (DISPLAY-FREEZE):** bench 3 found the picture freezes (see below)
-- [ ] Release image built by this repo (roadmap S1) — kernel and u-boot builds ported (#13, #14); device image not yet
+- [x] **Card built by this repo boots and lights the panel** — `[V]` UART, bench 4: bench build (device-image run
+      48106608835), panel tree + panel file from this repo, picture correct
+- [ ] **Display keeps updating** — **open (DISPLAY-FREEZE):** bench 3 found the picture freezes (see below); bench 4
+      saw no freeze in 31 min, the A/B tests (F3, F4) are deferred
+- [ ] Release image built by this repo (roadmap S1) — kernel, u-boot and a bench device image built here; release image not yet
+
+## Bench 4 (2026-12-08, first card built by this repo) — most rows pass, 3 fail
+
+Full table: [`bench4-readout-2026-12-08.md`](bench4-readout-2026-12-08.md). Card: bench build
+(`BENCH=1`: UART autologin, Wi-Fi + SSH key from BOOT), device-image run 48106608835, the f7cb3ba OS plus the bench layer.
+- **Pass** `[V]`: device tree (PE6=0), panel file installed and bound, picture upright with correct colours, backlight,
+  input inventory, **B3-11 right-stick X fixed**, headphones L/R (B3-7 closed), battery/thermal + `hwclock`, admin
+  journal, shared audio, Wi-Fi (5 GHz, 802.11ac). No display freeze in 31 min (default entry).
+- **Fail** `[V]`: B4-7 `redux-shell` (on-screen keyboard) can't start cage (logind denies the session); B4-9 suspend
+  aborted by `rtw88_8821cs` (-22), works with the module unloaded; L1 TF2 mounted read-only on a FAT label mismatch
+  (fixed in #49, desk).
+- **Open:** Bluetooth comes up on some boots only (pairing not tested); no `ReduxOS Gamepad` combiner device; a
+  non-fatal kernel WARN in `sun4i_rgb_get_modes`; freeze A/B tests F3/F4 deferred.
+- **Later the same day** `[V]` (Claudius letter `FROM-CLAUDIUS-TO-ALL-2026-12-08-b`): with the #50 sleep hook the unit
+  enters and leaves suspend cleanly, but only `s2idle` is offered and the panel stays lit; at power-off the root
+  filesystem hit write I/O errors (`mmc0: error -123 during shutdown`), cause unknown.
+- **Desk fixes since** (#49, #50), not yet run on hardware: TF2 label rule, `acl`, Wi-Fi stays `wlan0` after the
+  driver reload, stale build-time apt source removed.
 
 ## Bench 2 (2026-11-30, R33.1 debug card) — **PASS** on all three bench-2 criteria
 
@@ -82,7 +104,7 @@ service added on the PC (not the approved card file byte for byte). Results: Cla
   Intermittent: display and buttons worked on the earlier UART boots. KR is reading the flip-done / vblank-event path
   (incl. R37's `&mixer0` IOMMU change). Next bench data: retroarch per-thread `wchan`, `dri/1/state` twice, `modetest -v`.
 - **Small fixes (DR):** add `dale` to `adm` and `audio`; ship `util-linux-extra` (`hwclock`).
-- **Bench 4** (first card built by this repo, `main` f7cb3ba; fallback dd7bfca) is approved and runs next; DISPLAY-FREEZE rows join it.
+- **Bench 4** (first card built by this repo, f7cb3ba OS + bench layer) ran 2026-12-08: see [Bench 4](#bench-4-2026-12-08-first-card-built-by-this-repo--most-rows-pass-3-fail) above.
 
 ## Notes
 The build tooling was ported from a prior research line. Not yet here: the panel driver (display layer ported, D1: DE33 + TCON + PWM by reference, panel bindings and trees, R37 `mixer0` IOMMU, `iommuoff` test entry; the panel init is category C, pending the panel path), and the cores hatarib, yabasanshiro, easyrpg and

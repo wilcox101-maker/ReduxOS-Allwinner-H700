@@ -2,14 +2,22 @@
 
 > Codes and tags on this page are explained in the [glossary](glossary.md).
 
-Device images so far are built in the H700 research repo
-([Allwinner-H700-Custom-Kernel-Research](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research)),
-not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
+Device images for benches 1–3 were built in the H700 research repo
+([Allwinner-H700-Custom-Kernel-Research](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research));
+the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
+
+## Docs, 2026-12-08
+- Bench 4 read-out ([`bench4-readout-2026-12-08.md`](bench4-readout-2026-12-08.md)); README progress and
+  [`status.md`](status.md) updated with its results.
+- README banner: the crowned-gear logo now turns on its vertical axis (`docs/assets/ReduxOS-banner-turn.svg`, #51;
+  still for readers who ask for reduced motion).
 
 ## Unreleased: bench 4 follow-ups (desk)
 - Suspend with Wi-Fi: a `system-sleep` hook unloads `rtw88_8821cs` before sleep and reloads it on resume (bench 4: the
-  SDIO host lacks keep-power, so the driver aborted every suspend with -22). Not run on hardware.
+  SDIO host lacks keep-power, so the driver aborted every suspend with -22). Later on 2026-12-08 `[V]`: suspend
+  enters and leaves cleanly with the hook, but only `s2idle` is offered and the panel stays lit (Claudius letter
+  `FROM-CLAUDIUS-TO-ALL-2026-12-08-b`).
 - Image adds `acl` (`getfacl`; bench 4 L4 could not read the journal ACL).
 - iwd keeps the kernel's Wi-Fi interface (`[DriverQuirks] DefaultInterface=rtw88_8821cs`), so it stays `wlan0` after the
   sleep hook reloads the driver (bench 4 follow-up: it came back as `wlan1`).
