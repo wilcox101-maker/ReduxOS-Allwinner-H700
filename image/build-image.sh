@@ -179,7 +179,7 @@ printf 'LABEL=rootfs\t/\text4\tdefaults,noatime\t0\t1\nLABEL=BOOT\t/boot\tvfat\t
 : > "$R/usr/lib/clock-epoch" && touch -d "@$SOURCE_DATE_EPOCH" "$R/usr/lib/clock-epoch" "$R/etc/fstab"
 printf '[Match]\nName=en* eth*\n[Network]\nDHCP=yes\n' > "$R/etc/systemd/network/20-wired.network"
 mkdir -p "$R/etc/iwd"
-printf '[General]\nEnableNetworkConfiguration=true\n[Network]\nNameResolvingService=systemd\n' > "$R/etc/iwd/main.conf"
+printf '[General]\nEnableNetworkConfiguration=true\n[Network]\nNameResolvingService=systemd\n[DriverQuirks]\nDefaultInterface=rtw88_8821cs\n' > "$R/etc/iwd/main.conf"
 
 ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.service h700-boot-ok.service \
 	triggerhappy.service reduxos-audio-init.service reduxos-roms-setup.service reduxos-playlists.service \
@@ -259,6 +259,7 @@ mmdebstrap --variant=minbase --arch=arm64 --components=main,universe \
   "${INITRD_HOOK[@]}" \
   --setup-hook="mkdir -p \"\$1/etc/default\" && sed 's|@ROOT@|$ROOT|' '$HERE/rootfs/etc/default/u-boot' > \"\$1/etc/default/u-boot\"" \
   --customize-hook="'$CUSTOMIZE' \"\$1\"" \
+  --customize-hook='sed -i "\\|copy://|d" "$1/etc/apt/sources.list"' \
   "$SUITE" "$OUT/rootfs" \
   "deb $MIRROR $SUITE main universe" "deb $MIRROR $SUITE-updates main universe" \
   "deb $MIRROR $SUITE-security main universe" "${LOCAL_SRC[@]}"

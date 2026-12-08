@@ -17,18 +17,17 @@ Every result below is `[V]` on hardware unless marked otherwise.
 | B4-4 backlight | PASS | max 255, default 50, `root:video 664`; `player` sweep works, 0 = off, restored at 50. Lowest visible level not pinned |
 | B4-5 inventory | PASS (finding) | inputs gpio-keys-gamepad/-volume/-lid, adc-joystick, axp20x-pek, pwm-vibrator, headphone jack; zone0 `gpu-thermal`; card `Codec`. **B3-11 fixed:** ABS_RX rest 1974, swept 949–4085 in 0–4096; ABS_RY rest 2049. **Finding:** no `ReduxOS Gamepad` combiner device |
 | F1 freeze watch | PASS so far | no freeze 13:06–13:37 ET (31 min, default entry) |
-| B4-6 Bluetooth | **FAIL** | `bluetooth.service` enabled but inactive after boot; started by hand, `bluetoothctl` finds no controller: `/sys/class/bluetooth` empty, no `bluetooth` node in `/proc/device-tree` (ttyS1 is a serdev with no child). Later `hci0: command 0xfc6d tx timeout`, `RTL: Read ROM version failed (-110)`. Bench 3 (R33.2) had hci0 + firmware: regression |
+| B4-6 Bluetooth | intermittent; pairing deferred | First boot: `bluetooth.service` inactive, `/sys/class/bluetooth` empty, later `hci0: command 0xfc6d tx timeout`, `RTL: Read ROM version failed (-110)`. Next boot: `hci0` at 5.6 s, RTL rom_version 1, `rtl8821cs_fw.bin` + `_config.bin` loaded, `Out-of-order packet` ×5 (as bench 3), a WARN at 6.46 s; service active, `bluetoothctl list` shows the controller, scan sees many devices. Pairing skipped (busy office). The first boot's empty `find /proc/device-tree -name 'bluetooth*'` needs a re-check |
 | B4-7 shell/OSK | **FAIL** | quitting RetroArch runs `redux-shell`; libseat: logind "Could not activate session: Permission denied", builtin seatd cannot open tty0/VT 0, "Failed to start a DRM session", cage "Unable to create the wlroots backend". `loginctl`: player session 3 on seat0/tty1, Active=yes |
 | L1 TF2 `rw` | FAIL → fixed (desk) | `redux-games-card`: state=dirty, mode=ro, because `fsck.vfat -n` exits 1 for a **label mismatch only** ('TF2' root dir vs 'System' boot sector). After `fatlabel … TF2`: `rw`. Fix in PR #49 (desk only) |
-| L2 headphones | not run | |
+| L2 headphones | PASS | stereo, left and right correct (B3-7 closed) |
 | L3 battery/thermal | PASS (0 min) | 43 %, Discharging; gpu 35.5 / ve 35.3 / cpu 36.1 / ddr 35.8 °C; `hwclock -r -f /dev/rtc1` correct. 10-min reading not taken |
 | L4 journal | PASS (note) | `journalctl -b` as `redux` without sudo works; `getfacl` not on the image (no `acl` package) |
 | L5 shared audio | PASS | `player` + `redux` speaker-test together, both heard (mono speaker), no `-13` |
-| B4-9 suspend | **FAIL** (PASS without Wi-Fi) | `rtw88_8821cs mmc1:0001:1: Failed to host PM flag MMC_PM_KEEP_POWER`, suspend −22, "Some devices failed to suspend" (twice). With `modprobe -r rtw88_8821cs` first: suspends and resumes |
+| B4-9 suspend | **FAIL** (PASS without Wi-Fi; fix: system-sleep hook, desk) | `rtw88_8821cs mmc1:0001:1: Failed to host PM flag MMC_PM_KEEP_POWER`, suspend −22, "Some devices failed to suspend" (twice). With `modprobe -r rtw88_8821cs` first: suspends and resumes |
 | F3, F4 A/B | deferred | maintainer: "wait on freezes" |
 
 ## For the agents
-- **KR:** B4-6 (no BT node in the `-redux-panel` tree; chip silent), B4-9 (rtw88 SDIO suspend needs keep-power or an
-  unload/reload hook), the `sun4i_rgb_get_modes` WARN.
-- **Owner/DR:** B4-7 (logind Activate denied for cage from the tty1 login shell), missing `ReduxOS Gamepad`, `acl`
-  package, `bluetooth.service` not started at boot.
+- **KR:** B4-6 (BT comes up on some boots only: chip silent, ROM read -110 on the bad boot), B4-9 (host keep-power; a
+  system-sleep unload/reload hook ships meanwhile), the `sun4i_rgb_get_modes` WARN and the 6.46 s WARN.
+- **Owner/DR:** B4-7 (logind Activate denied for cage from the tty1 login shell), missing `ReduxOS Gamepad`. `acl` is now in the image.
