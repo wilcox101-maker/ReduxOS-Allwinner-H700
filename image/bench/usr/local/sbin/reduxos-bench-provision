@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# BENCH BUILD ONLY. Reads two optional plain-text files the owner puts on BOOT from a PC, as data only:
+#   /boot/reduxos/wifi.txt         line 1: network name, line 2: password  -> iwd profile, then the file is deleted
+#   /boot/reduxos/authorized_keys  public key line(s) -> redux's keys, SSH on, then the file is deleted
+set -eu
+log() { echo "reduxos-bench-provision: $*"; }
+W=/boot/reduxos/wifi.txt
+if [ -f "$W" ]; then
+	SSID=$(sed -n 1p "$W" | tr -d '\r'); PW=$(sed -n 2p "$W" | tr -d '\r')
+	if [ -n "$SSID" ] && [ -n "$PW" ]; then
+		case $SSID in *[!A-Za-z0-9_\ -]*) F="=$(printf %s "$SSID" | od -An -tx1 | tr -d ' \n')" ;; *) F=$SSID ;; esac
+		install -d -m 0700 /var/lib/iwd
+		umask 077; printf '[Security]\nPassphrase=%s\n' "$PW" > "/var/lib/iwd/$F.psk"
+		log "Wi-Fi profile written for \"$SSID\""
+	else
+		log "$W needs two lines (name, password); ignored"
+	fi
+	rm -f "$W"
+fi
+K=/boot/reduxos/authorized_keys
+if [ -f "$K" ]; then
+	H=$(getent passwd redux | cut -d: -f6)
+	install -d -m 0700 -o redux -g redux "$H/.ssh"
+	grep -E '^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com) ' "$K" \
+		| tr -d '\r' >> "$H/.ssh/authorized_keys" || true
+	sort -u -o "$H/.ssh/authorized_keys" "$H/.ssh/authorized_keys"
+	chown redux:redux "$H/.ssh/authorized_keys"; chmod 0600 "$H/.ssh/authorized_keys"
+	rm -f "$K"
+	if [ -s "$H/.ssh/authorized_keys" ]; then
+		systemctl enable ssh.socket >/dev/null 2>&1 || true
+		systemctl --no-block start ssh.socket || true
+		log "SSH key(s) installed for redux; SSH on (key-only)"
+	fi
+fi
+exit 0

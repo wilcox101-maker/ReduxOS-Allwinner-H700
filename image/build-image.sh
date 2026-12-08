@@ -27,6 +27,8 @@
 #   OSK_POINTER=<bin>     gamepad->pointer bridge for the fly-out OSK (tools/build-osk-pointer.sh)
 #   PORTMASTER_ZIP=<zip>  pinned PortMaster release                  (tools/fetch-portmaster.sh)
 # Other: OUT (default ./out), DEVICE (default rg34xxsp), MIRROR, SOURCE_DATE_EPOCH, BOOT_MB.
+#   BENCH=1  bench build for the maintainer's test units only: UART autologin as redux, Wi-Fi + SSH key
+#            imported from BOOT/reduxos on every boot (image/bench/). Never a release image.
 #   ALLOW_NOBLE_RETROARCH=1  dev only: use noble's desktop-linked retroarch when RETROARCH_DEB is unset.
 # Host: mmdebstrap genimage dosfstools mtools e2fsprogs fdisk dpkg-dev, and on non-arm64 hosts
 #   qemu-user-static + binfmt (aarch64).
@@ -90,6 +92,7 @@ fi
 STAMP=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d)
 NAME=reduxos-$DEVICE-noble-$STAMP-$KMODE${UBOOT_DRAM:+-$UBOOT_DRAM}
 [ -n "$UBOOT_DRAM" ] || NAME=$NAME-qemu
+[ "${BENCH:-0}" = 1 ] && NAME=$NAME-bench
 ROOT="root=PARTUUID=$(printf '%08x' $((DISK_SIG)))-02"
 log() { printf '== %s\n' "$*"; }
 
@@ -200,6 +203,12 @@ ch passwd -l redux >/dev/null
 printf 'redux ALL=(ALL:ALL) NOPASSWD: ALL\n' > "$R/etc/sudoers.d/60-reduxos-admin"; chmod 0440 "$R/etc/sudoers.d/60-reduxos-admin"
 ch passwd -l root >/dev/null
 rm -f "$R"/etc/ssh/ssh_host_* "$R/var/lib/dbus/machine-id" "$R/root/.ssh/authorized_keys"
+if [ "$IMG_BENCH" = 1 ]; then
+	# BENCH build only (maintainer's yes, 2026-12-08): see image/bench/ and /etc/reduxos-bench
+	cp -a "$IMG_HERE/bench/." "$R/"
+	ch systemctl enable reduxos-bench-provision.service
+	echo "BENCH build: UART autologin (redux), BOOT Wi-Fi/key import on every boot"
+fi
 
 # Injected components (never committed)
 LR="$R/usr/lib/aarch64-linux-gnu/libretro"
@@ -229,7 +238,7 @@ ch dpkg-query -W -f='${Package}\t${Version}\t${Installed-Size}\n' > "$R/root/man
 mkdir -p "$IMG_OUT/tmp/boot" && cp -a "$R/boot/." "$IMG_OUT/tmp/boot/" && umount "$R/boot"
 EOS
 chmod 0755 "$CUSTOMIZE"
-export IMG_HERE="$HERE" IMG_ROOT="$ROOT" IMG_DEVICE="$DEVICE" IMG_OUT="$OUT"
+export IMG_BENCH="${BENCH:-0}" IMG_HERE="$HERE" IMG_ROOT="$ROOT" IMG_DEVICE="$DEVICE" IMG_OUT="$OUT"
 export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}"
 
 log "1. rootfs ($SUITE, $(echo "$PKGS" | tr , '\n' | wc -l) packages requested, kernel: $KMODE, device: $DEVICE)"

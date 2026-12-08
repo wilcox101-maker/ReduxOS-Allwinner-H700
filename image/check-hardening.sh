@@ -41,6 +41,8 @@ t "ssh.service not enabled" bash -c '! ls "$R"/etc/systemd/system/*.wants/ssh.se
 t "ssh.socket not enabled" bash -c '! ls "$R"/etc/systemd/system/*.wants/ssh.socket >/dev/null 2>&1'
 t "sshd: no password login" grep -qx 'PasswordAuthentication no' "$R/etc/ssh/sshd_config.d/60-reduxos.conf"
 t "sshd: root never by password (prohibit-password)" grep -qx 'PermitRootLogin prohibit-password' "$R/etc/ssh/sshd_config.d/60-reduxos.conf"
+t "bench-only files (UART autologin, BOOT Wi-Fi/key import) only in a BENCH=1 image" bash -c '[ -e "$R/etc/reduxos-bench" ] || ! ls "$R/etc/systemd/system/serial-getty@ttyS0.service.d/60-bench-autologin.conf" "$R/usr/local/sbin/reduxos-bench-provision" >/dev/null 2>&1'
+[ -e "$R/etc/reduxos-bench" ] && echo "  NOTE: BENCH build (UART autologin as redux): for the maintainer's test units only, never a release"
 
 echo "== firewall on"
 t "nftables enabled at boot" wants sysinit.target.wants nftables.service

@@ -1,0 +1,14 @@
+#!/bin/bash
+# BENCH BUILD ONLY: DISPLAY-FREEZE F2 data (H700 docs/display-freeze-desk.md, "Device data list"), one command.
+# Run as redux the moment the picture freezes: bench-f2 | tee ~/f2-$(date +%H%M).log
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+echo "== boot entry: $(cat /proc/cmdline)"
+P=$(pgrep -o retroarch); echo "== retroarch pid ${P:-none}"
+[ -n "$P" ] && for t in /proc/$P/task/*; do echo "$t $(cat $t/comm) $(cat $t/wchan)"; cat $t/stack; done
+echo "== wait_for_fences"; grep -l wait_for_fences /proc/*/stack 2>/dev/null | xargs -r -n1 sh -c 'echo == $0; cat $0'
+I=$(awk -F: '/lcd-controller/{print $1+0; exit}' /proc/interrupts); echo "IRQ=$I"
+grep lcd-controller /proc/interrupts; sleep 10; grep lcd-controller /proc/interrupts; cat /proc/irq/$I/spurious
+echo "== dmesg"; dmesg | grep -iE 'nobody cared|flip_done|commit wait|sched timeout|panfrost'
+echo "== drm state diff"; cat /sys/kernel/debug/dri/1/state > /tmp/s1; sleep 2; cat /sys/kernel/debug/dri/1/state | diff /tmp/s1 -
+echo 0x22 > /sys/module/drm/parameters/debug; sleep 3; echo 0 > /sys/module/drm/parameters/debug
+echo "== drm debug"; dmesg | tail -200 | grep -E 'VBLANK|Committing|event'
