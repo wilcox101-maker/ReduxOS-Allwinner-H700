@@ -78,7 +78,13 @@ exfat_dirty() {   # exFAT boot sector VolumeFlags (offset 106): bit 1 VolumeDirt
 check_clean() {   # check_clean DEV FS
 	case "$2" in
 	vfat)
-		fsck.vfat -n "$1" > "$RUN/games-card.fsck" 2>&1 || { echo "fsck.vfat -n: $(grep -m1 -iE 'dirty|error|differ|bad|invalid' "$RUN/games-card.fsck" || echo "rc $?")"; return 1; } ;;
+		fsck.vfat -n "$1" > "$RUN/games-card.fsck" 2>&1 && return 0
+		# A volume-label mismatch (root dir vs boot sector, common after relabelling on a PC) is cosmetic:
+		# fsck.vfat exits 1 for it, but the card is not dirty (bench 4, 2026-12-08: 'TF2' vs 'System' -> ro)
+		local why
+		why=$(grep -iE 'dirty|error|differ|bad|invalid' "$RUN/games-card.fsck" | grep -viE "^Volume label .* and different\.?$" | head -1)
+		[ -z "$why" ] && grep -qiE "^Volume label .* and different" "$RUN/games-card.fsck" && return 0
+		echo "fsck.vfat -n: ${why:-rc 1}"; return 1 ;;
 	exfat)
 		exfat_dirty "$1" && { echo "exFAT volume flagged dirty (not cleanly unmounted)"; return 1; }
 		fsck.exfat -n "$1" > "$RUN/games-card.fsck" 2>&1 || { echo "fsck.exfat -n: $(grep -m1 -iE 'corrupt|error|bad|invalid' "$RUN/games-card.fsck" || echo "errors found")"; return 1; } ;;
