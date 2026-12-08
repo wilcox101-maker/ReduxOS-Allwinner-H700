@@ -7,7 +7,7 @@ Motion stops for viewers who ask for reduced motion.
 
 | File | Motion |
 |---|---|
-| `ReduxOS-banner-turn.svg` | gear and R turn clockwise (seen from above) on the N/S axis, in perspective, one turn per 6 s; two-sided so the R never reads mirrored; crown stays still |
+| `ReduxOS-banner-turn.svg` | gear and R turn clockwise (seen from above) on the N/S axis, as a solid slab with a visible rim, in perspective, one turn per 6 s at 30 fps; two-sided so the R never reads mirrored; crown stays still |
 
 The README's top image points at it:
 
