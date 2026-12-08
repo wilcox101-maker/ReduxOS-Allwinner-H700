@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Suspend with Wi-Fi loaded: the RG34XX-SP SDIO host lacks MMC_PM_KEEP_POWER, so rtw88_8821cs fails its suspend
+# callback (-22) and the kernel aborts the whole suspend (bench 4, 2026-12-08). Unload it before sleep and load it
+# again on resume; iwd reconnects to the saved network on its own.
+case "$1" in
+pre)  modprobe -r rtw88_8821cs 2>/dev/null || true ;;
+post) modprobe rtw88_8821cs 2>/dev/null || true ;;
+esac
+exit 0

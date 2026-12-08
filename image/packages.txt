@@ -74,6 +74,7 @@ bluez
 rfkill
 iw
 evtest
+acl
 v4l-utils
 
 # --- security: host firewall, inbound default-deny ---

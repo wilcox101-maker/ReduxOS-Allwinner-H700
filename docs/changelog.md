@@ -7,6 +7,11 @@ Device images so far are built in the H700 research repo
 not yet by this repo's pipeline. `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Unreleased: bench 4 follow-ups (desk)
+- Suspend with Wi-Fi: a `system-sleep` hook unloads `rtw88_8821cs` before sleep and reloads it on resume (bench 4: the
+  SDIO host lacks keep-power, so the driver aborted every suspend with -22). Not run on hardware.
+- Image adds `acl` (`getfacl`; bench 4 L4 could not read the journal ACL).
+
 ## Unreleased: bench build option (desk)
 - `BENCH=1` / device-image input `bench`: a test-unit image (`-bench` in its name) with UART autologin as `redux`, and
   `BOOT/reduxos/wifi.txt` (name, password) + `authorized_keys` imported on every boot; `bench-f2` collects the
