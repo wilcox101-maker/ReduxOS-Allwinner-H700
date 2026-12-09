@@ -3,9 +3,10 @@
 # ro-init: early init for a ReduxOS read-only system image (erofs root). The kernel line names it with
 # init=/usr/lib/reduxos/ro-init. It runs as PID 1 before systemd, so it stays small and POSIX sh:
 #   1. mounts the data partition (label "data", checked with e2fsck -p first) at /data
-#   2. overlays /etc, /opt and /roms with an upper layer on /data, so they look writable over the
+#   2. overlays /etc and /opt with an upper layer on /data, so they look writable over the
 #      read-only image (the image's own files stay the lower layer, so an update brings new defaults)
 #   3. binds /var, /home and /root from /data (seeded once from the image), tmpfs on /tmp
+#   (/roms is not a layer: with no games card it stays read-only by design, R39; a card is bound over it)
 #   4. execs /sbin/init (systemd)
 # If the data partition is missing or fails to mount, it still boots: overlays get a tmpfs upper layer
 # (nothing persists) and the reason is written to the console and /run/reduxos-ro-init.
@@ -32,7 +33,7 @@ if [ "$PERSIST" = 0 ]; then
 	mount -t tmpfs -o mode=0755 tmpfs "$D" && log "WARNING: nothing will persist this boot (tmpfs on $D)"
 fi
 
-for d in etc opt roms; do
+for d in etc opt; do
 	[ -d "/$d" ] || continue
 	mkdir -p "$D/overlay/$d/upper" "$D/overlay/$d/work"
 	mount -t overlay "overlay-$d" -o "lowerdir=/$d,upperdir=$D/overlay/$d/upper,workdir=$D/overlay/$d/work" "/$d" ||

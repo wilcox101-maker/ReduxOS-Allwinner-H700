@@ -10,11 +10,13 @@ fp() { cat /etc/ssh/ssh_host_*_key.pub 2>/dev/null | sha256sum | cut -c1-16; }
 echo "GCBEGIN"
 echo "== boot: $BOOT"
 echo "== system: $(systemctl is-system-running)"; systemctl --failed --no-legend --plain
-echo "== root: $(findmnt -no FSTYPE,OPTIONS / | cut -d, -f1)"
+echo "== root: $(findmnt -no FSTYPE /) $(findmnt -no OPTIONS / | cut -d, -f1)"
 echo "== root-write: $(touch /usr/.ro-probe 2>/dev/null && { rm -f /usr/.ro-probe; echo writable; } || echo refused)"
-for d in etc opt roms; do
+for d in etc opt; do
 	echo "== layer-$d: $(findmnt -no FSTYPE "/$d") $(touch "/$d/.ro-probe" 2>/dev/null && rm -f "/$d/.ro-probe" && echo writable || echo refused)"
 done
+echo "== roms: $(touch /roms/.ro-probe 2>/dev/null && rm -f /roms/.ro-probe && echo writable || echo refused)"
+echo "== ssh: enabled=$(systemctl is-enabled ssh.socket 2>/dev/null),$(systemctl is-enabled ssh.service 2>/dev/null) active=$(systemctl is-active ssh.socket ssh.service | paste -sd,)"
 for d in var home root; do
 	echo "== bind-$d: $(findmnt -no SOURCE "/$d" | grep -q '\[/'"$d"'\]$' && echo data || echo "$(findmnt -no SOURCE "/$d")") $(touch "/$d/.ro-probe" 2>/dev/null && rm -f "/$d/.ro-probe" && echo writable || echo refused)"
 done
@@ -24,7 +26,6 @@ echo "== firstboot"; journalctl -b -u h700-firstboot --no-pager -o cat 2>/dev/nu
 echo "== machine-id: $(cat /etc/machine-id)"
 echo "== ssh host keys: $(ls /etc/ssh/ssh_host_*_key 2>/dev/null | wc -l) $(fp)"
 echo "== firewall: $(systemctl is-active nftables) $(nft list chain inet reduxos input 2>/dev/null | grep -c 'policy drop')"
-echo "== sshd: $(systemctl is-enabled ssh.socket 2>/dev/null)"
 echo "== frontend: player=$(getent passwd player >/dev/null && echo yes || echo no) ra=$(command -v retroarch >/dev/null && echo yes || echo no)"
 echo "== journal: $(test -d /var/log/journal && echo persistent || echo volatile) $(journalctl --list-boots --no-pager 2>/dev/null | wc -l)"
 echo "== cmdline: $(cat /proc/cmdline)"

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # ro-test.sh — boot a COPY of an A/B read-only test image (image/ro-root/build-ro-image.sh) twice under QEMU
 # (virt, Cortex-A53, TCG) and fail unless:
-#   boot 1: the root is erofs and read-only, /etc /opt /roms are writable overlays, /var /home /root are
+#   boot 1: the root is erofs and read-only, /etc /opt are writable overlays, /roms read-only (no card), /var /home /root are
 #           bound from the data partition, the data partition grew to the disk, per-unit identity was made,
 #           firewall on, SSH off, the frontend is present;
 #   boot 2: what boot 1 wrote is still there and the identity (machine-id, SSH host keys) did not change.
@@ -54,16 +54,17 @@ for n in 1 2; do O=$O1; [ $n = 2 ] && O=$O2
 	printf '%s\n' "$O" | grep -qx GCBEGIN && printf '%s\n' "$O" | grep -qx GCEND; check "boot $n reached multi-user, check ran" $? "boot=$(val "$O" boot)"
 	s=$(val "$O" system); [ "$s" = running ]; check "boot $n: systemd state is running" $? "${s:-none} $(printf '%s\n' "$O" | sed -n '/^== system/{n;p}' | grep -v '^==' | head -3 | paste -sd';')"
 done
-r=$(val "$O1" root); [ "${r% *}" = erofs ] && [ "${r#* }" = ro ]; check "root is the erofs system slot, mounted read-only" $? "${r:-none}"
+r=$(val "$O1" root); [ "$r" = "erofs ro" ]; check "root is the erofs system slot, mounted read-only" $? "${r:-none}"
 w=$(val "$O1" root-write); [ "$w" = refused ]; check "writing to the system image is refused" $? "${w:-none}"
-for d in etc opt roms; do v=$(val "$O1" "layer-$d"); [ "$v" = "overlay writable" ]; check "/$d is a writable overlay over the image" $? "${v:-none}"; done
+for d in etc opt; do v=$(val "$O1" "layer-$d"); [ "$v" = "overlay writable" ]; check "/$d is a writable overlay over the image" $? "${v:-none}"; done
 for d in var home root; do v=$(val "$O1" "bind-$d"); [ "$v" = "data writable" ]; check "/$d is bound from the data partition, writable" $? "${v:-none}"; done
 ri=$(val "$O1" ro-init); printf '%s' "$ri" | grep -q 'persist=1'; check "ro-init mounted the data partition (persistent)" $? "${ri:-none}"
 dt=$(val "$O1" data); [[ "$dt" =~ ^([0-9]+)M\ ext4$ ]] && [ "${BASH_REMATCH[1]}" -ge 2048 ]; check "first boot grew the data partition to the disk (≥ 2 GiB)" $? "${dt:-none}; $(printf '%s\n' "$O1" | grep -o 'data grown: [0-9]* -> [0-9]* bytes' | head -1)"
 mid=$(val "$O1" machine-id); [[ "$mid" =~ ^[0-9a-f]{32}$ ]]; check "per-unit machine-id made on first boot" $? "${mid:-none}"
 k=$(val "$O1" 'ssh host keys'); [ "${k%% *}" -ge 3 ] 2>/dev/null; check "per-unit SSH host keys made on first boot" $? "${k:-none}"
 fw=$(val "$O1" firewall); [ "$fw" = "active 1" ]; check "firewall active, inbound policy drop" $? "${fw:-none}"
-sd=$(val "$O1" sshd); [ "$sd" = disabled ]; check "SSH off (no owner key)" $? "${sd:-none}"
+sd=$(val "$O1" ssh); [ "$sd" = "enabled=disabled,disabled active=inactive,inactive" ]; check "SSH off and not enabled (no owner key; first-boot presets did not turn it on)" $? "${sd:-none}"
+rm=$(val "$O1" roms); [ "$rm" = refused ]; check "/roms read-only with no games card (R39: nothing written to the system)" $? "${rm:-none}"
 fe=$(val "$O1" frontend); [ "$fe" = "player=yes ra=yes" ]; check "frontend present (player, retroarch)" $? "${fe:-none}"
 c=$(val "$O1" cmdline); printf '%s' "$c" | grep -q 'rootfstype=erofs init=/usr/lib/reduxos/ro-init'; check "boot menu passes rootfstype=erofs init=ro-init" $? "$(printf '%s' "$c" | cut -c1-120)"
 p=$(val "$O2" persisted); [ "$p" = "etc=probe var=probe home=probe" ]; check "boot 2: files written to /etc, /var and /home on boot 1 survived" $? "${p:-none}"

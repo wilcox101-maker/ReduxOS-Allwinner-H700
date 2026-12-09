@@ -24,11 +24,13 @@ MBR, four primary partitions (a GPT would overlap the SPL at 8 KiB):
 | p1 `BOOT` | u-boot env, extlinux, kernel + DTBs | FAT32 |
 | p2 system-a | the system (boots as `root=PARTUUID=…-02`, as today) | erofs (lz4hc), read-only |
 | p3 system-b | spare slot, empty until an update writes it | erofs, read-only |
-| p4 `data` | upper layers of `/etc`, `/opt`, `/roms`; `/var`, `/home`, `/root` | ext4, grown to the card on first boot |
+| p4 `data` | upper layers of `/etc`, `/opt`; `/var`, `/home`, `/root` | ext4, grown to the card on first boot |
 
 `ro-init` (`image/ro-root/ro-init`, run as `init=` before systemd, since the H700 kernel has no initramfs)
 mounts `data`, sets up the overlays and binds, then execs systemd. The image's own files stay the lower layer,
-so an update brings new defaults while local changes stay on `data`. Without a usable `data` partition it
+so an update brings new defaults while local changes stay on `data`. `/roms` is not a layer: with no games
+card it stays read-only, as on the classic image. `etc/systemd/system-preset/00-reduxos.preset` stops systemd's
+first-boot presets from enabling units (such as SSH) once `/etc` is writable that early. Without a usable `data` partition it
 still boots, on a tmpfs, and says so on the console.
 
 ## Phase 0: build and test

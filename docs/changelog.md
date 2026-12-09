@@ -10,8 +10,9 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 ## Read-only system, phase 0, 2026-12-09
 - A/B read-only image for QEMU ([ro-root.md](ro-root.md)): the CI rootfs also becomes an erofs system slot in a
   four-partition layout (BOOT, system-a, system-b, data) from `image/devices/<device>/ab-layout.env`; `ro-init`
-  mounts the data partition and overlays `/etc`, `/opt`, `/roms`; CI boots it twice in QEMU. `h700-firstboot`
-  grows the data partition on that layout. Kernel fragment builds erofs and overlayfs in. Desk / QEMU only.
+  mounts the data partition and overlays `/etc` and `/opt`; CI boots it twice in QEMU. `h700-firstboot`
+  grows the data partition on that layout. A `disable *` preset keeps systemd's first-boot presets from
+  enabling SSH and other units (seen on the first QEMU run, where `/etc` is writable at first boot). Kernel fragment builds erofs and overlayfs in. Desk / QEMU only.
 
 ## Bench build, 2026-12-09
 - `bench-bt <MAC>` (bench builds only): pairs, bonds, trusts and connects one Bluetooth device in one bluetoothctl
