@@ -9,7 +9,7 @@
 # usage: sudo image/ro-root/build-ro-image.sh OUT     (OUT = build-image.sh's output dir, rootfs/ still in it)
 # Writes <name>-ab.img (+ .sha256, .erofs-size.txt) in OUT. QEMU images only: it refuses an image that has a
 # bootloader (name without -qemu), and it never touches a card or block device.
-# Host: erofs-utils (mkfs.erofs), genimage, dosfstools, mtools, e2fsprogs.
+# Host: erofs-utils (mkfs.erofs), genimage, dosfstools, mtools, e2fsprogs; aarch64 binfmt on non-arm64 hosts.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); IMGDIR=$(dirname "$HERE")
 OUT=$(readlink -f "${1:?usage: build-ro-image.sh OUT}")
@@ -45,6 +45,12 @@ sed -i "s|^U_BOOT_PARAMETERS=\"|U_BOOT_PARAMETERS=\"$ARGS |" "$W/sys/etc/default
 for f in "$W"/gen/boot/extlinux/extlinux*.conf; do sed -i -E "s|^([ \t]*append )|\1$ARGS |" "$f"; done
 grep -q "init=/usr/lib/reduxos/ro-init" "$W/gen/boot/extlinux/extlinux.conf" || { echo "extlinux.conf: append not rewritten" >&2; exit 1; }
 sed -i "/^IMAGE_ID=/c IMAGE_ID=$AB" "$W/sys/etc/reduxos-release"; echo 'LAYOUT=ab-erofs' >> "$W/sys/etc/reduxos-release"
+# The games folder tree (/roms with no games card) is part of the read-only system: made here at build time,
+# and reduxos-roms-setup is skipped at boot when /roms can't be written (on the classic image it still runs).
+REDUX_SETUP_KEEP=1 chroot "$W/sys" /usr/local/bin/redux-setup-roms /roms > "$W/setup-roms.log" 2>&1 || { cat "$W/setup-roms.log"; exit 1; }
+install -d "$W/sys/etc/systemd/system/reduxos-roms-setup.service.d"
+printf '# A/B read-only image: the tree is made at build time (build-ro-image.sh)\n[Unit]\nConditionPathIsReadWrite=/roms\n' \
+	> "$W/sys/etc/systemd/system/reduxos-roms-setup.service.d/60-ro-root.conf"
 # the data partition starts seeded (ro-init's own seeding is the fallback for an emptied one)
 for d in var home root; do cp -a "$W/sys/$d" "$W/gen/data/" && : > "$W/gen/data/.seeded-$d"; done
 SEED_MB=$(du -sm "$W/gen/data" | cut -f1); NEED_MB=$(( SEED_MB * 120 / 100 + 64 ))
