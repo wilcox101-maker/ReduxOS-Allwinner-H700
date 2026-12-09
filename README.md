@@ -84,6 +84,14 @@ real device; everything else is desk or QEMU work.
 <p align="center"><sub>Bench 2, 2026-11-30, on the test RG34XX_SP V2.0: RetroArch on the panel (left); UART boot to the
 Ubuntu 24.04.5 LTS login (right).</sub></p>
 
+<p align="center">
+  <img src="docs/img/device/rg34xxsp-console-tty1.jpg" alt="RG34XX-SP panel showing the ReduxOS console: Ubuntu 24.04.5 LTS, kernel 7.4.0-rc2-rg34xxsp aarch64, tty1 automatic login as player" width="48%">
+  <img src="docs/img/device/rg34xxsp-v2-board.jpg" alt="The opened test unit: RG34XX_SP V2.0 board with the Allwinner H700" width="48%">
+</p>
+<p align="center"><sub>The same test unit: the console on its own panel, Ubuntu 24.04.5 LTS on kernel <code>7.4.0-rc2-rg34xxsp</code>
+(aarch64), tty1 logged in automatically as the unprivileged <code>player</code> user (left); the unit opened, an
+Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
+
 | Date | Milestone | Evidence |
 |---|---|---|
 | 2026-11-30 | **Bench 1:** first boot on a real unit (R33): 2 GiB DRAM, systemd to `graphical.target`, clean poweroff; panel stayed black (display-engine IOMMU faults) | `[V]` UART |
