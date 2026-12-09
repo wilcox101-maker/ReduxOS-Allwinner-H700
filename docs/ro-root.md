@@ -33,6 +33,17 @@ card it stays read-only, as on the classic image. `etc/systemd/system-preset/00-
 first-boot presets from enabling units (such as SSH) once `/etc` is writable that early. Without a usable `data` partition it
 still boots, on a tmpfs, and says so on the console.
 
+## Two cards: TF1 system, TF2 user (phase 1 direction)
+Maintainer, 2026-12-09: "It could be directed that TF1 is OS/System only and TF2 is USER side."
+
+| Card | Holds | Written by |
+|---|---|---|
+| TF1 (system) | BOOT, system-a, system-b, a small `data` with the system's own state: `/etc` layer, `/var` (logs, Wi-Fi, identity), `/home` dot-files | updates and the OS |
+| TF2 (user) | games, saves, states, BIOS, ports (as the games card today: `Roms`, `saves_RA`, `states_RA`) | the player, only while a card is in |
+
+The unit must boot and keep its settings with no TF2, so nothing the system needs lives there. With one card
+only, the games tree falls back to TF1's `data`, as it does today. Reflashing or updating TF1 never touches TF2.
+
 ## Phase 0: build and test
 After `image/build-image.sh --ci` (see [`build.md`](build.md)):
 
