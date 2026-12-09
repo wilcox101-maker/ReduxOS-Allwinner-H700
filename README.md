@@ -28,7 +28,8 @@ A completely wide-open base, on hardware you own, that you can read, rebuild, an
 - **Kernel:** mainline-track Linux for the H700 (own config/device tree), not a vendor kernel.
 - **Graphics:** KMS/GLES via **Mesa Panfrost** (Mali-G31 Bifrost). No proprietary GPU blob.
 - **Frontend:** source-built RetroArch (KMS/EGL/GLES, ALSA) and open libretro cores. No bundled commercial BIOS.
-- **Everything reproducible:** every byte traces to an upstream source or a script in this repo.
+- **Built from pinned, open sources:** every byte traces to an upstream source (pinned to an exact version) or a
+  script in this repo.
 
 ## What moving to 24.04 means for you
 If you own one of these handhelds, here's what a ground-up **Ubuntu 24.04 (Noble)** base gives you over the
@@ -43,7 +44,7 @@ stock firmware:
 - **Secure by default — and per-unit.** SSH is **off** until you add your own key (no password login, ever);
   SSH host keys and `machine-id` are generated **per unit on first boot**; the firewall is **on** with inbound
   default-deny. None of the stock firmware's shared factory credentials.
-- **Open and rebuildable.** Everything builds from source and is documented (GPL-3.0) — you can read it, change
+- **Open and rebuildable.** Everything builds from source and is documented — you can read it, change
   it, and build your own image.
 - **Year-2038 safe** (64-bit `time_t` on arm64), and **no telemetry** — nothing phones home.
 
@@ -69,7 +70,8 @@ This is the point of a ground-up build — see the full table in
 - The stock device-lock ("deeplayer") or any dependency on it.
 - Shared factory credentials (SSH host keys, root password, Wi-Fi PSK) — ReduxOS generates these per unit.
 
-The in-house NDS work, "ReduxDS", is a **separate** project and is not bundled in this image. ReduxOS carries a
+The in-house NDS work, "ReduxDS", is a **separate** project, private until it is published, and is not bundled in
+this image. ReduxOS carries a
 generic hook that installs it as an optional app on dual-screen hardware, or offers it on other hardware, once it is
 published ([`docs/optional-apps.md`](docs/optional-apps.md)).
 
