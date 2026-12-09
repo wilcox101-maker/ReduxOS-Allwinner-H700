@@ -10,7 +10,7 @@ Research (KR). Status detail: [`status.md`](status.md). Nothing is ticked until 
 ## Where each part lives
 | Repo | Role |
 |---|---|
-| **ReduxOS-Allwinner-H700** (this, public, GPL-3.0) | **The product:** image build, kernel/u-boot/TF-A build, packages, checks, releases |
+| **ReduxOS-Allwinner-H700** (this, public, GPL-2.0-only) | **The product:** image build, kernel/u-boot/TF-A build, packages, checks, releases |
 | [Allwinner-H700-Custom-Kernel-Research](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research) | **Research:** device tree, kernel patches, panel drivers, RE notes, device test kits and run sheets |
 | [Anbernic_RG34XXSP_Redux](https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux) | **The Redux frontend** (BIOS/DOS-style menu, settings, Engineering, OSK) and the stock-kernel Redux CFW line (Beta v0.5) |
 
