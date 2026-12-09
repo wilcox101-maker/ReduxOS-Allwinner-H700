@@ -21,7 +21,8 @@ of `README.md` to the next finish and set the repo's social-preview image to mat
 
 ## Highlights banner
 `assets/brand/ReduxOS-highlights-banner.png` — a wide (1920×1008) hero banner: the bronze logo centered on
-black with the project's top-10 highlights, five per side. Column taglines: **"You already own the hardware"**
+black with the project's top-10 highlights, five per side (each one a claim with evidence; wording updated
+2026-12-08 to match: mainline-track kernel, hardening checked every build, open source (GPL-2.0), built from pinned sources). Column taglines: **"You already own the hardware"**
 (left) / **"Now control the software"** (right). Bronze (build-phase) version; regenerate in silver/gold to
 match the milestone when phases advance.
 
