@@ -35,15 +35,18 @@ else
 	log "no owner key on /boot/reduxos: SSH stays off"
 fi
 
-ROOTDEV=$(findmnt -no SOURCE /)
+# The last partition grows to the card: the root on the classic layout, the data partition on the A/B
+# layout (read-only system slots, /data mounted by ro-init; docs/ro-root.md).
+WHAT=root; ROOTDEV=$(findmnt -no SOURCE /)
+if mountpoint -q /data && [ "$(findmnt -no FSTYPE /data)" = ext4 ]; then WHAT=data; ROOTDEV=$(findmnt -no SOURCE /data); fi
 DISK=/dev/$(lsblk -no PKNAME "$ROOTDEV")
 PART=$(cat "/sys/class/block/$(basename "$ROOTDEV")/partition")
 BEFORE=$(lsblk -bno SIZE "$ROOTDEV")
 # Only the last partition can grow; ",+" keeps its start and takes all free space after it.
 if echo ',+' | sfdisk --no-reread --no-tell-kernel -q -N "$PART" "$DISK"; then
 	partx -u -n "$PART" "$DISK"
-	resize2fs "$ROOTDEV" >/dev/null && log "root grown: $BEFORE -> $(lsblk -bno SIZE "$ROOTDEV") bytes"
+	resize2fs "$ROOTDEV" >/dev/null && log "$WHAT grown: $BEFORE -> $(lsblk -bno SIZE "$ROOTDEV") bytes"
 else
-	log "sfdisk could not grow partition $PART on $DISK; root left at $BEFORE bytes"
+	log "sfdisk could not grow partition $PART on $DISK; $WHAT left at $BEFORE bytes"
 fi
 mkdir -p /var/lib/reduxos && date -u +%FT%TZ > /var/lib/reduxos/firstboot-done && log "done (stamp /var/lib/reduxos/firstboot-done)"

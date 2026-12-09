@@ -145,9 +145,10 @@ if ls "$L"/*.deb >/dev/null 2>&1; then
 fi
 [ "$KMODE" = ubuntu ] && PKGS="$PKGS,initramfs-tools,linux-image-$UBUNTU_KVER,linux-modules-extra-$UBUNTU_KVER"
 
-# Our kernel boots without an initramfs; only Ubuntu's QEMU-test kernel needs one (virtio + ext4).
+# Our kernel boots without an initramfs; only Ubuntu's QEMU-test kernel needs one (virtio + ext4; erofs +
+# overlay for the A/B test image, docs/ro-root.md).
 INITRD_HOOK=()
-[ "$KMODE" = ubuntu ] && INITRD_HOOK=(--setup-hook='mkdir -p "$1/etc/initramfs-tools/conf.d" && echo MODULES=list > "$1/etc/initramfs-tools/conf.d/h700.conf" && printf "virtio_blk\nvirtio_pci\next4\n" > "$1/etc/initramfs-tools/modules"')
+[ "$KMODE" = ubuntu ] && INITRD_HOOK=(--setup-hook='mkdir -p "$1/etc/initramfs-tools/conf.d" && echo MODULES=list > "$1/etc/initramfs-tools/conf.d/h700.conf" && printf "virtio_blk\nvirtio_pci\next4\nerofs\noverlay\n" > "$1/etc/initramfs-tools/modules"')
 
 # Everything that runs inside the new rootfs, as one script (clearer than a wall of one-line hooks).
 CUSTOMIZE="$OUT/tmp/customize.sh"

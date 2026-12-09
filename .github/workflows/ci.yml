@@ -99,6 +99,13 @@ jobs:
       - name: QEMU smoke test (512 MB, cortex-a53)
         run: sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" ./image/qemu/smoke-test.sh "$(ls "$OUT"/*.img)" 512
 
+      # Read-only system plan, phase 0 (docs/ro-root.md): the same rootfs as an erofs system slot in the A/B
+      # layout, booted twice in QEMU (read-only root, writable layers, persistence). QEMU only, no card.
+      - name: A/B read-only image (phase 0) + two QEMU boots
+        run: |
+          sudo ./image/ro-root/build-ro-image.sh "$OUT"
+          sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" ./image/qemu/ro-test.sh "$(ls "$OUT"/*-ab.img)" 512
+
       - name: Keep logs and reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -109,6 +116,9 @@ jobs:
           path: |
             out/*.qemu-*.log
             out/*.smoke-*.txt
+            out/*.ro-test.txt
+            out/*.erofs-size.txt
+            out/*-ab.genimage.log
             out/*.manifest.tsv
             out/*.sources.tsv
             out/*.sha256
