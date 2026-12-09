@@ -1,0 +1,38 @@
+#!/bin/bash
+# BENCH BUILD ONLY: pair, bond, trust and connect one Bluetooth device in a single command.
+# Usage (as redux, device in pairing mode): bench-bt <MAC>     e.g. bench-bt 50:E6:76:A6:48:C0
+# Keeps one bluetoothctl session open until the bond is stored (BlueZ refuses HID from a device
+# that is paired but not bonded), prints only the lines that matter, and stops the scan itself.
+set -u
+M=${1:-}; [[ $M =~ ^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$ ]] || { echo "usage: bench-bt <MAC>" >&2; exit 2; }
+M=${M^^}
+coproc BT { stdbuf -oL bluetoothctl 2>&1; }
+say() { echo "$1" >&"${BT[1]}"; }
+# (no pipes or $(...) around wait_for: coproc descriptors are not available in subshells)
+# wait_for <seconds> <regex>: read output until a line matches; show passkeys and results
+wait_for() {
+	local end=$((SECONDS + $1)) line
+	while ((SECONDS < end)); do
+		IFS= read -r -t 1 line <&"${BT[0]}" || continue
+		line=$(printf '%s' "$line" | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g; s/\r//g')
+		[[ $line =~ Confirm ]] && say yes
+		[[ $line =~ Passkey|PIN ]] && echo ">> $line  (type it on the device, then Enter)"
+		[[ $line =~ $2 ]] && { LAST=$line; echo "$line"; return 0; }
+		[[ $line =~ Failed|not\ available|org\.bluez\.Error ]] && echo "$line"
+	done
+	return 1
+}
+say "power on"; say "default-agent"
+say "remove $M"; sleep 1
+echo "scanning up to 30 s for $M ..."
+say "scan on"
+wait_for 30 "Device $M" || { say "scan off"; say quit; echo "FAIL: $M not seen (pairing mode on?)"; exit 1; }
+say "scan off"
+say "pair $M"
+LAST=; wait_for 45 "Pairing successful|Failed to pair"
+[[ $LAST =~ successful ]] || { say quit; echo "FAIL: pairing"; exit 1; }
+say "trust $M"; wait_for 5 "trust succeeded"
+say "connect $M"; wait_for 20 "Connection successful|Failed to connect"
+say quit; sleep 1
+bluetoothctl info "$M" | grep -E 'Name:|Paired|Bonded|Trusted|Connected'
+sleep 2; echo "== input devices"; grep '^N: Name' /proc/bus/input/devices
