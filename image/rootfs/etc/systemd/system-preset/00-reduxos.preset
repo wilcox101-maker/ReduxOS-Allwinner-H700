@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Which services run is decided at build time (image/build-image.sh: systemctl enable/disable), not by
+# presets. On first boot systemd applies the presets ("Populated /etc with preset unit settings") whenever
+# /etc is writable at that moment, as on the read-only A/B image where /etc is an overlay (docs/ro-root.md).
+# Ubuntu's presets would then enable ssh.socket and other units the image keeps off. This file, read first,
+# turns that step into a no-op on every layout.
+disable *

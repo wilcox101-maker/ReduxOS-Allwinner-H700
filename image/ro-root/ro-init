@@ -1,0 +1,49 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# ro-init: early init for a ReduxOS read-only system image (erofs root). The kernel line names it with
+# init=/usr/lib/reduxos/ro-init. It runs as PID 1 before systemd, so it stays small and POSIX sh:
+#   1. mounts the data partition (label "data", checked with e2fsck -p first) at /data
+#   2. overlays /etc and /opt with an upper layer on /data, so they look writable over the
+#      read-only image (the image's own files stay the lower layer, so an update brings new defaults)
+#   3. binds /var, /home and /root from /data (seeded once from the image), tmpfs on /tmp
+#   (/roms is not a layer: with no games card it stays read-only by design, R39; a card is bound over it)
+#   4. execs /sbin/init (systemd)
+# If the data partition is missing or fails to mount, it still boots: overlays get a tmpfs upper layer
+# (nothing persists) and the reason is written to the console and /run/reduxos-ro-init.
+# Phase 0 (docs/ro-root.md): QEMU only.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
+log() { echo "ro-init: $*" > /dev/console 2>/dev/null || echo "ro-init: $*"; echo "$*" >> /run/reduxos-ro-init 2>/dev/null; }
+mountpoint -q /proc || mount -t proc proc /proc
+mountpoint -q /sys || mount -t sysfs sysfs /sys
+mountpoint -q /dev || mount -t devtmpfs devtmpfs /dev
+mountpoint -q /run || mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+
+D=/data; PERSIST=0
+DEV=$(blkid -L data 2>/dev/null || true)
+if [ -n "$DEV" ]; then
+	e2fsck -p "$DEV" >/dev/null 2>&1; rc=$?
+	[ "$rc" -ge 4 ] && log "e2fsck $DEV exit $rc (errors left); mounting anyway"
+	if mount -t ext4 -o noatime "$DEV" "$D"; then PERSIST=1; log "data $DEV mounted at $D"
+	else log "mount $DEV failed"; fi
+else
+	log "no partition labelled 'data'"
+fi
+if [ "$PERSIST" = 0 ]; then
+	mount -t tmpfs -o mode=0755 tmpfs "$D" && log "WARNING: nothing will persist this boot (tmpfs on $D)"
+fi
+
+for d in etc opt; do
+	[ -d "/$d" ] || continue
+	mkdir -p "$D/overlay/$d/upper" "$D/overlay/$d/work"
+	mount -t overlay "overlay-$d" -o "lowerdir=/$d,upperdir=$D/overlay/$d/upper,workdir=$D/overlay/$d/work" "/$d" ||
+		log "overlay /$d failed"
+done
+for d in var home root; do
+	if [ ! -e "$D/.seeded-$d" ]; then
+		mkdir -p "$D/$d" && cp -a "/$d/." "$D/$d/" && : > "$D/.seeded-$d" && log "seeded $D/$d from the image"
+	fi
+	mount --bind "$D/$d" "/$d" || log "bind /$d failed"
+done
+echo "persist=$PERSIST" >> /run/reduxos-ro-init
+exec /sbin/init "$@"

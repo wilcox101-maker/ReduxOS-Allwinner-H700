@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# A/B card layout (read-only system slots), sizes from image/devices/<device>/ab-layout.env.
+# Phase 0: QEMU images only, no bootloader (docs/ro-root.md). system.erofs (mkfs.erofs) and slot-empty.img
+# (a sparse empty file) are made by build-ro-image.sh before genimage.
+image boot.vfat {
+	vfat {
+		label = "BOOT"
+		extraargs = "-F 32"
+	}
+	mountpoint = "/boot"
+	size = @BOOT_MB@M
+}
+
+image data.ext4 {
+	ext4 {
+		label = "data"
+		use-mke2fs = true
+		features = "^metadata_csum_seed"
+	}
+	mountpoint = "/data"
+	size = @DATA_MB@M
+}
+
+image @IMAGE@ {
+	hdimage {
+		partition-table-type = "mbr"
+		disk-signature = @DISK_SIG@
+	}
+	partition boot {
+		partition-type = 0x0c
+		bootable = true
+		offset = 16M
+		image = "boot.vfat"
+	}
+	partition system-a {
+		partition-type = 0x83
+		image = "system.erofs"
+		size = @SLOT_MB@M
+	}
+	partition system-b {
+		partition-type = 0x83
+		image = "slot-empty.img"
+		size = @SLOT_MB@M
+	}
+	partition data {
+		partition-type = 0x83
+		image = "data.ext4"
+	}
+}

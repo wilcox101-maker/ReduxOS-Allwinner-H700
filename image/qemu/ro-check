@@ -1,0 +1,43 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# In-guest check for the A/B read-only test image (docs/ro-root.md, phase 0). ro-test.sh puts it on a COPY
+# of the image's data partition (never in the system image) and boots the copy twice. Boot 1 checks the
+# read-only root and the writable layers and leaves probes; boot 2 checks the probes survived. Prints a
+# report between GCBEGIN/GCEND on the console, then powers off.
+sleep 30
+S=/data/qemu-test; BOOT=1; [ -e "$S/boot1" ] && BOOT=2
+fp() { cat /etc/ssh/ssh_host_*_key.pub 2>/dev/null | sha256sum | cut -c1-16; }
+echo "GCBEGIN"
+echo "== boot: $BOOT"
+echo "== system: $(systemctl is-system-running)"; systemctl --failed --no-legend --plain
+echo "== root: $(findmnt -no FSTYPE /) $(findmnt -no OPTIONS / | cut -d, -f1)"
+echo "== root-write: $(touch /usr/.ro-probe 2>/dev/null && { rm -f /usr/.ro-probe; echo writable; } || echo refused)"
+for d in etc opt; do
+	echo "== layer-$d: $(findmnt -no FSTYPE "/$d") $(touch "/$d/.ro-probe" 2>/dev/null && rm -f "/$d/.ro-probe" && echo writable || echo refused)"
+done
+echo "== roms: $(touch /roms/.ro-probe 2>/dev/null && rm -f /roms/.ro-probe && echo writable || echo refused)"
+echo "== ssh: enabled=$(systemctl is-enabled ssh.socket 2>/dev/null),$(systemctl is-enabled ssh.service 2>/dev/null) active=$(systemctl is-active ssh.socket ssh.service | paste -sd,)"
+for d in var home root; do
+	echo "== bind-$d: $(findmnt -no SOURCE "/$d" | grep -q '\[/'"$d"'\]$' && echo data || echo "$(findmnt -no SOURCE "/$d")") $(touch "/$d/.ro-probe" 2>/dev/null && rm -f "/$d/.ro-probe" && echo writable || echo refused)"
+done
+echo "== ro-init: $(tr '\n' ' ' < /run/reduxos-ro-init 2>/dev/null)"
+echo "== data: $(df -BM --output=size /data | tail -1 | tr -d ' ') $(findmnt -no FSTYPE /data)"
+echo "== firstboot"; journalctl -b -u h700-firstboot --no-pager -o cat 2>/dev/null | tail -4
+echo "== machine-id: $(cat /etc/machine-id)"
+echo "== ssh host keys: $(ls /etc/ssh/ssh_host_*_key 2>/dev/null | wc -l) $(fp)"
+echo "== firewall: $(systemctl is-active nftables) $(nft list chain inet reduxos input 2>/dev/null | grep -c 'policy drop')"
+echo "== frontend: player=$(getent passwd player >/dev/null && echo yes || echo no) ra=$(command -v retroarch >/dev/null && echo yes || echo no)"
+echo "== journal: $(test -d /var/log/journal && echo persistent || echo volatile) $(journalctl --list-boots --no-pager 2>/dev/null | wc -l)"
+echo "== cmdline: $(cat /proc/cmdline)"
+echo "== release: $(grep -E '^(IMAGE_ID|LAYOUT)=' /etc/reduxos-release | paste -sd' ')"
+if [ "$BOOT" = 1 ]; then
+	echo probe > /etc/reduxos-ro-probe; echo probe > /var/lib/reduxos/ro-probe; echo probe > /home/player/.ro-probe
+	{ cat /etc/machine-id; fp; } > "$S/boot1"
+else
+	echo "== persisted: etc=$(cat /etc/reduxos-ro-probe 2>/dev/null || echo no) var=$(cat /var/lib/reduxos/ro-probe 2>/dev/null || echo no) home=$(cat /home/player/.ro-probe 2>/dev/null || echo no)"
+	echo "== identity: machine-id=$( [ "$(cat /etc/machine-id)" = "$(sed -n 1p "$S/boot1")" ] && echo same || echo changed) hostkeys=$( [ "$(fp)" = "$(sed -n 2p "$S/boot1")" ] && echo same || echo changed)"
+fi
+echo "== mem"; free -m | head -2
+echo "GCEND"
+sync
+systemctl poweroff
