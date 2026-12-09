@@ -12,6 +12,11 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   (`docs/img/device/rg34xxsp-console-tty1.jpg`) and the opened board (`rg34xxsp-v2-board.jpg`, re-cropped).
   Metadata stripped; screen reflections blurred.
 
+## Licence, 2026-12-08
+- Repository licence is now **GPL-2.0-only** (owner's decision, 2026-12-08: "Yes" to GPL-2.0-only), matching the SPDX
+  headers of every ReduxOS source file, the Linux kernel and Redux CFW. `LICENSE` and README updated. Third-party
+  components keep their own licences (PROVENANCE). ReduxDS is a separate project and keeps its own licence.
+
 ## Docs, 2026-12-08
 - Bench 4 read-out ([`bench4-readout-2026-12-08.md`](bench4-readout-2026-12-08.md)); README progress and
   [`status.md`](status.md) updated with its results.
