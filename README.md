@@ -44,7 +44,7 @@ stock firmware:
 - **Secure by default — and per-unit.** SSH is **off** until you add your own key (no password login, ever);
   SSH host keys and `machine-id` are generated **per unit on first boot**; the firewall is **on** with inbound
   default-deny. None of the stock firmware's shared factory credentials.
-- **Open and rebuildable.** Everything builds from source and is documented — you can read it, change
+- **Open and rebuildable.** Everything builds from source and is documented (GPL-3.0) — you can read it, change
   it, and build your own image.
 - **Year-2038 safe** (64-bit `time_t` on arm64), and **no telemetry** — nothing phones home.
 
