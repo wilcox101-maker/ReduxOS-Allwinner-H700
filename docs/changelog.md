@@ -7,6 +7,11 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Docs, 2026-12-09
+- README progress: two bench photos of the test RG34XX_SP V2.0, the tty1 console on the panel
+  (`docs/img/device/rg34xxsp-console-tty1.jpg`) and the opened board (`rg34xxsp-v2-board.jpg`, re-cropped).
+  Metadata stripped; screen reflections blurred.
+
 ## Docs, 2026-12-08
 - Bench 4 read-out ([`bench4-readout-2026-12-08.md`](bench4-readout-2026-12-08.md)); README progress and
   [`status.md`](status.md) updated with its results.
