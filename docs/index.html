@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReduxOS: Handheld Freedom. Hardware Unlocked.</title>
+<meta name="description" content="ReduxOS is a clean, ground-up Ubuntu 24.04 LTS build for Allwinner H700 handhelds, built entirely from open source. Early: bench builds on a real RG34XX-SP.">
+<meta name="theme-color" content="#0B0C0E">
+<link rel="canonical" href="https://wilcox101-maker.github.io/ReduxOS-Allwinner-H700/">
+<link rel="icon" type="image/png" href="assets/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ReduxOS: Handheld Freedom. Hardware Unlocked.">
+<meta property="og:description" content="A clean, ground-up Ubuntu 24.04 LTS build for Allwinner H700 handhelds. Nothing from the stock firmware.">
+<meta property="og:url" content="https://wilcox101-maker.github.io/ReduxOS-Allwinner-H700/">
+<meta property="og:image" content="https://wilcox101-maker.github.io/ReduxOS-Allwinner-H700/assets/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The ReduxOS crowned-gear logo between ten project highlights">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/favicon-64.png" alt="" width="30" height="30"><span>Redux<span class="os">OS</span></span></a>
+    <nav aria-label="Sections">
+      <a href="#what">What it is</a>
+      <a href="#why">Why 24.04</a>
+      <a href="#progress">Progress</a>
+      <a href="#build">Build</a>
+      <a href="#docs">Docs</a>
+      <a class="gh" href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<div class="hero" id="top">
+  <div class="wrap">
+    <img class="banner" src="assets/ReduxOS-banner-turn.svg" width="1920" height="1008"
+         alt="ReduxOS banner: the bronze crowned-gear logo turning, between ten project highlights">
+    <h1>Redux<span class="os">OS</span>: Allwinner H700</h1>
+    <p class="tagline">Handheld Freedom. Hardware Unlocked.</p>
+    <p class="lede"><strong>A clean, ground-up Ubuntu 24.04 LTS (Noble Numbat) build for Allwinner H700 handhelds
+      (Anbernic RG-series).</strong> Built entirely from open Ubuntu 24.04 and upstream source, it carries nothing from
+      the stock firmware: no vendor binaries, no stock BIOS, no device-lock, no shared factory credentials. A completely
+      wide-open base, on hardware you own, that you can read, rebuild and change.</p>
+    <div class="ctas">
+      <a class="btn primary" href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700">View the source</a>
+      <a class="btn" href="#progress">See the bench results</a>
+      <a class="btn" href="#build">Build it yourself</a>
+    </div>
+
+    <div class="status" role="note">
+      <p class="label">Status: early</p>
+      <p>First light on a real device was 2026-11-30, on an RG34XX_SP V2.0. Since 2026-12-08 the cards come from this
+        repo's own pipeline (bench builds, not release images). <strong>Bench 6 (2026-12-10) passed all 5 rows</strong>,
+        including a 60-minute game session with no freeze; five issues stay open.</p>
+      <p>There is no download yet: today you build the image yourself. Every claim on this page is marked
+        <span class="tag v">[V]</span> when it was checked on a real device; everything else is desk or QEMU work.</p>
+    </div>
+  </div>
+</div>
+
+<section id="what">
+  <div class="wrap">
+    <p class="eyebrow">You already own the hardware. Now control the software.</p>
+    <h2>What it is</h2>
+    <p class="sub">Ten things ReduxOS is built around, each with its source in the repo.</p>
+    <ol class="points">
+      <li><h3>Ubuntu 24.04 LTS base</h3><p><code>arm64</code>, built from a package manifest. No stock rootfs.</p></li>
+      <li><h3>Mainline-track kernel</h3><p>Linux for the H700 with its own config and device tree, not a vendor kernel.</p></li>
+      <li><h3>Panfrost GPU, no blob</h3><p>KMS/GLES through Mesa Panfrost on the Mali-G31. <span class="tag v">[V]</span> bench 3</p></li>
+      <li><h3>Source-built RetroArch</h3><p>KMS/EGL/GLES and ALSA, with open libretro cores. No bundled commercial BIOS.</p></li>
+      <li><h3>No vendor device-lock</h3><p>No stock anti-tamper, no reboot-on-tamper, nothing tying apps to a vendor kernel.</p></li>
+      <li><h3>Clean-room, no stock firmware</h3><p>No Anbernic rootfs or <code>appfs</code>, no vendor binary or blob, no console BIOS or ROM.</p></li>
+      <li><h3>Hardening checked every build</h3><p>CI boots each image in QEMU and runs the hardening and licence checks.</p></li>
+      <li><h3>Per-unit keys on boot</h3><p>SSH host keys and <code>machine-id</code> are made on the unit at first boot. <span class="tag v">[V]</span> bench 2</p></li>
+      <li><h3>Open source (GPL-2.0)</h3><p>Every source file states its licence in an SPDX header; third-party parts keep theirs.</p></li>
+      <li><h3>Built from pinned sources</h3><p>Every byte traces to an upstream source pinned to an exact version, or a script in the repo.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h2>What 24.04 means for you</h2>
+        <p class="sub">What a ground-up Ubuntu 24.04 base gives you over the stock firmware.</p>
+        <ul class="ticks">
+          <li><b>A modern, supported base.</b> Ubuntu 24.04 LTS: years of security updates, current libraries and
+            toolchain, not a frozen vendor build.</li>
+          <li><b>Better graphics.</b> Mesa 24.x Panfrost for the Mali-G31, with no proprietary GPU blob.</li>
+          <li><b>Your device is yours.</b> No vendor device-lock. You decide what runs.</li>
+          <li><b>Secure by default, and per unit.</b> SSH is off until you add your own key (no password login, ever);
+            the firewall is on with inbound default-deny. <span class="tag v">[V]</span> bench 3</li>
+          <li><b>Open and rebuildable.</b> Everything builds from source and is documented.</li>
+          <li><b>Year-2038 safe</b> (64-bit <code>time_t</code> on arm64), and <b>no telemetry</b>: nothing phones home.</li>
+        </ul>
+        <p class="note">Honest trade-offs: it's a clean build, so you bring your own games and BIOS (legally); a few
+          sandboxed ports may need an AppArmor tweak; and the newer stack is a little larger on disk.</p>
+      </div>
+      <div>
+        <h2>What it leaves out</h2>
+        <p class="sub">The point of a ground-up build.</p>
+        <ul class="ticks cross">
+          <li>Anbernic stock firmware, rootfs or <code>appfs</code>; any vendor binary or blob.</li>
+          <li>Any commercial or console BIOS or ROM.</li>
+          <li>The stock device-lock, or any dependency on it.</li>
+          <li>Shared factory credentials (SSH host keys, root password, Wi-Fi PSK). ReduxOS makes these per unit.</li>
+        </ul>
+        <h2 style="margin-top:36px">Hardware</h2>
+        <p class="sub">Allwinner H700: 4× Cortex-A53, Mali-G31.</p>
+        <ul class="ticks">
+          <li><b>Tested on a real device:</b> Anbernic RG34XX-SP (board V2.0, 2 GiB LPDDR4, original panel). One unit
+            so far. <span class="tag v">[V]</span></li>
+          <li><b>Targets, not yet tested:</b> other RG34XX-SP panels and other H700 models (RG35XX-H/Plus/SP/2024,
+            RG28XX, RG40XX and others).</li>
+        </ul>
+        <p class="note">Panel, DRAM size and Wi-Fi module vary per unit. Do not drive an unidentified panel.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="progress">
+  <div class="wrap">
+    <h2>Progress on a real device</h2>
+    <p class="sub">One test unit, an RG34XX_SP V2.0, on the bench. Photos from the bench sessions.</p>
+
+    <div class="gallery">
+      <figure>
+        <img class="top" src="img/device/bench6-bt-keyboard.jpg" width="1600" height="1309" loading="lazy"
+             alt="Bench 6: the RG34XX-SP running a game on its panel, a folding Bluetooth keyboard in front of it">
+        <figcaption><b>Bench 6, 2026-12-10.</b> A game on the panel, with the Bluetooth keyboard used for the bench rows.</figcaption>
+      </figure>
+      <figure>
+        <img src="img/device/rg34xxsp-console-tty1.jpg" width="1200" height="1207" loading="lazy"
+             alt="RG34XX-SP panel showing the ReduxOS console: Ubuntu 24.04.5 LTS, kernel 7.4.0-rc2-rg34xxsp aarch64, tty1 automatic login as player">
+        <figcaption><b>The console on its own panel.</b> Ubuntu 24.04.5 LTS on kernel <code>7.4.0-rc2</code>, logged in as the unprivileged <code>player</code> user.</figcaption>
+      </figure>
+      <figure>
+        <img src="img/device/bench2-retroarch-menu.jpg" width="1200" height="1600" loading="lazy"
+             alt="RetroArch's RGUI main menu on the RG34XX-SP panel, ReduxOS bench 2">
+        <figcaption><b>Bench 2, 2026-11-30.</b> First light: RetroArch on the panel.</figcaption>
+      </figure>
+      <figure>
+        <img src="img/device/rg34xxsp-v2-board.jpg" width="1200" height="1372" loading="lazy"
+             alt="The opened test unit: RG34XX_SP V2.0 board with the Allwinner H700">
+        <figcaption><b>The test unit, opened.</b> An Allwinner H700 on the RG34XX_SP V2.0 board.</figcaption>
+      </figure>
+    </div>
+
+    <ol class="timeline">
+      <li>
+        <span class="when">2026-11-30</span>
+        <h3>Bench 1 and 2: first boot, then first light <span class="tag v">[V]</span></h3>
+        <p>Boot to <code>graphical.target</code> with 2 GiB DRAM, then a picture on the panel, RetroArch running and
+          per-unit first boot (host keys made, root grown).</p>
+      </li>
+      <li>
+        <span class="when">2026-12-01</span>
+        <h3>Bench 3: GPU, firewall, Wi-Fi, audio <span class="tag v">[V]</span></h3>
+        <p>GPU renderer <code>Mali-G31 (Panfrost)</code>, firewall, games card, clock, Wi-Fi and speaker pass. The menu
+          display froze; under investigation since.</p>
+      </li>
+      <li>
+        <span class="when">2026-12-08</span>
+        <h3>Bench 4: the first card built by this repo <span class="tag v">[V]</span></h3>
+        <p>Panel path, backlight, right stick, headphones, battery, clock and 5 GHz Wi-Fi pass; no freeze in 31 minutes.
+          Three rows failed and went back to the desk.</p>
+      </li>
+      <li>
+        <span class="when">2026-12-09</span>
+        <h3>Bench 5: the fixes hold <span class="tag v">[V]</span></h3>
+        <p>Suspend with Wi-Fi up, clean power-off, Bluetooth controller up on three boots. No freeze in three 30-minute
+          runs.</p>
+      </li>
+      <li>
+        <span class="when">2026-12-10</span>
+        <h3>Bench 6: all 5 rows pass <span class="tag v">[V]</span></h3>
+        <p>Bluetooth keyboard and Wi-Fi together; a 60-minute game session (NES, then GBA) with no freeze, no kernel
+          errors and Wi-Fi up throughout. Five issues stay open, among them Bluetooth missing at some boots and the
+          on-screen keyboard shell.</p>
+      </li>
+      <li class="next">
+        <span class="when">Next</span>
+        <h3>Bench 7 <span class="tag d">planned</span></h3>
+        <p>A new bench build to check the Bluetooth fixes and the serial-port hardening.</p>
+      </li>
+    </ol>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Area</th><th>State</th></tr></thead>
+        <tbody>
+          <tr><td>Boots on the RG34XX-SP, panel lit, RetroArch menu</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
+          <tr><td>Per-unit first boot (SSH host keys, machine-id, root grow)</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
+          <tr><td>GPU (Panfrost GLES), firewall</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
+          <tr><td>Games card, real-time clock, Wi-Fi, speaker, headphones, backlight</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
+          <tr><td>Menu display keeps updating</td><td class="state"><span class="ok">no freeze since bench 3</span> <span class="tag v">[V]</span></td></tr>
+          <tr><td>Bluetooth keyboard with Wi-Fi</td><td class="state"><span class="wip">in progress</span> works together <span class="tag v">[V]</span></td></tr>
+          <tr><td>Suspend; on-screen keyboard shell</td><td class="state"><span class="wip">in progress</span></td></tr>
+          <tr><td>Release image built by this repo</td><td class="state"><span class="wip">in progress</span> (bench builds ran benches 4 to 6)</td></tr>
+          <tr><td>Other H700 models, other RG34XX-SP panels</td><td class="state"><span class="no">not yet</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:14px">Full detail, with evidence for every row:
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/status.md">status</a> ·
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/changelog.md">changelog</a> ·
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/roadmap.md">roadmap</a></p>
+  </div>
+</section>
+
+<section id="build">
+  <div class="wrap">
+    <h2>Build it yourself</h2>
+    <p class="sub">On an aarch64-capable build host: native arm64, or x86_64 with <code>qemu-user-static</code> and binfmt.</p>
+<pre><code><span class="c"># Get the source</span>
+git clone https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700
+cd ReduxOS-Allwinner-H700
+
+<span class="c"># Build the rootfs and image under ./out</span>
+sudo ./image/build-image.sh
+
+<span class="c"># Boot the image in QEMU and run the checks</span>
+./image/qemu/smoke-test.sh ./out/...</code></pre>
+    <p class="note" style="margin-top:14px">Writing an SD card is a separate, deliberate step: see
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/build.md">the build guide</a>.
+      The repo's tools never write a card.</p>
+  </div>
+</section>
+
+<section id="docs">
+  <div class="wrap">
+    <h2>Documentation</h2>
+    <p class="sub">New to the codes and tags? Start with the glossary.</p>
+    <div class="docs">
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/glossary.md">Glossary<span>Codes such as R33.1, B3-11 or S1</span></a>
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/build.md">Build guide<span>Building an image and writing a card</span></a>
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/hardware.md">Hardware<span>Known units and parts, device safety rules</span></a>
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/status.md">Status<span>What works today, with evidence</span></a>
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/roadmap.md">Roadmap<span>The road to 1.0</span></a>
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/docs/risks-eliminated.md">Risks eliminated<span>What a clean build removes compared with stock</span></a>
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/CONTRIBUTING.md">Contributing<span>How to contribute</span></a>
+      <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/SECURITY.md">Security<span>How to report a security issue</span></a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><b>ReduxOS</b>: Handheld Freedom. Hardware Unlocked. Maintained by
+      <a href="https://github.com/wilcox101-maker">wilcox101-maker</a>.</p>
+    <p>Open source: the repository licence is GPL-2.0-only, and every third-party component keeps its own licence,
+      credited in <a href="https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/main/PROVENANCE.md">PROVENANCE.md</a>.
+      The ReduxOS name and crowned-gear mark are the project's own artwork.</p>
+    <p>ReduxOS is not affiliated with Anbernic, Allwinner or Canonical; their names are used only to say what hardware
+      and base it is for. This page loads no web fonts, trackers or third-party scripts.</p>
+  </div>
+</footer>
+</body>
+</html>

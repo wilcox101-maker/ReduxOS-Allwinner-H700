@@ -17,3 +17,16 @@ The README's top image points at it:
 
 Built from the PNG banner by the brand team's generator; re-run it when the
 banner or the medal tier changes.
+
+## Website (GitHub Pages)
+
+`docs/index.html` + `docs/site.css` are the project site, served by GitHub Pages from `main` → `/docs`
+(`docs/.nojekyll` makes Pages serve the folder as plain files). It reuses the banner above and the device photos
+in `docs/img/device/`. Site-only files here:
+
+| File | Use |
+|---|---|
+| `favicon-64.png`, `apple-touch-icon.png` | Tab and home-screen icon: the bronze crowned gear, cropped from `assets/brand/ReduxOS-logo-bronze.png` |
+| `og-card.png` | 1200×630 link preview, resized from `assets/brand/ReduxOS-highlights-banner.png` |
+
+Swap these with the logo when the medal tier changes (silver at beta, gold at release).
