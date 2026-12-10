@@ -79,6 +79,9 @@ t "public image ships no optional package (ReduxDS only in builds allowed to car
 # uids are compared numerically: the host's user names are not the image's
 t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ "$(stat -c %u "$R/opt/tools/PortMaster")" = "$(awk -F: '"'"'$1=="player"{print $3}'"'"' "$R/etc/passwd")" ]'
 
+echo "== rtw88 deep LPS off (h2c flood with BT, bench 6/7)"
+t "rtw88_core disable_lps_deep=y" grep -qx 'options rtw88_core disable_lps_deep=y' "$R/etc/modprobe.d/reduxos-rtw88-lps.conf"
+
 echo "== no telemetry / unprompted network"
 t "motd-news timer off" test ! -e "$R/etc/systemd/system/timers.target.wants/motd-news.timer"
 t "no snapd, popularity-contest, ubuntu-report, whoopsie, apport" bash -c '! grep -qE "^(snapd|popularity-contest|ubuntu-report|whoopsie|apport)\s" "$R/root/manifest.tsv"'
