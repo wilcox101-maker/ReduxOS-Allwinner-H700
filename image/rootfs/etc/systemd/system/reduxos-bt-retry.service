@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Re-binds the RTL8821CS Bluetooth serdev if hci0 has not appeared 15 s into boot (bench 7: 4 of 8 boots).
+# Type=simple: boot never waits for it.
+[Unit]
+Description=ReduxOS Bluetooth at boot: re-bind hci_uart if the H5 link never came up
+After=systemd-udev-trigger.service
+ConditionPathIsDirectory=/sys/bus/serial
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/reduxos-bt-retry
+[Install]
+WantedBy=multi-user.target

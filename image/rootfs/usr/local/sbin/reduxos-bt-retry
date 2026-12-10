@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Bluetooth at boot. On about half of boots the RTL8821CS Bluetooth core never answers the H5 link SYNC when
+# hci_uart_h5 binds at boot, so hci_uart keeps resending SYNC and never registers hci0 (bench 7, 2026-12-10:
+# hci0 on 4 of 8 boots). Re-binding the serdev device redoes the controller reset (enable/wake GPIOs) and
+# gave hci0 on 10 of 10 tries at runtime. Until the boot-time cause is found (KR), re-bind it here.
+# The pattern (wait, re-bind the driver, up to three tries) is ROCKNIX's H700 quirk
+# projects/ROCKNIX/packages/hardware/quirks/platforms/H700/040-wifi_probe_retry (GPL-2.0, ROCKNIX), applied
+# to the Bluetooth half of the same chip.
+DRV=/sys/bus/serial/drivers/hci_uart_h5
+log() { echo "reduxos-bt-retry: $*"; }
+
+dev=
+for d in /sys/bus/serial/devices/*; do
+	grep -q 'rtl8821cs-bt' "$d/of_node/compatible" 2>/dev/null && { dev=$(basename "$d"); break; }
+done
+[ -n "$dev" ] || { log "no RTL8821CS Bluetooth node; nothing to do"; exit 0; }
+
+has_hci() { ls -d /sys/bus/serial/devices/"$dev"/bluetooth/hci* >/dev/null 2>&1; }
+wait_hci() { i=0; while [ "$i" -lt "$1" ]; do has_hci && return 0; sleep 1; i=$((i + 1)); done; return 1; }
+
+wait_hci 15 && { log "hci up on $dev"; exit 0; }
+for try in 1 2 3; do
+	[ -d "$DRV" ] || modprobe hci_uart 2>/dev/null || true
+	log "no hci on $dev; re-binding hci_uart_h5 (try $try)"
+	[ -e "$DRV/$dev" ] && echo "$dev" > "$DRV/unbind" 2>/dev/null
+	sleep 1
+	echo "$dev" > "$DRV/bind" 2>/dev/null || true
+	wait_hci 10 && { log "hci up on $dev after try $try"; exit 0; }
+done
+log "no hci on $dev after 3 tries"
+exit 1
