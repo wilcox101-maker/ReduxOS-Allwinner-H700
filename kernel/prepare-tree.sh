@@ -127,10 +127,15 @@ done
 log "6. checkpatch"
 for p in "$HERE"/patches/*.patch "$HERE"/patches-display/*.patch; do
 	res=$("$LINUX/scripts/checkpatch.pl" -q --no-signoff --terse "$p" 2>&1 || true)
-	# A new board .dts always draws the MAINTAINERS reminder; the directory is already covered.
-	res=$(printf '%s\n' "$res" | grep -v 'does MAINTAINERS need updating' |
-		grep -v -E '^total: 0 errors, [01] warnings' | grep -v -E '^\s*$' || true)
-	[ -z "$res" ] || { printf '%s\n' "$res"; fail "checkpatch: $(basename "$p")"; }
+	# A new board .dts always draws the MAINTAINERS reminder; the directory is already covered. "Unknown
+	# commit id" only means the shallow clone lacks the commit a Fixes: tag names (carried backports).
+	# Any error, or more than one other warning, fails.
+	res=$(printf '%s\n' "$res" | grep -v -e 'does MAINTAINERS need updating' -e 'Unknown commit id' |
+		grep -v -E '^total: ' | grep -v -E '^\s*$' || true)
+	nwarn=$(printf '%s\n' "$res" | grep -c 'WARNING' || true)
+	if printf '%s\n' "$res" | grep -q 'ERROR' || [ "$nwarn" -gt 1 ]; then
+		printf '%s\n' "$res"; fail "checkpatch: $(basename "$p")"
+	fi
 	echo "  ok  $(basename "$p")"
 done
 

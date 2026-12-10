@@ -94,7 +94,11 @@
 	};
 
 	/*
-	 * Second card slot (TF2) power: PE4, driven high. UNVERIFIED on mainline.
+	 * Second card slot (TF2) power: PE4, driven high. Kept on, as in ROCKNIX's H700 patch 0159
+	 * (Jacob Cook): with the supply off for suspend, the card is back-powered through its I/O pins,
+	 * which stay pulled up from the always-on I/O rail, and can come back busy. The RG34XX-SP vendor DT
+	 * names PE4 "pwr-gpios", which its driver never reads, so stock never switches it off either.
+	 * UNVERIFIED on hardware.
 	 */
 	redux_reg_vcc_tf2: regulator-vcc-tf2 {
 		compatible = "regulator-fixed";
@@ -103,6 +107,7 @@
 		regulator-max-microvolt = <3300000>;
 		gpio = <&pio 4 4 GPIO_ACTIVE_HIGH>;	/* PE4 */
 		enable-active-high;
+		regulator-always-on;
 	};
 
 	redux_gpio_mux: mux-controller {
