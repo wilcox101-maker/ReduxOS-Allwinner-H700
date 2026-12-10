@@ -59,7 +59,8 @@
       <p class="label">Status: early</p>
       <p>First light on a real device was 2026-11-30, on an RG34XX_SP V2.0. Since 2026-12-08 the cards come from this
         repo's own pipeline (bench builds, not release images). <strong>Bench 6 (2026-12-10) passed all 5 rows</strong>,
-        including a 60-minute game session with no freeze; five issues stay open.</p>
+        including a 60-minute game session with no freeze; five issues stay open. Bench 7 (same day) found that
+        Bluetooth comes up at boot on about half of boots.</p>
       <p>There is no download yet: today you build the image yourself. Every claim on this page is marked
         <span class="tag v">[V]</span> when it was checked on a real device; everything else is desk or QEMU work.</p>
     </div>
@@ -188,10 +189,17 @@
           errors and Wi-Fi up throughout. Five issues stay open, among them Bluetooth missing at some boots and the
           on-screen keyboard shell.</p>
       </li>
+      <li>
+        <span class="when">2026-12-10</span>
+        <h3>Bench 7: Bluetooth at boot is a race <span class="tag v">[V]</span></h3>
+        <p>Bluetooth came up at boot on 4 of 8 boots; rebinding it at runtime works every time, so the fault is a
+          race while the system starts. The new pairing helper worked first try. The Wi-Fi driver log flood and the
+          first reconnect after a reboot are still open.</p>
+      </li>
       <li class="next">
         <span class="when">Next</span>
-        <h3>Bench 7 <span class="tag d">planned</span></h3>
-        <p>A new bench build to check the Bluetooth fixes and the serial-port hardening.</p>
+        <h3>Bench 8 <span class="tag d">planned</span></h3>
+        <p>A new bench build with a fix for the Bluetooth boot race and the serial-port hardening.</p>
       </li>
     </ol>
 
@@ -204,9 +212,9 @@
           <tr><td>GPU (Panfrost GLES), firewall</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
           <tr><td>Games card, real-time clock, Wi-Fi, speaker, headphones, backlight</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
           <tr><td>Menu display keeps updating</td><td class="state"><span class="ok">no freeze since bench 3</span> <span class="tag v">[V]</span></td></tr>
-          <tr><td>Bluetooth keyboard with Wi-Fi</td><td class="state"><span class="wip">in progress</span> works together <span class="tag v">[V]</span></td></tr>
+          <tr><td>Bluetooth keyboard with Wi-Fi</td><td class="state"><span class="wip">in progress</span> works together <span class="tag v">[V]</span>; up at boot on 4 of 8 boots</td></tr>
           <tr><td>Suspend; on-screen keyboard shell</td><td class="state"><span class="wip">in progress</span></td></tr>
-          <tr><td>Release image built by this repo</td><td class="state"><span class="wip">in progress</span> (bench builds ran benches 4 to 6)</td></tr>
+          <tr><td>Release image built by this repo</td><td class="state"><span class="wip">in progress</span> (bench builds ran benches 4 to 7)</td></tr>
           <tr><td>Other H700 models, other RG34XX-SP panels</td><td class="state"><span class="no">not yet</span></td></tr>
         </tbody>
       </table>

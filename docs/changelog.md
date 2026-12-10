@@ -7,6 +7,10 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Docs, 2026-12-10 (bench 7)
+- Bench 7 results in the README, [`status.md`](status.md) and the Pages site (`docs/index.html`): Bluetooth comes up
+  at boot on 4 of 8 boots (probe-time race), coexistence flood and reconnect issue repeat; `bench-bt` fix `[V]`.
+
 ## Docs, 2026-12-10
 - Bench 5 (2026-12-09) and bench 6 (2026-12-10) results in the README progress tables and [`status.md`](status.md).
   Bench 6 `[V]`: all 5 rows pass, a 60-min game session with no freeze; five issues open (Bluetooth at boot, Wi-Fi/BT

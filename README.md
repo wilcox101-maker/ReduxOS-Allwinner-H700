@@ -16,6 +16,7 @@ A completely wide-open base, on hardware you own, that you can read, rebuild, an
 > the H700 research repo. On 2026-12-08 the first card built by this repo's own pipeline (a bench build, not a
 > release image) ran bench 4 on the same unit: most rows pass, three fail, see [the read-out](docs/bench4-readout-2026-12-08.md).
 > Bench 6 (2026-12-10) passed all 5 rows, including a 60-minute game session with no freeze; five issues stay open.
+> Bench 7 (same day) narrowed the top one: Bluetooth comes up at boot on about half of boots (4 of 8).
 > There is no download yet: today you build the image yourself (see [Quick start](#quick-start-build)).
 > Desk-only findings are marked as such throughout. Details: [`docs/status.md`](docs/status.md),
 > [`docs/roadmap.md`](docs/roadmap.md), [`docs/changelog.md`](docs/changelog.md).
@@ -116,7 +117,9 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | 2026-12-09 | Merged: `bench-bt` pairs and bonds a Bluetooth device in one command (#56); read-only A/B system image, phase 0, QEMU only (#57, #58) | desk / QEMU |
 | 2026-12-10 | **Bench 6** (bench build run 48331365814, kernel 7.4.0-rc2): **all 5 rows pass**. Bluetooth keyboard and Wi-Fi work together; 60-min game session (NES, then GBA) with no freeze, no kernel errors, Wi-Fi connected throughout. **Open:** Bluetooth missing at boot until its driver is reloaded; Wi-Fi driver log flood when the keyboard connects after Wi-Fi (Wi-Fi stays up); first host-side keyboard connect times out (retry works); on-screen keyboard shell can't start; one full freeze when the serial cable's RX wire came loose (UART hardening proposed) | `[V]` UART + Wi-Fi |
 | 2026-12-10 | Merged: `bench-bt` counts only a real discovery event (#59), for the next bench build | desk |
-| next | Bench 7: a new bench build with #59; check the Bluetooth fixes and the UART RX pull-up once they land | planned, no date |
+| 2026-12-10 | Merged: GitHub Pages project site in `docs/` (#61); bench build `ssh.socket` ordering cycle fixed (#62) | desk |
+| 2026-12-10 | **Bench 7** (bench build run 48594148774, main 8699087, kernel 7.4.0-rc2), Bluetooth diagnosis: `bench-bt` fix (#59) worked first try. **Bluetooth at boot: up on 4 of 8 boots**; on the others the serial device is bound but the controller never appears. Rebinding it at runtime brings it up 10 of 10 times, so it is a probe-time race. Wi-Fi driver log flood repeats when the keyboard connects after Wi-Fi (Wi-Fi held, 0 stalls); the first host-side reconnect after a reboot still fails (bond kept) | `[V]` UART + Wi-Fi |
+| next | Bench 8: a fix for the Bluetooth boot race, the UART RX pull-up and #62 in a new bench build | planned, no date |
 
 | Area | State |
 |---|---|
@@ -126,9 +129,9 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | TF2 games card, PCF8563 clock, Wi-Fi (iwd), speaker, debug boot entry | **works** `[V]` (bench 3) |
 | Panel set up from this repo's tree + panel file, backlight, right-stick X, headphones, shared audio | **works** `[V]` (bench 4) |
 | Menu display keeps updating | **no freeze seen since bench 3** `[V]`: 31 min at bench 4, three 30-min A/B runs at bench 5, a 60-min game session at bench 6 |
-| Bluetooth keyboard with Wi-Fi | in progress: works together `[V]` (bench 6); controller missing at some boots, first host-side connect times out, Wi-Fi driver log flood (bench 6) |
+| Bluetooth keyboard with Wi-Fi | in progress: works together `[V]` (bench 6); controller up at boot on 4 of 8 boots (bench 7), first host-side connect times out, Wi-Fi driver log flood (benches 6, 7) |
 | Suspend; on-screen keyboard shell | in progress: suspend with Wi-Fi up works `[V]` (bench 5), but light sleep only (`s2idle`) and the panel stays lit; shell fails to start (benches 4 and 6) |
-| Device image built by this repo's own pipeline | bench builds ran benches 4–6 `[V]`; release image (S1) and Redux frontend (S4) in progress |
+| Device image built by this repo's own pipeline | bench builds ran benches 4–7 `[V]`; release image (S1) and Redux frontend (S4) in progress |
 | Other H700 models, other RG34XX-SP panels; ReduxDS (planned, separate) | not yet |
 
 Detail: [`docs/status.md`](docs/status.md) · [`docs/changelog.md`](docs/changelog.md) · [`docs/roadmap.md`](docs/roadmap.md)

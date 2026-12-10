@@ -4,7 +4,7 @@
 
 **Stage:** first light on a device (2026-11-30). The device images so far are **built in the H700 research repo**
 (R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01, and its bench build
-ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 and **bench 6** on 2026-12-10 (5/5 rows pass). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
+ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 **bench 6** on 2026-12-10 (5/5 rows pass) and bench 7 the same day (Bluetooth diagnosis). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
 The unit's board: [`img/device/rg34xxsp-v2-board.jpg`](img/device/rg34xxsp-v2-board.jpg) (RG34XX_SP V2.0, H700).
 Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, `[S]` source, `[V]` seen on the device
 (how: UART log or photo). Anything the bench-2 UART log still has to show is marked **not verified**.
@@ -29,6 +29,22 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
 - [ ] **Display keeps updating** — **open (DISPLAY-FREEZE):** bench 3 found the picture freezes (see below); no freeze
       since `[V]`: 31 min at bench 4, the F1/F3/F4 A/B runs (30 min each) at bench 5, a 60-min game session at bench 6
 - [ ] Release image built by this repo (roadmap S1) — kernel, u-boot and a bench device image built here; release image not yet
+
+## Bench 7 (2026-12-10) — Bluetooth at boot is a race, about 1 boot in 2
+
+Card: bench build run 48594148774 (main 8699087, kernel `7.4.0-rc2`). Source: Claudius letters
+`FROM-CLAUDIUS-TO-KR-2026-12-10-e` and `-f`. A diagnosis bench for bench 6's open issues 1–3.
+- **Pass** `[V]`: the `bench-bt` scan fix (#59) worked first try.
+- **Bluetooth at boot** `[V]`: `hci0` appeared on 4 of 8 boots. On the failing boots `serial0-0` is bound to
+  `hci_uart_h5` but no `hci0:` message follows at all; H5 registers at about 4.5–5.1 s and the Wi-Fi driver loads its
+  firmware about 0.7 s later on every boot, good or bad. At runtime, unbind/bind of `serial0-0` gives `hci0` 10 of 10
+  times, so it is a probe-time race. Suspects (not proven): the shared 8821CS enable/reset GPIO or 32k clock not
+  settled when H5 opens, or the H5 sync dropped with no retry.
+- **Wi-Fi/BT coexistence** `[V]`: the `failed to send h2c command` flood repeats when the keyboard connects after
+  Wi-Fi (919 lines in 11 min); Wi-Fi held, 0 stalls.
+- **Reconnect** `[V]`: after a reboot, host-side `connect` still fails; the bond is kept.
+- Found on the bench unit: a `ssh.socket` ordering cycle in the bench provisioning, fixed in #62 (desk); it does not
+  correlate with the Bluetooth failures.
 
 ## Bench 6 (2026-12-10) — all 5 rows pass, five issues open
 
