@@ -95,6 +95,13 @@ Ubuntu 24.04.5 LTS login (right).</sub></p>
 (aarch64), tty1 logged in automatically as the unprivileged <code>player</code> user (left); the unit opened, an
 Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 
+<p align="center">
+  <img src="docs/img/device/bench6-bt-keyboard.jpg" alt="Bench 6: the RG34XX-SP running a game on its panel, a folding Bluetooth keyboard in front of it" width="60%">
+  <img src="docs/img/device/bench6-uart-cable.jpg" alt="Bench 6: the bench serial cable entering the side of the RG34XX-SP" width="32%">
+</p>
+<p align="center"><sub>Bench 6, 2026-12-10, the same unit: a game on the panel with the Bluetooth keyboard used for the bench rows
+(left); the bench serial (UART) cable at the unit's side, whose RX wire coming loose matched bench 6's one freeze (right).</sub></p>
+
 | Date | Milestone | Evidence |
 |---|---|---|
 | 2026-11-30 | **Bench 1:** first boot on a real unit (R33): 2 GiB DRAM, systemd to `graphical.target`, clean poweroff; panel stayed black (display-engine IOMMU faults) | `[V]` UART |
