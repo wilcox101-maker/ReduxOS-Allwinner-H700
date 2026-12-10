@@ -14,7 +14,8 @@ RG34XX-SP under ReduxOS yet.
 | `patches/0010-clk-sunxi-ng-h616-register-CPU-PLL-...` | 0164 | Ilya Titov | H616 CPU PLL notifier order |
 | `patches/0011-clk-sunxi-ng-h616-Gate-the-PLLs-...` | 0165 | Arun Iyengar | H616 PLLs gated with their output-enable bit |
 | `patches/0012-clk-sunxi-ng-h616-Register-GPU-PLL-...` | 0166 | Arun Iyengar | H616 GPU PLL notifier order |
-| `dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts`: `regulator-always-on` on `vcc-tf2` | 0159 | Jacob Cook | TF2 card back-powered through its I/O pins in suspend. Ported to our own `vcc-tf2` node (ROCKNIX's patch targets the RG35XX-2024 tree) |
+| `patches/0013-mmc-sunxi-mmc-Mask-DATA0-...` | 0158 | Jacob Cook (ROCKNIX's patch notes Claude assisted) | The H616 "eMMC" controller drives TF2 here; it left DATA0 unmasked during clock updates, so a busy card made the update time out (`update clk timeout`, seen on mmc2 at bench 5) and the card dropped |
+| `dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts`: `regulator-always-on` on `vcc-tf2` | 0159 | Jacob Cook | TF2 card back-powered through its I/O pins in suspend. With 0158 it keeps TF2 alive across suspend (devusb/nixos-handheld dropped its TF2 rebind-on-resume workaround on the strength of the pair). Ported to our own `vcc-tf2` node (ROCKNIX's patch targets the RG35XX-2024 tree) |
 
 **USB OTG DT, not taken yet.** ROCKNIX's 0152 turns on OTG for the RG35XX-2024 family with VBUS on PI16 and ID
 detect on PI4. The RG34XX-SP vendor DT (`usbc0`) matches PI16 for VBUS but has **no ID pin**
