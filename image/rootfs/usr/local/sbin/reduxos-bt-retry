@@ -16,17 +16,21 @@ for d in /sys/bus/serial/devices/*; do
 done
 [ -n "$dev" ] || { log "no RTL8821CS Bluetooth node; nothing to do"; exit 0; }
 
+# UART1 (ttyS1) counters and hci_uart's refcount, logged before each re-bind: rx:0 means the controller never
+# answered (chip-side race); rx>0 with fe/pe counts means the line or framing is wrong (KR review, PR 64).
+uart_state() { echo "ttyS1 [$(grep '^1:' /proc/tty/driver/serial 2>/dev/null)] hci_uart refs $(cat /sys/module/hci_uart/refcnt 2>/dev/null)"; }
 has_hci() { ls -d /sys/bus/serial/devices/"$dev"/bluetooth/hci* >/dev/null 2>&1; }
 wait_hci() { i=0; while [ "$i" -lt "$1" ]; do has_hci && return 0; sleep 1; i=$((i + 1)); done; return 1; }
 
+# 15 s from when this unit starts (after udev trigger), not from power-on.
 wait_hci 15 && { log "hci up on $dev"; exit 0; }
 for try in 1 2 3; do
 	[ -d "$DRV" ] || modprobe hci_uart 2>/dev/null || true
-	log "no hci on $dev; re-binding hci_uart_h5 (try $try)"
+	log "no hci on $dev; re-binding hci_uart_h5 (try $try); $(uart_state)"
 	[ -e "$DRV/$dev" ] && echo "$dev" > "$DRV/unbind" 2>/dev/null
 	sleep 1
 	echo "$dev" > "$DRV/bind" 2>/dev/null || true
 	wait_hci 10 && { log "hci up on $dev after try $try"; exit 0; }
 done
-log "no hci on $dev after 3 tries"
+log "no hci on $dev after 3 tries; $(uart_state)"
 exit 1
