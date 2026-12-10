@@ -86,6 +86,9 @@ t "hci_uart loads after rtw88_8821cs (softdep)" grep -qx 'softdep hci_uart pre: 
 echo "== rtw88 deep LPS off (h2c flood with BT, bench 6/7)"
 t "rtw88_core disable_lps_deep=y" grep -qx 'options rtw88_core disable_lps_deep=y' "$R/etc/modprobe.d/reduxos-rtw88-lps.conf"
 
+echo "== system files owned by root (bench 8 card: the CI runner's uid 1001 is redux on the device)"
+t "nothing in /etc or /usr owned by a non-root uid" bash -c "! find '$R/etc' '$R/usr' -xdev ! -uid 0 -print -quit | grep -q ."
+
 echo "== no telemetry / unprompted network"
 t "motd-news timer off" test ! -e "$R/etc/systemd/system/timers.target.wants/motd-news.timer"
 t "no snapd, popularity-contest, ubuntu-report, whoopsie, apport" bash -c '! grep -qE "^(snapd|popularity-contest|ubuntu-report|whoopsie|apport)\s" "$R/root/manifest.tsv"'

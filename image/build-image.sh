@@ -159,7 +159,9 @@ set -euo pipefail
 R=$1
 ch() { chroot "$R" "$@"; }
 
-cp -a "$IMG_HERE/rootfs/." "$R/"
+# --no-preserve=ownership: the overlay is checked out by the CI runner (uid 1001), and uid 1001 is redux on the
+# device; root-run units, scripts and /etc, /usr themselves must stay root-owned (bench 8 card desk check).
+cp -a --no-preserve=ownership "$IMG_HERE/rootfs/." "$R/"
 sed -i "s|@ROOT@|$IMG_ROOT|" "$R/etc/default/u-boot"
 chmod 0755 "$R"/usr/local/bin/* "$R"/usr/local/sbin/* "$R"/usr/local/libexec/* \
 	"$R"/etc/kernel/postinst.d/zzz-h700-fallback "$R"/etc/kernel/postrm.d/zzz-h700-fallback
@@ -206,7 +208,7 @@ ch passwd -l root >/dev/null
 rm -f "$R"/etc/ssh/ssh_host_* "$R/var/lib/dbus/machine-id" "$R/root/.ssh/authorized_keys"
 if [ "$IMG_BENCH" = 1 ]; then
 	# BENCH build only (maintainer's yes, 2026-12-08): see image/bench/ and /etc/reduxos-bench
-	cp -a "$IMG_HERE/bench/." "$R/"
+	cp -a --no-preserve=ownership "$IMG_HERE/bench/." "$R/"
 	ch systemctl enable reduxos-bench-provision.service
 	echo "BENCH build: UART autologin (redux), BOOT Wi-Fi/key import on every boot"
 fi
@@ -219,7 +221,7 @@ fi
 if [ -n "${CORES_DIR:-}" ]; then
 	mkdir -p "$LR" "$R/usr/share/doc/reduxos-cores"
 	for f in "$CORES_DIR"/*_libretro.so; do install -m 0644 "$f" "$LR/"; done
-	[ -d "$CORES_DIR/licences" ] && cp -a "$CORES_DIR/licences/." "$R/usr/share/doc/reduxos-cores/"
+	[ -d "$CORES_DIR/licences" ] && cp -a --no-preserve=ownership "$CORES_DIR/licences/." "$R/usr/share/doc/reduxos-cores/"
 	[ -f "$CORES_DIR/BUILD-SUMMARY.tsv" ] && cp "$CORES_DIR/BUILD-SUMMARY.tsv" "$R/usr/share/doc/reduxos-cores/"
 	# files a core needs in RetroArch's system dir (freej2me-lr.jar); redux-setup-roms copies them to <games>/bios
 	if [ -d "$CORES_DIR/system" ]; then
