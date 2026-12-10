@@ -26,7 +26,8 @@ say "power on"; say "default-agent"
 say "remove $M"; sleep 1
 echo "scanning up to 30 s for $M ..."
 say "scan on"
-wait_for 30 "Device $M" || { say "scan off"; say quit; echo "FAIL: $M not seen (pairing mode on?)"; exit 1; }
+# match only a discovery event: "remove" prints "Device <MAC> not available", which must not count as seen
+wait_for 30 "\[(NEW|CHG)\] Device $M" || { say "scan off"; say quit; echo "FAIL: $M not seen (pairing mode on?)"; exit 1; }
 say "scan off"
 say "pair $M"
 LAST=; wait_for 45 "Pairing successful|Failed to pair"
