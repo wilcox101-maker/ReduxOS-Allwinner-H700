@@ -74,10 +74,14 @@ echo "== panel (PANEL-PATH Option A)"
 t "panel-file installer present and enabled" bash -c "test -x '$R/usr/local/sbin/reduxos-panel-install' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-panel-install.service'"
 t "no panel file shipped (made by the owner from their own stock card)" bash -c "! find '$R' -xdev -name '*.panel' | grep -q ."
 echo "== optional apps hook (REDUXDS-PKG)"
+t "Bluetooth boot re-bind present and enabled (bench 7)" bash -c "test -x '$R/usr/local/sbin/reduxos-bt-retry' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-bt-retry.service'"
 t "optional-apps hook present and enabled" bash -c "test -x '$R/usr/local/sbin/reduxos-optional-apps' && test -x '$R/usr/local/sbin/reduxos-count-screens' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-optional-apps.service'"
 t "public image ships no optional package (ReduxDS only in builds allowed to carry it)" bash -c "! ls '$R'/usr/share/reduxos/optional/*.deb >/dev/null 2>&1"
 # uids are compared numerically: the host's user names are not the image's
 t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ "$(stat -c %u "$R/opt/tools/PortMaster")" = "$(awk -F: '"'"'$1=="player"{print $3}'"'"' "$R/etc/passwd")" ]'
+
+echo "== Bluetooth after Wi-Fi (BT-at-boot race, bench 7)"
+t "hci_uart loads after rtw88_8821cs (softdep)" grep -qx 'softdep hci_uart pre: rtw88_8821cs' "$R/etc/modprobe.d/reduxos-bt-after-wifi.conf"
 
 echo "== rtw88 deep LPS off (h2c flood with BT, bench 6/7)"
 t "rtw88_core disable_lps_deep=y" grep -qx 'options rtw88_core disable_lps_deep=y' "$R/etc/modprobe.d/reduxos-rtw88-lps.conf"

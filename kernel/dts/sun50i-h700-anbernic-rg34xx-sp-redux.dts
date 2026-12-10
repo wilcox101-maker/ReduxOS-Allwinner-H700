@@ -195,3 +195,29 @@
 		function = "gpio_out";
 	};
 };
+
+/*
+ * UART pull-ups, as the vendor DT sets them (pull 1 on PH0/PH1 and on PG6-PG9; H700 research
+ * docs/ghidra-w3-3-dt-diff.md, data table 3). Upstream's groups set no bias, so a pin that nothing
+ * drives floats.
+ *  - UART0 (PH0 TX, PH1 RX): the debug header. With no cable, or a loose RX wire, RX floats and noise
+ *    reaches the console UART as characters, framing errors and breaks. Bench 6 (2026-12-10) froze with an
+ *    RCU stall on CPU 0, where every ttyS0 IRQ lands, at the moment the RX wire came loose [V for the
+ *    stall and the loose wire; the IRQ-storm link is not reproduced yet]. Retail units have bare pads.
+ *  - UART1 (PG6 TX, PG7 RX, PG8 RTS, PG9 CTS): the RTL8821CS Bluetooth link. While hci_uart holds the
+ *    controller in reset (from power-on until h5_btrtl_open(), and its 100 ms reset pulse), the
+ *    controller does not drive its TX, so PG7 floats while the host sets 8E1/115200 and starts H5 SYNC.
+ *    One candidate for the BT-at-boot race (bench 7: hci0 on 4 of 8 boots); desk only.
+ * The internal pull is weak (~100 kOhm), so it sets an idle level and does not load a driven line.
+ */
+&uart0_ph_pins {
+	bias-pull-up;
+};
+
+&uart1_pins {
+	bias-pull-up;
+};
+
+&uart1_rts_cts_pins {
+	bias-pull-up;
+};
