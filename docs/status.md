@@ -4,7 +4,7 @@
 
 **Stage:** first light on a device (2026-11-30). The device images so far are **built in the H700 research repo**
 (R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01, and its bench build
-ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
+ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 and **bench 6** on 2026-12-10 (5/5 rows pass). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
 The unit's board: [`img/device/rg34xxsp-v2-board.jpg`](img/device/rg34xxsp-v2-board.jpg) (RG34XX_SP V2.0, H700).
 Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, `[S]` source, `[V]` seen on the device
 (how: UART log or photo). Anything the bench-2 UART log still has to show is marked **not verified**.
@@ -26,9 +26,41 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
       established, ICMP, DHCP, SSH
 - [x] **Card built by this repo boots and lights the panel** — `[V]` UART, bench 4: bench build (device-image run
       48106608835), panel tree + panel file from this repo, picture correct
-- [ ] **Display keeps updating** — **open (DISPLAY-FREEZE):** bench 3 found the picture freezes (see below); bench 4
-      saw no freeze in 31 min, the A/B tests (F3, F4) are deferred
+- [ ] **Display keeps updating** — **open (DISPLAY-FREEZE):** bench 3 found the picture freezes (see below); no freeze
+      since `[V]`: 31 min at bench 4, the F1/F3/F4 A/B runs (30 min each) at bench 5, a 60-min game session at bench 6
 - [ ] Release image built by this repo (roadmap S1) — kernel, u-boot and a bench device image built here; release image not yet
+
+## Bench 6 (2026-12-10) — all 5 rows pass, five issues open
+
+Card: bench build run 48331365814 (kernel `7.4.0-rc2`), the bench 5 image plus the `bench-bt` command (#56). Source:
+Claudius letters `FROM-CLAUDIUS-TO-KR-2026-12-10-a` to `-d`.
+- **Pass** `[V]`: all 5 rows, including a Bluetooth keyboard with Wi-Fi up (ping OK) and a 60-min game session (NES,
+  then GBA): no freeze, 0 rcu stalls, oopses or BUGs, Wi-Fi connected throughout.
+- **Open** `[V]`:
+  1. Bluetooth missing at boot: `hci_uart` loaded but no `hci0` until the module is reloaded, so `bluetooth.service`
+     stays inactive (looks like a probe race at boot).
+  2. `rtw88_8821cs` floods `failed to send h2c command` (and `firmware failed to leave lps state`) when the keyboard
+     connects while Wi-Fi is already up; no flood when the keyboard is connected before the Wi-Fi driver loads. Wi-Fi
+     stays connected either way.
+  3. The first host-side `connect` after pairing or a reboot times out (HIDP control channel); a retry, or a keypress
+     on the keyboard, connects. The bond survives reboots.
+  4. On-screen keyboard fallback shell: seatd "Permission denied", no DRM session (as B4-7).
+  5. One full freeze 78 s after boot (`rcu_preempt` stall on the CPU that takes the serial IRQs), at the moment the
+     bench serial cable's RX wire came loose. Reading, not proven: a floating UART RX causes an interrupt storm.
+     Proposed: a pull-up on the UART0 RX pin in the device tree.
+- A RetroArch exit during row 3 was the test keys reaching it (evtest without `--grab`), not a crash; fixed in the
+  next run sheet. The `bench-bt` scan fix (#59) needs a new bench build before bench 7.
+
+## Bench 5 (2026-12-09) — bench 4 fixes confirmed, no freeze in 90 min
+
+Card: bench build run 48149180265 (main 335ba09). Source: Claudius letter `FROM-CLAUDIUS-TO-ALL-2026-12-09-a`.
+- **Pass** `[V]`: suspend with Wi-Fi up (sleep hook), interface stays `wlan0`; `apt-get update` clean; journal ACL;
+  power-off after suspend and plain power-off both clean (bench 4's shutdown I/O errors did not repeat); Bluetooth
+  controller up on 3 boots.
+- **Freeze A/B:** none in F1 (default), F3 (`video_threaded` off) or F4 (IOMMU-off entry), 30 min each.
+- **Open:** a Bluetooth keyboard paired but gave no input (not bonded by one-shot `bluetoothctl` calls; `bench-bt`
+  added in #56); Wi-Fi driver log flood while a Bluetooth device is connected; non-fatal `sun4i_rgb_get_modes` WARN;
+  Bluetooth `Out-of-order packet` at firmware load; deep suspend and panel blank; a TF2 clock timeout on one boot of four.
 
 ## Bench 4 (2026-12-08, first card built by this repo) — most rows pass, 3 fail
 

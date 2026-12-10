@@ -7,6 +7,18 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Docs, 2026-12-10
+- Bench 5 (2026-12-09) and bench 6 (2026-12-10) results in the README progress tables and [`status.md`](status.md).
+  Bench 6 `[V]`: all 5 rows pass, a 60-min game session with no freeze; five issues open (Bluetooth at boot, Wi-Fi/BT
+  coexistence log flood, first keyboard connect, on-screen keyboard shell, a freeze on a loose serial RX wire).
+- README progress: two bench 6 photos (`docs/img/device/bench6-bt-keyboard.jpg`, `bench6-uart-cable.jpg`).
+  Metadata stripped; papers and a screen in the background cropped or blurred.
+- README banner: the turning gear's frames no longer cover the last letter of "YOU ALREADY OWN THE HARDWARE"
+  (`docs/assets/ReduxOS-banner-turn.svg`, clip only).
+
+## Bench build, 2026-12-10
+- `bench-bt` counts only a real discovery event as seen (#59). Desk only; needs a new bench build.
+
 ## Read-only system, phase 0, 2026-12-09
 - A/B read-only image for QEMU ([ro-root.md](ro-root.md)): the CI rootfs also becomes an erofs system slot in a
   four-partition layout (BOOT, system-a, system-b, data) from `image/devices/<device>/ab-layout.env`; `ro-init`

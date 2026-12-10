@@ -15,6 +15,7 @@ A completely wide-open base, on hardware you own, that you can read, rebuild, an
 > **Status: early.** First light on a real device was 2026-11-30, on an RG34XX_SP V2.0, with the R33.1 image built in
 > the H700 research repo. On 2026-12-08 the first card built by this repo's own pipeline (a bench build, not a
 > release image) ran bench 4 on the same unit: most rows pass, three fail, see [the read-out](docs/bench4-readout-2026-12-08.md).
+> Bench 6 (2026-12-10) passed all 5 rows, including a 60-minute game session with no freeze; five issues stay open.
 > There is no download yet: today you build the image yourself (see [Quick start](#quick-start-build)).
 > Desk-only findings are marked as such throughout. Details: [`docs/status.md`](docs/status.md),
 > [`docs/roadmap.md`](docs/roadmap.md), [`docs/changelog.md`](docs/changelog.md).
@@ -94,6 +95,13 @@ Ubuntu 24.04.5 LTS login (right).</sub></p>
 (aarch64), tty1 logged in automatically as the unprivileged <code>player</code> user (left); the unit opened, an
 Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 
+<p align="center">
+  <img src="docs/img/device/bench6-bt-keyboard.jpg" alt="Bench 6: the RG34XX-SP running a game on its panel, a folding Bluetooth keyboard in front of it" width="60%">
+  <img src="docs/img/device/bench6-uart-cable.jpg" alt="Bench 6: the bench serial cable entering the side of the RG34XX-SP" width="32%">
+</p>
+<p align="center"><sub>Bench 6, 2026-12-10, the same unit: a game on the panel with the Bluetooth keyboard used for the bench rows
+(left); the bench serial (UART) cable at the unit's side, whose RX wire coming loose matched bench 6's one freeze (right).</sub></p>
+
 | Date | Milestone | Evidence |
 |---|---|---|
 | 2026-11-30 | **Bench 1:** first boot on a real unit (R33): 2 GiB DRAM, systemd to `graphical.target`, clean poweroff; panel stayed black (display-engine IOMMU faults) | `[V]` UART |
@@ -102,7 +110,11 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | 2026-12-01 | **Bench 3** (R33.2, mostly over Wi-Fi/SSH): pass on full-boot IOMMU (0 faults), GPU renderer `Mali-G31 (Panfrost)`, firewall, TF2 games card, NTP time + `mount -a`, Wi-Fi (iwd), speaker, boot entries, TF2 clock floor, PCF8563 clock; battery/thermal provisional. **Fail:** right-stick X reads negative (B3-11). **Known issue: the menu display freezes** (page flips stop landing), under desk investigation | `[V]` device (SSH, UART, heard) |
 | 2026-12-08 | **Bench 4**, first card built by this repo (bench build, device-image run 48106608835): pass on the panel path from this repo (tree, panel file, picture correct), backlight, right-stick X (B3-11 fixed), headphones (L/R), shared audio, admin journal, battery/thermal + RTC, Wi-Fi at 5 GHz; no display freeze in 31 min. **Fail:** on-screen keyboard shell can't start (B4-7), suspend with Wi-Fi loaded (B4-9), TF2 read-only on a label mismatch (fixed, desk). Bluetooth intermittent; freeze A/B tests deferred. [Read-out](docs/bench4-readout-2026-12-08.md) | `[V]` UART + Wi-Fi |
 | 2026-12-08 | Merged: bench build option + TF2 label fix (#49); suspend sleep hook for Wi-Fi, `acl`, `wlan0` kept across driver reload, stale apt source removed (#50); rotating crowned-gear README banner (#51) | desk |
-| next | Next bench: check the bench 4 desk fixes, Bluetooth on several boots, the freeze A/B tests (F3, F4) | planned, no date |
+| 2026-12-09 | **Bench 5** (bench build run 48149180265): pass on the bench 4 desk fixes (suspend with Wi-Fi up via the sleep hook, stays `wlan0`; `apt-get update` clean; journal ACL), clean power-off after suspend and plain power-off, Bluetooth controller up on 3 boots. **No display freeze** in the three 30-min A/B runs (default, `video_threaded` off, IOMMU-off entry). A Bluetooth keyboard paired but gave no input (not bonded) | `[V]` UART + Wi-Fi |
+| 2026-12-09 | Merged: `bench-bt` pairs and bonds a Bluetooth device in one command (#56); read-only A/B system image, phase 0, QEMU only (#57, #58) | desk / QEMU |
+| 2026-12-10 | **Bench 6** (bench build run 48331365814, kernel 7.4.0-rc2): **all 5 rows pass**. Bluetooth keyboard and Wi-Fi work together; 60-min game session (NES, then GBA) with no freeze, no kernel errors, Wi-Fi connected throughout. **Open:** Bluetooth missing at boot until its driver is reloaded; Wi-Fi driver log flood when the keyboard connects after Wi-Fi (Wi-Fi stays up); first host-side keyboard connect times out (retry works); on-screen keyboard shell can't start; one full freeze when the serial cable's RX wire came loose (UART hardening proposed) | `[V]` UART + Wi-Fi |
+| 2026-12-10 | Merged: `bench-bt` counts only a real discovery event (#59), for the next bench build | desk |
+| next | Bench 7: a new bench build with #59; check the Bluetooth fixes and the UART RX pull-up once they land | planned, no date |
 
 | Area | State |
 |---|---|
@@ -111,9 +123,10 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | GPU renderer (Panfrost GLES), firewall | **works** `[V]` (bench 3) |
 | TF2 games card, PCF8563 clock, Wi-Fi (iwd), speaker, debug boot entry | **works** `[V]` (bench 3) |
 | Panel set up from this repo's tree + panel file, backlight, right-stick X, headphones, shared audio | **works** `[V]` (bench 4) |
-| Menu display keeps updating | in progress: freeze found at bench 3; none in 31 min at bench 4; A/B tests still to run |
-| Bluetooth; suspend; on-screen keyboard shell | in progress: Bluetooth comes up on some boots only; suspend enters and leaves with the Wi-Fi sleep hook, but light sleep only (`s2idle`) and the panel stays lit; shell fails to start (bench 4) |
-| Device image built by this repo's own pipeline | a bench build booted and ran bench 4 `[V]`; release image (S1) and Redux frontend (S4) in progress |
+| Menu display keeps updating | **no freeze seen since bench 3** `[V]`: 31 min at bench 4, three 30-min A/B runs at bench 5, a 60-min game session at bench 6 |
+| Bluetooth keyboard with Wi-Fi | in progress: works together `[V]` (bench 6); controller missing at some boots, first host-side connect times out, Wi-Fi driver log flood (bench 6) |
+| Suspend; on-screen keyboard shell | in progress: suspend with Wi-Fi up works `[V]` (bench 5), but light sleep only (`s2idle`) and the panel stays lit; shell fails to start (benches 4 and 6) |
+| Device image built by this repo's own pipeline | bench builds ran benches 4–6 `[V]`; release image (S1) and Redux frontend (S4) in progress |
 | Other H700 models, other RG34XX-SP panels; ReduxDS (planned, separate) | not yet |
 
 Detail: [`docs/status.md`](docs/status.md) · [`docs/changelog.md`](docs/changelog.md) · [`docs/roadmap.md`](docs/roadmap.md)
