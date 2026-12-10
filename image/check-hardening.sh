@@ -83,6 +83,9 @@ t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/t
 echo "== Bluetooth after Wi-Fi (BT-at-boot race, bench 7)"
 t "hci_uart loads after rtw88_8821cs (softdep)" grep -qx 'softdep hci_uart pre: rtw88_8821cs' "$R/etc/modprobe.d/reduxos-bt-after-wifi.conf"
 
+echo "== rtw88 deep LPS off (h2c flood with BT, bench 6/7)"
+t "rtw88_core disable_lps_deep=y" grep -qx 'options rtw88_core disable_lps_deep=y' "$R/etc/modprobe.d/reduxos-rtw88-lps.conf"
+
 echo "== no telemetry / unprompted network"
 t "motd-news timer off" test ! -e "$R/etc/systemd/system/timers.target.wants/motd-news.timer"
 t "no snapd, popularity-contest, ubuntu-report, whoopsie, apport" bash -c '! grep -qE "^(snapd|popularity-contest|ubuntu-report|whoopsie|apport)\s" "$R/root/manifest.tsv"'
