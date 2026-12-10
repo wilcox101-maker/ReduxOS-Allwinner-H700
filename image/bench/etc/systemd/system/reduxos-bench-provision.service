@@ -2,7 +2,10 @@
 [Unit]
 Description=ReduxOS bench: import Wi-Fi and SSH key from /boot/reduxos
 After=local-fs.target h700-firstboot.service
-Before=iwd.service ssh.socket
+# Not Before=ssh.socket: this unit has default dependencies (After=basic.target, which is After=sockets.target),
+# so ordering it before ssh.socket made a cycle; systemd dropped ssh.socket's start job on some boots (bench 7,
+# 2026-12-10). The script starts ssh.socket itself once a key is installed, and the enable persists.
+Before=iwd.service
 
 [Service]
 Type=oneshot
