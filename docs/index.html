@@ -60,7 +60,8 @@
       <p>First light on a real device was 2026-11-30, on an RG34XX_SP V2.0. Since 2026-12-08 the cards come from this
         repo's own pipeline (bench builds, not release images). <strong>Bench 6 (2026-12-10) passed all 5 rows</strong>,
         including a 60-minute game session with no freeze; five issues stay open. Bench 7 (same day) found that
-        Bluetooth comes up at boot on about half of boots.</p>
+        Bluetooth comes up at boot on about half of boots. <strong>Bench 8 (2026-12-11)</strong> found why: it fails only on
+        a cold power-up, and the boot-time retry brings it back on its first try.</p>
       <p>There is no download yet: today you build the image yourself. Every claim on this page is marked
         <span class="tag v">[V]</span> when it was checked on a real device; everything else is desk or QEMU work.</p>
     </div>
@@ -196,10 +197,19 @@
           race while the system starts. The new pairing helper worked first try. The Wi-Fi driver log flood and the
           first reconnect after a reboot are still open.</p>
       </li>
+      <li>
+        <span class="when">2026-12-11</span>
+        <h3>Bench 8: Bluetooth fails on cold power-up only <span class="tag v">[V]</span></h3>
+        <p>Bluetooth came up on 14 of 14 warm reboots and 0 of 5 cold power-ups; the boot-time retry rescued every
+          cold boot on its first try. Waiting does not help, a re-bind does, so the next suspect is how the chip is
+          switched on. A keyboard reconnect failed on its third try while Wi-Fi kept dropping, and the PS1 and N64
+          gaps went on the app list.</p>
+      </li>
       <li class="next">
         <span class="when">Next</span>
-        <h3>Bench 8 <span class="tag d">planned</span></h3>
-        <p>A new bench build with a fix for the Bluetooth boot race and the serial-port hardening.</p>
+        <h3>Bench 9 <span class="tag d">planned</span></h3>
+        <p>Two candidate fixes for Bluetooth on a cold start, each run on its own: 5 cold and 5 warm boots with no
+          retry needed.</p>
       </li>
     </ol>
 
@@ -212,9 +222,9 @@
           <tr><td>GPU (Panfrost GLES), firewall</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
           <tr><td>Games card, real-time clock, Wi-Fi, speaker, headphones, backlight</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
           <tr><td>Menu display keeps updating</td><td class="state"><span class="ok">no freeze since bench 3</span> <span class="tag v">[V]</span></td></tr>
-          <tr><td>Bluetooth keyboard with Wi-Fi</td><td class="state"><span class="wip">in progress</span> works together <span class="tag v">[V]</span>; up at boot on 4 of 8 boots</td></tr>
+          <tr><td>Bluetooth keyboard with Wi-Fi</td><td class="state"><span class="wip">in progress</span> works together <span class="tag v">[V]</span>; up on every warm reboot, cold power-up needs the retry</td></tr>
           <tr><td>Suspend; on-screen keyboard shell</td><td class="state"><span class="wip">in progress</span></td></tr>
-          <tr><td>Release image built by this repo</td><td class="state"><span class="wip">in progress</span> (bench builds ran benches 4 to 7)</td></tr>
+          <tr><td>Release image built by this repo</td><td class="state"><span class="wip">in progress</span> (bench builds ran benches 4 to 8)</td></tr>
           <tr><td>Other H700 models, other RG34XX-SP panels</td><td class="state"><span class="no">not yet</span></td></tr>
         </tbody>
       </table>

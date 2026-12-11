@@ -1,0 +1,11 @@
+{
+  "schema": "benchtested/1",
+  "_note": "Bench status for project cards on benchtested.dev and benchtestlab.dev, which read this file from the default branch. Update it with each bench, from recorded results only (docs/status.md). status = what the bench showed; next = what comes next; chip = a short badge.",
+  "project": "ReduxOS",
+  "updated": "2026-12-11",
+  "latest": "Bench 8",
+  "status": "Early. Bench 6 (2026-12-10) passed all 5 rows. Bench 8 (2026-12-11): Bluetooth comes up on every warm reboot (14 of 14) but on no cold power-up (0 of 5) unless the boot-time retry re-opens it, which worked first try every time.",
+  "next": "Bench 9, planned, no date: two candidate fixes for Bluetooth on a cold start. No download yet; you build the image yourself.",
+  "chip": "Bench 8 · BT warm 14/14",
+  "source": "docs/status.md"
+}

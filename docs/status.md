@@ -4,7 +4,7 @@
 
 **Stage:** first light on a device (2026-11-30). The device images so far are **built in the H700 research repo**
 (R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01, and its bench build
-ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 **bench 6** on 2026-12-10 (5/5 rows pass) and bench 7 the same day (Bluetooth diagnosis). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
+ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 **bench 6** on 2026-12-10 (5/5 rows pass) bench 7 the same day (Bluetooth diagnosis) and bench 8 on 2026-12-11 (Bluetooth cold versus warm boot). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
 The unit's board: [`img/device/rg34xxsp-v2-board.jpg`](img/device/rg34xxsp-v2-board.jpg) (RG34XX_SP V2.0, H700).
 Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, `[S]` source, `[V]` seen on the device
 (how: UART log or photo). Anything the bench-2 UART log still has to show is marked **not verified**.
@@ -29,6 +29,29 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
 - [ ] **Display keeps updating** — **open (DISPLAY-FREEZE):** bench 3 found the picture freezes (see below); no freeze
       since `[V]`: 31 min at bench 4, the F1/F3/F4 A/B runs (30 min each) at bench 5, a 60-min game session at bench 6
 - [ ] Release image built by this repo (roadmap S1) — kernel, u-boot and a bench device image built here; release image not yet
+
+## Bench 8 (2026-12-11) — Bluetooth fails on cold power-up only
+
+Card: bench build run 48644854655 (main 8e9baea, kernel 7.4), with #62 and #64–#68. Source: Claudius letters
+`FROM-CLAUDIUS-TO-KR-AND-REDUX-OWNER-2026-12-11-b`, `-d` to `-g`, and `FROM-KR-TO-CLAUDIUS-AND-REDUX-OWNER-2026-12-11-a`.
+- **Bluetooth at boot** `[V]`: `hci0` came up on 14 of 14 warm reboots and 0 of 5 cold power-ups, with and without
+  #67 (Wi-Fi driver first). This explains bench 7's 4 of 8. On every cold failure UART1 reads `tx>0 rx:0`: the host
+  sends, the chip never answers, so the fault is on the chip side, not the serial line.
+- **Boot-time retry (#64)** `[V]`: it rescued every cold boot it ran on (rows B4, B5), on its first try.
+- **32 kHz clock (row C0)** `[V]`: the Bluetooth low-power clock reads 32000 Hz from the 24 MHz divider, the same cold
+  and warm, so its rate does not explain the split (#72 may still help: the chip expects 32768 Hz).
+- **Wait, then re-bind (row C1)** `[V]`: after a failed cold boot, 5 minutes' wait changed nothing (still `rx:0`); a
+  re-bind brought `hci0` up in 2 s with firmware loaded. Reading, not proven: the chip needs a second open after a
+  cold power-up, which points at the enable/reset sequence (#73).
+- **Keyboard reconnect with Wi-Fi (row K1)** `[V]`: reconnect passed on tries 1 and 2; on try 3 the keyboard did not
+  answer ("Host is down"). While Bluetooth was paging it, Wi-Fi dropped every 40–110 s (beacon loss) and rejoined.
+  Reading: Bluetooth paging starves Wi-Fi on the shared RTL8821CS.
+- **Apps (row A5)** `[V]`: the PS1 core rejects `.PBP` files; PS1 `.chd` games fail with no message when no PS1 BIOS
+  is in `/roms/bios` (the app should say so); there is no N64 core; the on-screen keyboard shell still fails on seatd
+  "Permission denied" (as B4-7).
+- Results for the other rows (Wi-Fi log flood with #68, idle power, serial pull-up) are not published yet.
+- **Next, bench 9:** #73's enable-timing variants first, then #72 (32 kHz clock from the PLL) as its own set. Pass for
+  each: `hci0` 5/5 cold and 5/5 warm with the #64 retry count at 0. #64 stays in until one passes.
 
 ## Bench 7 (2026-12-10) — Bluetooth at boot is a race, about 1 boot in 2
 

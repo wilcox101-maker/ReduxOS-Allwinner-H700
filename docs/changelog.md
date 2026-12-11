@@ -7,6 +7,21 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Docs, 2026-12-11 (bench 8)
+- Bench 8 results in the README, [`status.md`](status.md) and the Pages site: Bluetooth up on 14 of 14 warm reboots
+  and 0 of 5 cold power-ups; the #64 retry rescues cold boots on its first try; keyboard reconnect fails while Wi-Fi
+  drops (coexistence); app-side gaps (PS1 `.PBP`, no BIOS message, no N64 core).
+- [`bench.json`](bench.json): machine-readable bench status, read by benchtested.dev and benchtestlab.dev so their
+  project cards follow this repo without hand edits. Update it with each bench.
+
+## Bench build, 2026-12-11
+- Bluetooth 32 kHz clock taken from PLL_SYSTEM_32K (#72); Realtek enable timing as `hci_uart` module options, defaults
+  unchanged, variants commented out (#73). Desk only; bench 9.
+
+## Bench build, 2026-12-10 (after bench 7)
+- Bluetooth re-bind at boot when `hci0` is missing (#64); ROCKNIX's H700 kernel fixes that apply (#65); UART0/UART1
+  pull-ups (#66); `rtw88_8821cs` probed before `hci_uart` (#67); rtw88 deep LPS off (#68). Bench 8 ran these.
+
 ## Docs, 2026-12-10 (bench 7)
 - Bench 7 results in the README, [`status.md`](status.md) and the Pages site (`docs/index.html`): Bluetooth comes up
   at boot on 4 of 8 boots (probe-time race), coexistence flood and reconnect issue repeat; `bench-bt` fix `[V]`.
