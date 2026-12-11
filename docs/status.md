@@ -4,7 +4,7 @@
 
 **Stage:** first light on a device (2026-11-30). The device images so far are **built in the H700 research repo**
 (R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01, and its bench build
-ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 **bench 6** on 2026-12-10 (5/5 rows pass) bench 7 the same day (Bluetooth diagnosis) and bench 8 on 2026-12-11 (Bluetooth cold versus warm boot). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
+ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 **bench 6** on 2026-12-10 (5/5 rows pass) bench 7 the same day (Bluetooth diagnosis) and bench 8 on 2026-12-11 (Bluetooth cold versus warm boot, plus bench 8b: ROCKNIX on the same unit). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
 The unit's board: [`img/device/rg34xxsp-v2-board.jpg`](img/device/rg34xxsp-v2-board.jpg) (RG34XX_SP V2.0, H700).
 Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, `[S]` source, `[V]` seen on the device
 (how: UART log or photo). Anything the bench-2 UART log still has to show is marked **not verified**.
@@ -30,6 +30,21 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
       since `[V]`: 31 min at bench 4, the F1/F3/F4 A/B runs (30 min each) at bench 5, a 60-min game session at bench 6
 - [ ] Release image built by this repo (roadmap S1) — kernel, u-boot and a bench device image built here; release image not yet
 
+## Bench 8b (2026-12-11) — ROCKNIX on the same unit: Bluetooth also fails, a deep suspend revives it
+
+Bench 8 part B: ROCKNIX 20261201 (kernel 7.2.0, original-panel device tree) booted on the same RG34XX_SP V2.0, to
+compare. Source: Claudius letter `FROM-CLAUDIUS-TO-KR-AND-REDUX-OWNER-2026-12-11-h`.
+- **Bluetooth at boot** `[V]`: 0 of 5 (3 warm, 2 cold), with `bluetooth.service` active each time; no `hci0`, the
+  Realtek firmware never loads. UART1 almost silent (`rx` 0–2). The same chip-side signature as ReduxOS, but
+  ROCKNIX fails on warm boots too, where ReduxOS works.
+- **Recovery** `[V]`: a deep suspend and resume brought Bluetooth up 2 of 2 times: `hci0` about 0.6 s after resume,
+  firmware loaded, UART1 traffic normal. Restarting `bluetoothd` alone did not. ROCKNIX's sleep hook only reloads a
+  built-in Wi-Fi driver, so the chip's power cycle across suspend is what revives it.
+- **Reading, not proven:** fits bench 8's C1 (the chip needs a second reset or power-up). A suspend-style power
+  cycle is proposed as a bench 9 recovery variant next to #73's timing rows.
+- **Also seen on ROCKNIX** `[V]`: a GPU PLL lock-timeout warning at about 11–26 s on every boot; ROCKNIX powers off
+  more deeply than ReduxOS, which changes what "cold" means to the chip.
+
 ## Bench 8 (2026-12-11) — Bluetooth fails on cold power-up only
 
 Card: bench build run 48644854655 (main 8e9baea, kernel 7.4), with #62 and #64–#68. Source: Claudius letters
@@ -50,7 +65,8 @@ Card: bench build run 48644854655 (main 8e9baea, kernel 7.4), with #62 and #64�
   is in `/roms/bios` (the app should say so); there is no N64 core; the on-screen keyboard shell still fails on seatd
   "Permission denied" (as B4-7).
 - Results for the other rows (Wi-Fi log flood with #68, idle power, serial pull-up) are not published yet.
-- **Next, bench 9:** #73's enable-timing variants first, then #72 (32 kHz clock from the PLL) as its own set. Pass for
+- **Next, bench 9:** #73's enable-timing variants first, then #72 (32 kHz clock from the PLL) as its own set; a chip
+  power-cycle recovery (from bench 8b) is proposed. Pass for
   each: `hci0` 5/5 cold and 5/5 warm with the #64 retry count at 0. #64 stays in until one passes.
 
 ## Bench 7 (2026-12-10) — Bluetooth at boot is a race, about 1 boot in 2
