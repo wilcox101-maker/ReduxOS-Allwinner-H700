@@ -221,3 +221,20 @@
 &uart1_rts_cts_pins {
 	bias-pull-up;
 };
+
+/*
+ * RTL8821CS 32 kHz low-power clock (PG10 fan-out): take it from PLL_SYSTEM_32K, which is
+ * pll-periph0-2x / 36621 = 32768 Hz derived from the 24 MHz crystal, not from osc32k.
+ * The H616 RTC has no external 32 kHz crystal here, so osc32k is the internal RC
+ * oscillator (16 MHz / 512; the driver states 30 % accuracy, IOSC calibration aside).
+ * The fan-out mux is never set by the DT, so it keeps the RTC-domain register value:
+ * the reset default after a cold power-up, or whatever the last session left after a
+ * warm reboot.
+ * Bench 8 (2026-12-11): the BT core never answered H5 after a cold power-up (0/5),
+ * with or without the rtw88 ordering (#67); warm reboots were 14/14. Candidate root cause
+ * for that split; desk only until the cold-boot rows pass.
+ */
+&wifi_pwrseq {
+	assigned-clocks = <&rtc CLK_OSC32K_FANOUT>;
+	assigned-clock-parents = <&ccu CLK_PLL_SYSTEM_32K>;
+};
