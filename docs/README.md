@@ -16,6 +16,7 @@ used in these pages.
 | [`risks-eliminated.md`](risks-eliminated.md) | What a clean build leaves out compared with stock |
 | [`panel.md`](panel.md) | How the display is set up without shipping vendor data |
 | [`games-card.md`](games-card.md) | The optional second microSD card (TF2) for games |
+| [`launch-contract.md`](launch-contract.md) | How a menu starts games, ports and apps: `systems.tsv` + `redux-run` |
 | [`optional-apps.md`](optional-apps.md) · [`optional-packages.md`](optional-packages.md) | Apps installed by hardware type; optional packages |
 | [`bench4-runsheet.md`](bench4-runsheet.md) · [`bench4-readout-2026-12-08.md`](bench4-readout-2026-12-08.md) | Bench 4's step list, and its results (2026-12-08) |
 | [`wheel-review-stockos-mod-4.1.0.md`](wheel-review-stockos-mod-4.1.0.md) | A review of third-party work under the better-wheel rule |

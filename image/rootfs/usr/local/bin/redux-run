@@ -1,0 +1,87 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# redux-run — the one command a menu uses to start a game, port or app on ReduxOS (launch contract,
+# docs/launch-contract.md). It reads systems.tsv, so changing the core set changes data, not callers.
+#
+#   redux-run SYSTEM PATH   start PATH (a ROM, .sh port or app) with SYSTEM's runner; exit = the runner's
+#   redux-run --list        one line per system: folder<TAB>label<TAB>state<TAB>runner  (no side effects)
+#   redux-run --check SYSTEM PATH   say what would run, run nothing (the menu's "can I launch?" probe)
+#
+# state: ready | no-core (core not installed) | planned (todo:) | portmaster (via:portmaster) |
+#        unsupported | no-runner (app:<name> not installed)
+# Exit: 0 ok (or the runner's own code), 2 bad request, 3 SYSTEM not runnable (state above), 4 PATH refused.
+# Runs as the calling (unprivileged) player. Never writes to the games card; output goes to ~/redux-run.log.
+set -u
+SYS=${REDUX_SYSTEMS:-/usr/share/reduxos/systems.tsv}
+CORES=${REDUX_CORES:-/usr/lib/aarch64-linux-gnu/libretro}
+RUNNERS=${REDUX_RUNNERS:-/usr/share/reduxos/runners}
+ROMS=${REDUX_ROMS:-/roms}
+RA=${REDUX_RETROARCH:-retroarch}
+LAUNCH=${REDUX_LAUNCH:-redux-launch}
+
+die() { echo "redux-run: $2" >&2; exit "$1"; }
+[ -r "$SYS" ] || die 2 "missing $SYS"
+
+# state_of CORE -> prints "state<TAB>runner"
+state_of() {
+  local c=$1
+  case "$c" in
+    redux_exec)      echo -e "ready\tredux-launch" ;;
+    todo:*)          echo -e "planned\t${c#todo:}" ;;
+    via:portmaster)  echo -e "portmaster\tPortMaster" ;;
+    unsupported|-|'') echo -e "unsupported\t-" ;;
+    app:*)           local r=${c#app:}
+                     if [ -x "$RUNNERS/$r" ]; then echo -e "ready\t$RUNNERS/$r"; else echo -e "no-runner\t$r"; fi ;;
+    *:*)             echo -e "unsupported\t$c" ;;
+    *)               local so=$CORES/${c}_libretro.so
+                     if [ -f "$so" ]; then echo -e "ready\t$so"; else echo -e "no-core\t$c"; fi ;;
+  esac
+}
+
+row_for() { # SYSTEM -> sets folder label core bios exts; returns 1 if absent
+  local want=$1
+  while IFS=$'\t' read -r folder label core bios exts; do
+    case "$folder" in ''|\#*) continue;; esac
+    [ "$folder" = "$want" ] && return 0
+  done < "$SYS"
+  return 1
+}
+
+if [ "${1:-}" = --list ]; then
+  while IFS=$'\t' read -r folder label core bios exts; do
+    case "$folder" in ''|\#*) continue;; esac
+    printf '%s\t%s\t%s\n' "$folder" "$label" "$(state_of "$core")"
+  done < "$SYS"
+  exit 0
+fi
+
+check=0; [ "${1:-}" = --check ] && { check=1; shift; }
+[ $# -eq 2 ] || die 2 "usage: redux-run [--check] SYSTEM PATH | --list"
+system=$1
+case "$system" in */*|.*|'') die 2 "bad system name: $system";; esac
+row_for "$system" || die 2 "unknown system: $system"
+IFS=$'\t' read -r state runner <<< "$(state_of "$core")"
+[ "$state" = ready ] || die 3 "$system is not runnable ($state: $runner)"
+
+p=$(readlink -f -- "$2") || die 4 "bad path: $2"
+[ -f "$p" ] || die 4 "missing $p"
+if [ "$core" != redux_exec ]; then
+  # games must sit in this system's own folder on the games card (redux-launch keeps its own rules for ports)
+  base=$(readlink -f -- "$ROMS/$folder" 2>/dev/null) || die 4 "no folder $ROMS/$folder"
+  case "$p" in "$base"/*) ;; *) die 4 "refusing $p (not under $ROMS/$folder)";; esac
+  ext=${p##*.}; ext=${ext,,}; ok=0; IFS=';' read -ra ex <<< "$exts"
+  for e in "${ex[@]}"; do [ "${e,,}" = "$ext" ] && ok=1; done
+  [ $ok = 1 ] || die 4 "refusing .$ext for $system (allowed: $exts)"
+fi
+
+case "$core" in
+  redux_exec) cmd=("$LAUNCH" "$p") ;;
+  app:*)      cmd=("$runner" "$p") ;;
+  *)          cmd=("$RA" -L "$runner" "$p") ;;
+esac
+if [ $check = 1 ]; then printf '%q ' "${cmd[@]}"; echo; exit 0; fi
+
+log="$HOME/redux-run.log"
+echo "== $(date -Is) $system $p" >> "$log"
+"${cmd[@]}" >> "$log" 2>&1
+rc=$?; echo "== exit $rc" >> "$log"; exit $rc
