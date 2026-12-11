@@ -17,6 +17,8 @@ A completely wide-open base, on hardware you own, that you can read, rebuild, an
 > release image) ran bench 4 on the same unit: most rows pass, three fail, see [the read-out](docs/bench4-readout-2026-12-08.md).
 > Bench 6 (2026-12-10) passed all 5 rows, including a 60-minute game session with no freeze; five issues stay open.
 > Bench 7 (same day) narrowed the top one: Bluetooth comes up at boot on about half of boots (4 of 8).
+> Bench 8 (2026-12-11) split it by boot type: Bluetooth comes up on every warm reboot (14 of 14) but on no cold
+> power-up (0 of 5) unless the boot-time retry re-opens it, which worked on its first try every time.
 > There is no download yet: today you build the image yourself (see [Quick start](#quick-start-build)).
 > Desk-only findings are marked as such throughout. Details: [`docs/status.md`](docs/status.md),
 > [`docs/roadmap.md`](docs/roadmap.md), [`docs/changelog.md`](docs/changelog.md).
@@ -119,7 +121,10 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | 2026-12-10 | Merged: `bench-bt` counts only a real discovery event (#59), for the next bench build | desk |
 | 2026-12-10 | Merged: GitHub Pages project site in `docs/` (#61); bench build `ssh.socket` ordering cycle fixed (#62) | desk |
 | 2026-12-10 | **Bench 7** (bench build run 48594148774, main 8699087, kernel 7.4.0-rc2), Bluetooth diagnosis: `bench-bt` fix (#59) worked first try. **Bluetooth at boot: up on 4 of 8 boots**; on the others the serial device is bound but the controller never appears. Rebinding it at runtime brings it up 10 of 10 times, so it is a probe-time race. Wi-Fi driver log flood repeats when the keyboard connects after Wi-Fi (Wi-Fi held, 0 stalls); the first host-side reconnect after a reboot still fails (bond kept) | `[V]` UART + Wi-Fi |
-| next | Bench 8: a fix for the Bluetooth boot race, the UART RX pull-up and #62 in a new bench build | planned, no date |
+| 2026-12-10 | Merged: Bluetooth re-bind at boot when `hci0` is missing (#64), ROCKNIX's H700 kernel fixes that apply here (#65), UART0/UART1 pin pull-ups (#66), Wi-Fi driver probed before Bluetooth (#67), Wi-Fi deep power-save off (#68) | desk |
+| 2026-12-11 | **Bench 8** (bench build run 48644854655, main 8e9baea, kernel 7.4), Bluetooth at boot: **up on 14 of 14 warm reboots, 0 of 5 cold power-ups**, with or without #67. On a cold power-up the chip never answers the host (serial `rx:0`); waiting 5 minutes does not help, a re-bind brings it up in 2 s. The boot-time retry (#64) rescued every cold boot it ran on, on its first try. The 32 kHz Bluetooth clock reads the same cold and warm, so it is not the split. A keyboard reconnect passed twice, then failed on the third try while Wi-Fi dropped and rejoined every 40–110 s. App side: PS1 `.PBP` files are rejected, PS1 `.chd` games fail with no message when no BIOS is present, no N64 core, on-screen keyboard shell still can't start. Results for the other rows are not published yet | `[V]` UART + Wi-Fi |
+| 2026-12-11 | Merged for bench 9: Bluetooth 32 kHz clock taken from the PLL (#72); Bluetooth enable timing as module options, defaults unchanged (#73) | desk |
+| next | Bench 9: the two Bluetooth cold-start candidates (#73 timing variants first, then #72), each 5 cold and 5 warm boots with no retry | planned, no date |
 
 | Area | State |
 |---|---|
@@ -129,9 +134,9 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | TF2 games card, PCF8563 clock, Wi-Fi (iwd), speaker, debug boot entry | **works** `[V]` (bench 3) |
 | Panel set up from this repo's tree + panel file, backlight, right-stick X, headphones, shared audio | **works** `[V]` (bench 4) |
 | Menu display keeps updating | **no freeze seen since bench 3** `[V]`: 31 min at bench 4, three 30-min A/B runs at bench 5, a 60-min game session at bench 6 |
-| Bluetooth keyboard with Wi-Fi | in progress: works together `[V]` (bench 6); controller up at boot on 4 of 8 boots (bench 7), first host-side connect times out, Wi-Fi driver log flood (benches 6, 7) |
+| Bluetooth keyboard with Wi-Fi | in progress: works together `[V]` (bench 6); controller up on every warm reboot but no cold power-up without the boot-time retry (bench 8); keyboard reconnect can fail while Wi-Fi drops (bench 8) |
 | Suspend; on-screen keyboard shell | in progress: suspend with Wi-Fi up works `[V]` (bench 5), but light sleep only (`s2idle`) and the panel stays lit; shell fails to start (benches 4 and 6) |
-| Device image built by this repo's own pipeline | bench builds ran benches 4–7 `[V]`; release image (S1) and Redux frontend (S4) in progress |
+| Device image built by this repo's own pipeline | bench builds ran benches 4–8 `[V]`; release image (S1) and Redux frontend (S4) in progress |
 | Other H700 models, other RG34XX-SP panels; ReduxDS (planned, separate) | not yet |
 
 Detail: [`docs/status.md`](docs/status.md) · [`docs/changelog.md`](docs/changelog.md) · [`docs/roadmap.md`](docs/roadmap.md)
