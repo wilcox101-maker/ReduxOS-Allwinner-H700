@@ -4,7 +4,7 @@
 # docs/launch-contract.md). It reads systems.tsv, so changing the core set changes data, not callers.
 #
 #   redux-run SYSTEM PATH   start PATH (a ROM, .sh port or app) with SYSTEM's runner; exit = the runner's
-#   redux-run --list        one line per system: folder<TAB>label<TAB>state<TAB>runner  (no side effects)
+#   redux-run --list        one line per system: folder<TAB>label<TAB>state<TAB>runner<TAB>exts (no side effects)
 #   redux-run --check SYSTEM PATH   say what would run, run nothing (the menu's "can I launch?" probe)
 #
 # state: ready | no-core (core not installed) | planned (todo:) | portmaster (via:portmaster) |
@@ -50,7 +50,7 @@ row_for() { # SYSTEM -> sets folder label core bios exts; returns 1 if absent
 if [ "${1:-}" = --list ]; then
   while IFS=$'\t' read -r folder label core bios exts; do
     case "$folder" in ''|\#*) continue;; esac
-    printf '%s\t%s\t%s\n' "$folder" "$label" "$(state_of "$core")"
+    printf '%s\t%s\t%s\t%s\n' "$folder" "$label" "$(state_of "$core")" "$exts"
   done < "$SYS"
   exit 0
 fi

@@ -24,6 +24,7 @@ echo "== --list"
 [ "$(st PGM2)" = unsupported ] && ok "unsupported -> unsupported" || bad PGM2 "$(st PGM2)"
 n=$(r --list | wc -l); m=$(grep -cv '^\(#\|$\)' "$HERE/image/rootfs/usr/share/reduxos/systems.tsv")
 [ "$n" = "$m" ] && ok "one line per systems.tsv row ($n)" || bad count "$n != $m"
+e=$(r --list | awk -F'\t' '$1=="GBA"{print $5}'); [ "$e" = "gba;zip" ] && ok "5th column = the row's extensions" || bad exts "$e"
 
 echo "== run"
 out=$(r GBA "$T/roms/GBA/Game One.gba"); rc=$?

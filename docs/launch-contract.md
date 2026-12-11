@@ -28,7 +28,7 @@ when their packages and runner scripts land (distro work, not menu work).
 
 | Call | Does |
 |---|---|
-| `redux-run --list` | One line per row: `folder⇥label⇥state⇥runner`. `state` = `ready`, `no-core`, `no-runner`, `planned`, `portmaster`, `unsupported`. The menu shows only `ready` systems as launchable. |
+| `redux-run --list` | One line per row: `folder⇥label⇥state⇥runner⇥exts`. `state` = `ready`, `no-core`, `no-runner`, `planned`, `portmaster`, `unsupported`. The menu offers only `ready` systems, and lists only files with that row's extensions. |
 | `redux-run --check SYSTEM PATH` | Prints the command it would run; runs nothing. |
 | `redux-run SYSTEM PATH` | Starts it; exit code = the runner's. Log: `~/redux-run.log`. |
 
