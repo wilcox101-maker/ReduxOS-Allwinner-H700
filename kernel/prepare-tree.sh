@@ -113,7 +113,8 @@ for d in "${DTBS[@]}"; do
 done
 
 log "5. W=1 build of every C file the patches touch (any warning counts as a failure)"
-"$LINUX/scripts/config" --file "$OUT/.config" -m SND_SUN4I_CODEC -m DRM_SUN4I -m PWM_SUN8I -m SPI_GPIO
+"$LINUX/scripts/config" --file "$OUT/.config" -m SND_SUN4I_CODEC -m DRM_SUN4I -m PWM_SUN8I -m SPI_GPIO \
+	-e BT_HCIUART_SERDEV -e BT_HCIUART_3WIRE -e BT_HCIUART_RTL
 "${MAKE[@]}" olddefconfig >/dev/null
 mapfile -t CFILES < <(git -C "$LINUX" diff --name-only "$LINUX_SHA" HEAD -- '*.c')
 for c in "${CFILES[@]}"; do

@@ -1,0 +1,99 @@
+From 3be4059a72a55f345e1fe3cfa718431d551c600a Mon Sep 17 00:00:00 2001
+From: Redux_Kernel_Research <redux@invalid>
+Date: Fri, 11 Dec 2026 09:46:12 -0500
+Subject: [PATCH] Bluetooth: hci_h5: make the Realtek enable timing tunable
+
+h5_btrtl_open() resets the controller with a fixed 100 ms low pulse on
+the enable GPIO, then waits 500 ms. On the Anbernic RG34XX-SP (RTL8821CS
+on UART1) the Bluetooth core never answers H5 SYNC after a cold
+power-up: 0/5 cold, 14/14 warm, and ttyS1 shows tx>0 rx:0. A re-bind of
+the serdev device a few seconds later always recovers it. The first
+enable edge after power-up is the suspect, but the needed timing is not
+known yet.
+
+Add three module parameters: the reset-low time, the wake time and the
+number of reset pulses (1-3). Each defaults to the current behaviour,
+so nothing changes unless one is set. A line is logged when a
+non-default sequence is used.
+
+This is a diagnostic patch for ReduxOS bench work, not for upstream in
+this form.
+---
+ drivers/bluetooth/hci_h5.c | 44 +++++++++++++++++++++++++++++++-------
+ 1 file changed, 36 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/bluetooth/hci_h5.c b/drivers/bluetooth/hci_h5.c
+index 8ef4dc1..a9b56a2 100644
+--- a/drivers/bluetooth/hci_h5.c
++++ b/drivers/bluetooth/hci_h5.c
+@@ -12,6 +12,7 @@
+ #include <linux/errno.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/kernel.h>
++#include <linux/moduleparam.h>
+ #include <linux/of.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/serdev.h>
+@@ -986,8 +987,27 @@ out_free:
+ 	return err;
+ }
+ 
++/*
++ * Realtek enable sequence. The defaults are the long-standing 100 ms low and
++ * 500 ms wake time with one pulse. Some boards need a longer reset or a second
++ * pulse after a cold power-up, so these can be raised for diagnosis.
++ */
++static unsigned int rtl_reset_low_ms = 100;
++module_param(rtl_reset_low_ms, uint, 0644);
++MODULE_PARM_DESC(rtl_reset_low_ms, "Realtek: enable held low before power-up, ms (default 100)");
++
++static unsigned int rtl_wake_ms = 500;
++module_param(rtl_wake_ms, uint, 0644);
++MODULE_PARM_DESC(rtl_wake_ms, "Realtek: wait after enable goes high, ms (default 500)");
++
++static unsigned int rtl_reset_pulses = 1;
++module_param(rtl_reset_pulses, uint, 0644);
++MODULE_PARM_DESC(rtl_reset_pulses, "Realtek: number of reset pulses, 1-3 (default 1)");
++
+ static void h5_btrtl_open(struct h5 *h5)
+ {
++	unsigned int pulses, i;
++
+ 	/*
+ 	 * Since h5_btrtl_resume() does a device_reprobe() the suspend handling
+ 	 * done by the hci_suspend_notifier is not necessary; it actually causes
+@@ -1009,15 +1029,23 @@ static void h5_btrtl_open(struct h5 *h5)
+ 		pm_runtime_enable(&h5->hu->serdev->dev);
+ 	}
+ 
+-	/* The controller needs reset to startup */
+-	gpiod_set_value_cansleep(h5->enable_gpio, 0);
+-	gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
+-	msleep(100);
++	pulses = clamp(rtl_reset_pulses, 1U, 3U);
++	if (rtl_reset_low_ms != 100 || rtl_wake_ms != 500 || pulses != 1)
++		dev_info(&h5->hu->serdev->dev,
++			 "Realtek enable: %u pulse(s), %u ms low, %u ms wake\n",
++			 pulses, rtl_reset_low_ms, rtl_wake_ms);
++
++	for (i = 0; i < pulses; i++) {
++		/* The controller needs reset to startup */
++		gpiod_set_value_cansleep(h5->enable_gpio, 0);
++		gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
++		msleep(rtl_reset_low_ms);
+ 
+-	/* The controller needs up to 500ms to wakeup */
+-	gpiod_set_value_cansleep(h5->enable_gpio, 1);
+-	gpiod_set_value_cansleep(h5->device_wake_gpio, 1);
+-	msleep(500);
++		/* The controller needs up to 500ms to wakeup */
++		gpiod_set_value_cansleep(h5->enable_gpio, 1);
++		gpiod_set_value_cansleep(h5->device_wake_gpio, 1);
++		msleep(rtl_wake_ms);
++	}
+ }
+ 
+ static void h5_btrtl_close(struct h5 *h5)
+-- 
+2.43.0
+
