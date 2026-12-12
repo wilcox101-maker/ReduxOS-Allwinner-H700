@@ -17,7 +17,7 @@ Rows and Pass lines for B4-1…B4-10 are in H700 [`bench4-kit.md`](https://githu
 2. Panel file (PANEL-PATH Option A): `tools/reduxos-panel-setup <stock.img> <folder>` on the PC, copy `<folder>/reduxos` to
    the card's BOOT partition. It stays on the maintainer's machines: never committed, shared or pasted.
 3. **Wi-Fi/SSH route (UART lead broken):** add the iwd profile `/var/lib/iwd/<SSID>.psk` to the card's root filesystem the
-   same way as bench 3 (proven 12-01; SSH as `redux`, the image's admin account (there is no `dale` account), at the address the router gives). The `.psk` holds the passphrase: it
+   same way as bench 3 (proven 12-01; SSH as `redux`, the image's admin account (there is no `admin` account), at the address the router gives). The `.psk` holds the passphrase: it
    never goes in a log, letter or repo. **Don't add `reduxos-bench-diag.service` this time** (KR: it changes timing); if it
    is on the card anyway, write that in the read-out.
 4. Log: `script -f bench4-<date>.log` (or PuTTY over SSH), `echo == <row> ==` before each row.
