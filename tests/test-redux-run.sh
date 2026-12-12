@@ -53,5 +53,14 @@ printf '#!/bin/sh\necho "fake-drastic $*"\n' > "$T/runners/drastic"; chmod +x "$
 REDUX_SYSTEMS=$T/sys.tsv r NDS "$T/roms/NDS/g.nds" >/dev/null && grep -q "fake-drastic $T/roms/NDS/g.nds" "$T/home/redux-run.log" &&
   ok "app:drastic -> runners/drastic ROM" || bad "app run" "$(tail -2 "$T/home/redux-run.log")"
 
+echo "== BIOS (redux-bios-check)"
+BC=$HERE/image/rootfs/usr/local/bin/redux-bios-check; mkdir -p "$T/bios"
+b() { REDUX_SYSTEMS=$HERE/image/rootfs/usr/share/reduxos/systems.tsv "$BC" "$T/bios"; }
+o=$(b); echo "$o" | grep -q '^  opt   PS ' && ! echo "$o" | grep -q '^  need  PS ' &&
+  ok "PS without a BIOS -> optional, not missing" || bad "PS opt" "$(echo "$o" | grep ' PS ')"
+touch "$T/bios/scph1001.bin"; o=$(b)
+echo "$o" | grep -q '^  ok    PS (Sony PlayStation): scph1001.bin' && ok "PS with any listed BIOS -> ok" || bad "PS ok" "$(echo "$o" | grep ' PS ')"
+echo "$o" | grep -q '^  need  GBA ' && ok "plain bios column still required (GBA)" || bad "GBA need" "$(echo "$o" | grep ' GBA ')"
+
 [ $fail = 0 ] && echo "PASS" || echo "FAILED"
 exit $fail

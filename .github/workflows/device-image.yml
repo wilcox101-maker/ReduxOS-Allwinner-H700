@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # S1-CI: CI-built ReduxOS DEVICE images (RG34XX-SP): our H700 kernel (.deb), SPL + u-boot + TF-A for the
-# board's DRAM type, the source-built RetroArch, the launcher core, the OSK pointer and PortMaster.
+# board's DRAM type, the source-built RetroArch, the launcher core, the cores in tools/image-cores.txt
+# (PS1, N64, PSP), the OSK pointer and PortMaster.
 # No panel table (PANEL-PATH Option A: the owner adds the panel file), no BIOS/ROMs, no non-commercial cores.
 #
 # Runs on demand (Actions -> device-image -> Run workflow) and on pushes to main that touch the kernel,
@@ -115,10 +116,21 @@ jobs:
       - name: Build RetroArch (pinned upstream, KMS/GLES only)
         if: steps.want.outputs.go == '1' && steps.racache.outputs.cache-hit != 'true'
         run: ./tools/build-retroarch.sh "$ART/retroarch" "$RUNNER_TEMP/ra"
+      - name: Restore source-built cores (tools/image-cores.txt)
+        if: steps.want.outputs.go == '1'
+        id: lrcache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/lr-cores
+          key: lr-cores-${{ hashFiles('tools/image-cores.txt', 'tools/cores.tsv', 'tools/build-libretro-cores.sh') }}
+      - name: Build source-built cores (PS1, N64, PSP)
+        if: steps.want.outputs.go == '1' && steps.lrcache.outputs.cache-hit != 'true'
+        run: ./tools/build-libretro-cores.sh -o "$ART/lr-cores" -w "$RUNNER_TEMP/lr" $(grep -v '^#' tools/image-cores.txt)
       - name: Build launcher core + OSK pointer, fetch PortMaster
         if: steps.want.outputs.go == '1'
         run: |
           ./tools/build-redux-exec-core.sh "$ART/cores"
+          cp -a "$ART/lr-cores/." "$ART/cores/"
           ./tools/build-osk-pointer.sh "$ART/osk"
           ./tools/fetch-portmaster.sh "$ART/portmaster"
       - name: Build the device image (${{ matrix.dram }})
