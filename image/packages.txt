@@ -116,3 +116,6 @@ libsdl2-ttf-2.0-0
 libsdl2-image-2.0-0
 libsdl2-mixer-2.0-0
 unzip
+# port runtimes (Godot, Mono, ...) are .squashfs: mounted read-only as the player via FUSE (reduxos-pm-bin)
+squashfuse
+fuse3

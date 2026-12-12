@@ -24,6 +24,8 @@ jobs:
         run: bash tests/test-optional-apps.sh
       - name: Desk tests (launch contract, redux-run)
         run: bash tests/test-redux-run.sh
+      - name: Desk tests (PortMaster runtime mounts)
+        run: bash tests/test-portmaster-mount.sh
 
   # Kernel + bootloader desk checks: pinned Linux with our patches, the base layer by reference and the
   # board DTs (schema-checked, W=1, checkpatch), the kernel config checks (fragment holds, boot path built in,

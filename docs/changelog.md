@@ -7,6 +7,15 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## PortMaster runtimes, 2026-12-12
+- Ports that need a runtime (Godot, Mono and others ship as `.squashfs` in PortMaster's `libs/`) call `mount`, which
+  the unprivileged player can't do. `redux-launch` now puts `/usr/local/libexec/reduxos-pm-bin` first in `PATH`
+  (`/etc/default/reduxos-portmaster`): its `mount`/`umount` mount such a file read-only with `squashfuse` (FUSE, no
+  root) and pass every other call to the real tools. `PM_CAN_MOUNT=N` makes PortMaster link save folders instead of
+  bind-mounting them. New packages `squashfuse`, `fuse3` (`fusermount3` is setuid root, Ubuntu's default).
+  Desk-tested with stub tools (`tests/test-portmaster-mount.sh`) and a real `squashfuse` mount on the build host;
+  not run on a device.
+
 ## Cores, 2026-12-12 (after bench 8)
 - CI now builds `pcsx_rearmed` (PS1), `mupen64plus_next` (N64) and `ppsspp` (PSP) into the QEMU and device images
   ([`tools/image-cores.txt`](../tools/image-cores.txt), cached). Bench 8's device image had only Debian's

@@ -1,0 +1,9 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Counterpart of reduxos-pm-bin/mount: unmount a squashfuse runtime as the player with fusermount3 -u.
+# Anything else, or any call as root, goes to the real /usr/bin/umount unchanged.
+REAL=${REDUX_REAL_UMOUNT:-/usr/bin/umount}
+if [ "$(id -u)" != 0 ] && [ $# = 1 ] && [ "$(findmnt -no FSTYPE "$1" 2>/dev/null)" = fuse.squashfuse ]; then
+  exec fusermount3 -u "$1"
+fi
+exec "$REAL" "$@"
