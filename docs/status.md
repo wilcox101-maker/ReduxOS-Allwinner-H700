@@ -191,7 +191,7 @@ service added on the PC (not the approved card file byte for byte). Results: Cla
   ~60/s, but debugfs `dri/1/state` shows plane 1 on the same `fb` across reads: page flips stop landing. No DRM errors.
   Intermittent: display and buttons worked on the earlier UART boots. KR is reading the flip-done / vblank-event path
   (incl. R37's `&mixer0` IOMMU change). Next bench data: retroarch per-thread `wchan`, `dri/1/state` twice, `modetest -v`.
-- **Small fixes (DR):** add `dale` to `adm` and `audio`; ship `util-linux-extra` (`hwclock`).
+- **Small fixes (DR):** add `admin` to `adm` and `audio`; ship `util-linux-extra` (`hwclock`).
 - **Bench 4** (first card built by this repo, f7cb3ba OS + bench layer) ran 2026-12-08: see [Bench 4](#bench-4-2026-12-08-first-card-built-by-this-repo--most-rows-pass-3-fail) above.
 
 ## Notes
