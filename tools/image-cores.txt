@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Source-built libretro cores (names from tools/cores.tsv) that CI builds into every image: the QEMU
+# smoke image (ci.yml) and the device image (device-image.yml). Cached by the hash of this file,
+# cores.tsv and build-libretro-cores.sh, so a rebuild happens only when a pin or the list changes.
+# Public licences only (no "nc" core here). Bench 8 (2026-12-11): PS1 .PBP/.chd failed in Debian's
+# mednafen_psx and there was no N64 core; these rows fix that.
+pcsx_rearmed
+mupen64plus_next
+ppsspp

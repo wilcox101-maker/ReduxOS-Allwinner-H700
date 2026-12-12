@@ -25,15 +25,26 @@ while IFS=$'\t' read -r folder label core bios exts; do
   { echo "$label"
     echo "Default core/engine: $core"
     echo "Extensions: $exts"
-    [ "$bios" = "-" ] && echo "BIOS: none required" || echo "BIOS (into ../bios/): $bios"
+    case "$bios" in
+      -)     echo "BIOS: none required" ;;
+      opt:*) echo "BIOS (optional, any one, into ../bios/; runs without): ${bios#opt:}" ;;
+      *)     echo "BIOS (into ../bios/): $bios" ;;
+    esac
     echo "Put game files for $label in this folder."
   } > "$d/README.txt"
 done < "$SYS"
 # Core support files that ship with ReduxOS (e.g. freej2me-lr.jar): RetroArch looks for them in the system
 # (= bios) folder, which is on the games card, so copy them there when missing or different (works on FAT).
+# Folders (PPSSPP/: the PSP core's assets) are copied the same way, file by file.
 for f in /usr/share/reduxos/system/*; do
+  n=$(basename "$f")
+  if [ -d "$f" ]; then
+    diff -rq "$f" "$T/bios/$n" >/dev/null 2>&1 || { mkdir -p "$T/bios/$n" && cp -r "$f/." "$T/bios/$n/"; } 2>/dev/null ||
+      echo "note: cannot copy $n/ to $T/bios" >&2
+    continue
+  fi
   [ -f "$f" ] || continue
-  cmp -s "$f" "$T/bios/$(basename "$f")" || cp "$f" "$T/bios/" 2>/dev/null || echo "note: cannot copy $(basename "$f") to $T/bios" >&2
+  cmp -s "$f" "$T/bios/$n" || cp "$f" "$T/bios/" 2>/dev/null || echo "note: cannot copy $n to $T/bios" >&2
 done
 # saves/states for RetroArch; PortMaster expects lowercase /roms/ports, so link it to PORTS
 mkdir -p "$T/saves" "$T/states"

@@ -50,7 +50,8 @@ jobs:
 
   # Build a CI-profile image (Ubuntu QEMU kernel, no bootloader) with the source-built RetroArch, the
   # launcher core, the OSK pointer and PortMaster injected, then boot it in QEMU (cortex-a53) and run the
-  # hardening + licence checks. The full source-built core set (~1.5 h) is a local build, not CI.
+  # hardening + licence checks. CI also builds the cores in tools/image-cores.txt (cached); the full
+  # source-built core set (~1.5 h) is a local build, not CI.
   # Nothing is written to a card; only logs and reports are kept. Desk/QEMU only — not H700 hardware.
   build-and-smoke:
     runs-on: ubuntu-24.04
@@ -80,9 +81,19 @@ jobs:
         if: steps.racache.outputs.cache-hit != 'true'
         run: ./tools/build-retroarch.sh "$ART/retroarch" "$RUNNER_TEMP/ra"
 
+      - name: Restore source-built cores (tools/image-cores.txt)
+        id: lrcache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/lr-cores
+          key: lr-cores-${{ hashFiles('tools/image-cores.txt', 'tools/cores.tsv', 'tools/build-libretro-cores.sh') }}
+      - name: Build source-built cores (PS1, N64, PSP)
+        if: steps.lrcache.outputs.cache-hit != 'true'
+        run: ./tools/build-libretro-cores.sh -o "$ART/lr-cores" -w "$RUNNER_TEMP/lr" $(grep -v '^#' tools/image-cores.txt)
       - name: Build launcher core + OSK pointer, fetch PortMaster
         run: |
           ./tools/build-redux-exec-core.sh "$ART/cores"
+          cp -a "$ART/lr-cores/." "$ART/cores/"
           ./tools/build-osk-pointer.sh "$ART/osk"
           ./tools/fetch-portmaster.sh "$ART/portmaster"
 

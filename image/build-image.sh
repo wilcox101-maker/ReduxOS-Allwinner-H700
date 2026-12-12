@@ -225,8 +225,10 @@ if [ -n "${CORES_DIR:-}" ]; then
 	[ -f "$CORES_DIR/BUILD-SUMMARY.tsv" ] && cp "$CORES_DIR/BUILD-SUMMARY.tsv" "$R/usr/share/doc/reduxos-cores/"
 	# files a core needs in RetroArch's system dir (freej2me-lr.jar); redux-setup-roms copies them to <games>/bios
 	if [ -d "$CORES_DIR/system" ]; then
+		# files and folders (PPSSPP's assets go in a PPSSPP/ folder there)
 		install -d "$R/usr/share/reduxos/system"
-		for f in "$CORES_DIR"/system/*; do install -m 0644 "$f" "$R/usr/share/reduxos/system/"; done
+		cp -a --no-preserve=ownership "$CORES_DIR/system/." "$R/usr/share/reduxos/system/"
+		chmod -R u=rwX,go=rX "$R/usr/share/reduxos/system"
 	fi
 	echo "injected $(ls "$CORES_DIR"/*_libretro.so | wc -l) source-built cores"
 fi
