@@ -17,7 +17,7 @@ also read by `redux-scan-roms` and `redux-bios-check`. One row per system, tab-s
 | `folder` | Folder under `/roms` (common H700 card layout). Also the **system id** the menu passes to `redux-run`. |
 | `label` | Name shown to the player |
 | `core` | Runner, one of: libretro core basename (`mgba` → `mgba_libretro.so`) · `redux_exec` (ports/apps via `redux-launch`) · `app:<name>` (standalone emulator, run as `/usr/share/reduxos/runners/<name> ROM`) · `via:portmaster` · `todo:<core>` · `unsupported` |
-| `bios` | Required BIOS filenames in `/roms/bios`, `;`-separated, `-` none |
+| `bios` | Required BIOS filenames in `/roms/bios`, `;`-separated, `-` none. `opt:a;b` = any one of them helps but the core runs without (PS1: `pcsx_rearmed`'s built-in BIOS) |
 | `exts` | Accepted extensions, `;`-separated |
 
 `app:<name>` is new with this contract; no row uses it yet. The standalone DraStic and PPSSPP rows switch to it

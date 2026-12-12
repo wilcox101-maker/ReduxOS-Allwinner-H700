@@ -48,7 +48,8 @@ Card: bench build run 48644854655 (main 8e9baea, kernel 7.4), with #62 and #64â€
   Reading: Bluetooth paging starves Wi-Fi on the shared RTL8821CS.
 - **Apps (row A5)** `[V]`: the PS1 core rejects `.PBP` files; PS1 `.chd` games fail with no message when no PS1 BIOS
   is in `/roms/bios` (the app should say so); there is no N64 core; the on-screen keyboard shell still fails on seatd
-  "Permission denied" (as B4-7).
+  "Permission denied" (as B4-7). Desk fix for the cores (2026-12-12): images now carry `pcsx_rearmed`, `mupen64plus_next`
+  and `ppsspp`; PS1 runs with its built-in BIOS when `/roms/bios` has none ([changelog](changelog.md)). Not yet on hardware.
 - Results for the other rows (Wi-Fi log flood with #68, idle power, serial pull-up) are not published yet.
 - **Next, bench 9:** #73's enable-timing variants first, then #72 (32 kHz clock from the PLL) as its own set. Pass for
   each: `hci0` 5/5 cold and 5/5 warm with the #64 retry count at 0. #64 stays in until one passes.

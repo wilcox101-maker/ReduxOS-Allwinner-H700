@@ -7,7 +7,7 @@
 set -u
 B=${1:-/roms/bios}
 REF="$B/bios-reference.tsv"
-SYS=/usr/share/reduxos/systems.tsv
+SYS=${REDUX_SYSTEMS:-/usr/share/reduxos/systems.tsv}
 [ -d "$B" ] || { echo "no BIOS dir: $B (run redux-setup-roms first)" >&2; exit 1; }
 declare -A WANT
 if [ -f "$REF" ]; then
@@ -28,6 +28,12 @@ done
 echo "== per-system required BIOS"
 while IFS=$'\t' read -r folder label core bios exts; do
   case "$folder" in ''|\#*) continue;; esac; [ "$bios" = "-" ] && continue
+  if [ "${bios#opt:}" != "$bios" ]; then   # opt: = any one of these helps; the core runs without one
+    IFS=';' read -ra req <<< "${bios#opt:}"; got=""
+    for r in "${req[@]}"; do [ -f "$B/$r" ] && { got=$r; break; }; done
+    if [ -n "$got" ]; then echo "  ok    $folder ($label): $got"; else echo "  opt   $folder ($label): none (core's built-in BIOS; add one of: ${req[*]})"; fi
+    continue
+  fi
   IFS=';' read -ra req <<< "$bios"; have=0; need=0; miss=""
   for r in "${req[@]}"; do if [ -f "$B/$r" ]; then have=$((have+1)); else need=$((need+1)); miss="$miss $r"; fi; done
   if [ "$need" = 0 ]; then echo "  ok    $folder ($label)"; else echo "  need  $folder ($label):$miss"; missing=$((missing+need)); fi

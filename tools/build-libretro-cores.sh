@@ -110,6 +110,9 @@ while IFS=$'\t' read -r core url pin kind dir mk args so lic _systems; do
       make -C "$src/$dir" -f "$mk" $args CC=$T-gcc CXX=$T-g++ AR=$T-ar AS=$T-as RANLIB=$T-ranlib \
         STRIP=$T-strip -j"$JOBS"
     fi
+    if [ "$core" = ppsspp ]; then   # the libretro core reads its assets (compat.ini, fonts, UI atlas) from <system>/PPSSPP
+      rm -rf "$OUT/system/PPSSPP"; mkdir -p "$OUT/system"; cp -a "$src/assets" "$OUT/system/PPSSPP"
+    fi
   ) < /dev/null > "$log" 2>&1   # stdin closed: make/git must not eat the cores.tsv lines
   rc=$?
   built=$src/$so; [ "$kind" = cmake ] && built=$src/build-aarch64/$so
