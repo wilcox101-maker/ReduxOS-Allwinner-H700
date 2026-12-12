@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Sourced by redux-launch before a PortMaster port or PortMaster itself runs (as the unprivileged player).
+# The player has no sudo, so PortMaster's ESUDO is empty and "mount" would fail for a port's runtime
+# (Godot, Mono, ... come as .squashfs in PortMaster/libs). The pm-bin wrappers mount those read-only with
+# squashfuse (FUSE, no root) and pass everything else to the real mount/umount. PM_CAN_MOUNT=N makes
+# PortMaster's bind_directories/bind_files use symlinks instead of bind mounts (which need root).
+export PATH="/usr/local/libexec/reduxos-pm-bin:$PATH"
+export PM_CAN_MOUNT=N

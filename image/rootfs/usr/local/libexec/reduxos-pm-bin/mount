@@ -1,0 +1,21 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# PortMaster runtime mounts for the unprivileged player (see /etc/default/reduxos-portmaster):
+#   mount [-t squashfs] [-o OPTS] FILE.squashfs DIR  -> squashfuse FILE DIR (read-only FUSE mount, no root)
+# Anything else, or any call as root, goes to the real /usr/bin/mount unchanged.
+REAL=${REDUX_REAL_MOUNT:-/usr/bin/mount}
+[ "$(id -u)" = 0 ] && exec "$REAL" "$@"
+pos=(); a=("$@")
+for ((i = 0; i < ${#a[@]}; i++)); do
+  case "${a[$i]}" in
+    -t|-o) i=$((i + 1)) ;;          # type/options: squashfuse mounts read-only whatever they say
+    -*)    exec "$REAL" "$@" ;;      # any other flag (--bind, -a, ...) is not a runtime mount
+    *)     pos+=("${a[$i]}") ;;
+  esac
+done
+if [ ${#pos[@]} = 2 ] && [ "${pos[0]##*.}" = squashfs ] && [ -f "${pos[0]}" ]; then
+  mkdir -p "${pos[1]}" || exit 32
+  mountpoint -q "${pos[1]}" && exit 0   # already mounted (a port started twice)
+  exec squashfuse "${pos[0]}" "${pos[1]}"
+fi
+exec "$REAL" "$@"
