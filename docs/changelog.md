@@ -7,6 +7,18 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Cores, 2026-12-12 (after bench 8)
+- CI now builds `pcsx_rearmed` (PS1), `mupen64plus_next` (N64) and `ppsspp` (PSP) into the QEMU and device images
+  ([`tools/image-cores.txt`](../tools/image-cores.txt), cached). Bench 8's device image had only Debian's
+  `mednafen_psx` for PS1 (`.PBP` rejected, `.chd` silent exit) and no N64 core. RetroArch playlists already map PS,
+  N64 and PSP to these cores (`systems.tsv`).
+- PS1 BIOS is optional: `pcsx_rearmed` looks in `/roms/bios` for `scph5501.bin`, `scph5500.bin`, `scph5502.bin`,
+  `scph1001.bin`, `scph7001.bin`, `scph101.bin` or `psxonpsp660.bin` and uses its built-in (HLE) BIOS when none is
+  there. `systems.tsv` marks this `opt:`; `redux-bios-check` reports it as optional, not missing. No BIOS ships.
+- PSP: the core's assets (`compat.ini`, fonts, UI atlas) ship in `/usr/share/reduxos/system/PPSSPP/`, and
+  `redux-setup-roms` copies them to `/roms/bios/PPSSPP/`.
+- Desk only: none of these cores has run on the H700 yet (bench 10).
+
 ## Docs, 2026-12-11 (bench 8b)
 - Bench 8b results in the README, [`status.md`](status.md), the Pages site and [`bench.json`](bench.json): ROCKNIX on
   the same unit fails Bluetooth at boot 0 of 5 (warm and cold); a deep suspend and resume brings it back 2 of 2.

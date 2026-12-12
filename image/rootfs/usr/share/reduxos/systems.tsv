@@ -1,7 +1,7 @@
 # ReduxOS game systems. Folder names follow the common H700 handheld card layout, so an existing
 # library drops in unchanged. core = libretro core basename (redux_exec = ReduxOS launcher core for .sh ports/apps);
 # "via:portmaster" = install it through PortMaster; "todo:<core>" = planned, not built; "unsupported".
-# bios = required BIOS filename(s) in <games>/bios/ ("-" none).
+# bios = required BIOS filename(s) in <games>/bios/ ("-" none; "opt:a;b" = any one helps, the core runs without).
 #folder	label	core	bios	exts
 A2600	Atari 2600	stella2014	-	a26;bin;zip
 A5200	Atari 5200	a5200	5200.rom	a52;bin;zip
@@ -43,7 +43,7 @@ PGM2	Arcade (PGM2; needs current MAME, too heavy)	unsupported	-	zip
 PICO	PICO-8 (fake-08 core; carts user-supplied)	fake08	-	p8;png
 POKE	Pokemon Mini	pokemini	-	min;zip
 PORTS	Ports (PortMaster)	redux_exec	-	sh
-PS	Sony PlayStation	pcsx_rearmed	scph5500.bin;scph5501.bin;scph5502.bin	cue;chd;pbp;m3u;zip
+PS	Sony PlayStation	pcsx_rearmed	opt:scph5501.bin;scph5500.bin;scph5502.bin;scph1001.bin;scph7001.bin;scph101.bin;psxonpsp660.bin	cue;chd;pbp;m3u;zip
 PSP	Sony PSP	ppsspp	-	iso;cso;pbp
 SATURN	Sega Saturn	yabasanshiro	-	cue;chd;zip
 SCUMMVM	ScummVM	via:portmaster	-	svm;scummvm

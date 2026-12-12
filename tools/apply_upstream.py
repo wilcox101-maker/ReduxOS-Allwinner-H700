@@ -152,7 +152,13 @@ def main():
     for s in parse(a.manifest):
         mbox = os.path.join(a.cache, f"series-{s['id']}-v{s['version']}.mbox")
         if not os.path.exists(mbox):
-            run(['curl', '-sSfL', '-m', '180', '-o', mbox, BASE.format(s['id'])])
+            # patchwork.kernel.org answers 500 now and then (CI, 2026-12-11): retry, and write to a .part
+            # file first so a failed download never leaves a file the cache would trust next time.
+            # The per-patch patch-id check below still verifies every downloaded patch.
+            part = mbox + '.part'
+            run(['curl', '-sSfL', '-m', '180', '--retry', '6', '--retry-all-errors', '--retry-delay', '15',
+                 '-o', part, BASE.format(s['id'])])
+            os.replace(part, mbox)
         tmp = tempfile.mkdtemp(prefix=f"s{s['id']}-", dir=a.cache)
         files = split_mbox(mbox, tmp)
         if len(files) != len(s['patches']):
