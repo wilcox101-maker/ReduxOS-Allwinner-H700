@@ -28,6 +28,10 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   `redux-setup-roms` copies them to `/roms/bios/PPSSPP/`.
 - Desk only: none of these cores has run on the H700 yet (bench 10).
 
+## Docs, 2026-12-11 (bench 8b)
+- Bench 8b results in the README, [`status.md`](status.md), the Pages site and [`bench.json`](bench.json): ROCKNIX on
+  the same unit fails Bluetooth at boot 0 of 5 (warm and cold); a deep suspend and resume brings it back 2 of 2.
+
 ## Docs, 2026-12-11 (bench 8)
 - Bench 8 results in the README, [`status.md`](status.md) and the Pages site: Bluetooth up on 14 of 14 warm reboots
   and 0 of 5 cold power-ups; the #64 retry rescues cold boots on its first try; keyboard reconnect fails while Wi-Fi

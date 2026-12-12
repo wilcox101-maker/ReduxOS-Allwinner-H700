@@ -61,7 +61,8 @@
         repo's own pipeline (bench builds, not release images). <strong>Bench 6 (2026-12-10) passed all 5 rows</strong>,
         including a 60-minute game session with no freeze; five issues stay open. Bench 7 (same day) found that
         Bluetooth comes up at boot on about half of boots. <strong>Bench 8 (2026-12-11)</strong> found why: it fails only on
-        a cold power-up, and the boot-time retry brings it back on its first try.</p>
+        a cold power-up, and the boot-time retry brings it back on its first try. Bench 8b ran ROCKNIX on the same unit:
+        Bluetooth failed there too, and a deep suspend brought it back.</p>
       <p>There is no download yet: today you build the image yourself. Every claim on this page is marked
         <span class="tag v">[V]</span> when it was checked on a real device; everything else is desk or QEMU work.</p>
     </div>
@@ -205,10 +206,16 @@
           switched on. A keyboard reconnect failed on its third try while Wi-Fi kept dropping, and the PS1 and N64
           gaps went on the app list.</p>
       </li>
+      <li>
+        <span class="when">2026-12-11</span>
+        <h3>Bench 8b: ROCKNIX on the same unit <span class="tag v">[V]</span></h3>
+        <p>For comparison, ROCKNIX's Bluetooth failed on all 5 boots, warm and cold, with the same silent chip. A deep
+          suspend and resume brought it back both times, so a power cycle of the chip joins the bench 9 candidates.</p>
+      </li>
       <li class="next">
         <span class="when">Next</span>
         <h3>Bench 9 <span class="tag d">planned</span></h3>
-        <p>Two candidate fixes for Bluetooth on a cold start, each run on its own: 5 cold and 5 warm boots with no
+        <p>Candidate fixes for Bluetooth on a cold start, each run on its own: 5 cold and 5 warm boots with no
           retry needed.</p>
       </li>
     </ol>

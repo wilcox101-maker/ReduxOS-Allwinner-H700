@@ -19,6 +19,8 @@ A completely wide-open base, on hardware you own, that you can read, rebuild, an
 > Bench 7 (same day) narrowed the top one: Bluetooth comes up at boot on about half of boots (4 of 8).
 > Bench 8 (2026-12-11) split it by boot type: Bluetooth comes up on every warm reboot (14 of 14) but on no cold
 > power-up (0 of 5) unless the boot-time retry re-opens it, which worked on its first try every time.
+> Bench 8b (same day) booted ROCKNIX on the same unit for comparison: its Bluetooth failed on all 5 boots, warm and
+> cold, and came back after a deep suspend, which points at a chip power cycle as the recovery to test next.
 > There is no download yet: today you build the image yourself (see [Quick start](#quick-start-build)).
 > Desk-only findings are marked as such throughout. Details: [`docs/status.md`](docs/status.md),
 > [`docs/roadmap.md`](docs/roadmap.md), [`docs/changelog.md`](docs/changelog.md).
@@ -123,8 +125,9 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | 2026-12-10 | **Bench 7** (bench build run 48594148774, main 8699087, kernel 7.4.0-rc2), Bluetooth diagnosis: `bench-bt` fix (#59) worked first try. **Bluetooth at boot: up on 4 of 8 boots**; on the others the serial device is bound but the controller never appears. Rebinding it at runtime brings it up 10 of 10 times, so it is a probe-time race. Wi-Fi driver log flood repeats when the keyboard connects after Wi-Fi (Wi-Fi held, 0 stalls); the first host-side reconnect after a reboot still fails (bond kept) | `[V]` UART + Wi-Fi |
 | 2026-12-10 | Merged: Bluetooth re-bind at boot when `hci0` is missing (#64), ROCKNIX's H700 kernel fixes that apply here (#65), UART0/UART1 pin pull-ups (#66), Wi-Fi driver probed before Bluetooth (#67), Wi-Fi deep power-save off (#68) | desk |
 | 2026-12-11 | **Bench 8** (bench build run 48644854655, main 8e9baea, kernel 7.4), Bluetooth at boot: **up on 14 of 14 warm reboots, 0 of 5 cold power-ups**, with or without #67. On a cold power-up the chip never answers the host (serial `rx:0`); waiting 5 minutes does not help, a re-bind brings it up in 2 s. The boot-time retry (#64) rescued every cold boot it ran on, on its first try. The 32 kHz Bluetooth clock reads the same cold and warm, so it is not the split. A keyboard reconnect passed twice, then failed on the third try while Wi-Fi dropped and rejoined every 40–110 s. App side: PS1 `.PBP` files are rejected, PS1 `.chd` games fail with no message when no BIOS is present, no N64 core, on-screen keyboard shell still can't start. Results for the other rows are not published yet | `[V]` UART + Wi-Fi |
+| 2026-12-11 | **Bench 8b**, comparison on the same unit: ROCKNIX 20261201 (kernel 7.2.0, original-panel device tree). **Bluetooth at boot 0 of 5** (3 warm, 2 cold): the same chip-side silence as ReduxOS (serial `rx` near 0, no firmware load), but ROCKNIX fails warm too. **A deep suspend and resume brought Bluetooth up 2 of 2 times** (`hci0` about 0.6 s after resume, firmware loaded); restarting the Bluetooth service alone did not. Reading: the chip needs a power cycle or second reset after start-up. Also seen on ROCKNIX: a GPU clock lock warning at about 11–26 s on every boot | `[V]` UART + SSH |
 | 2026-12-11 | Merged for bench 9: Bluetooth 32 kHz clock taken from the PLL (#72); Bluetooth enable timing as module options, defaults unchanged (#73) | desk |
-| next | Bench 9: the two Bluetooth cold-start candidates (#73 timing variants first, then #72), each 5 cold and 5 warm boots with no retry | planned, no date |
+| next | Bench 9: the two Bluetooth cold-start candidates (#73 timing variants first, then #72), each 5 cold and 5 warm boots with no retry; a chip power-cycle recovery is proposed as a third | planned, no date |
 
 | Area | State |
 |---|---|
