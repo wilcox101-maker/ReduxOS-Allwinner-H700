@@ -112,6 +112,7 @@ while IFS=$'\t' read -r core url pin kind dir mk args so lic _systems; do
     fi
     if [ "$core" = ppsspp ]; then   # the libretro core reads its assets (compat.ini, fonts, UI atlas) from <system>/PPSSPP
       rm -rf "$OUT/system/PPSSPP"; mkdir -p "$OUT/system"; cp -a "$src/assets" "$OUT/system/PPSSPP"
+      rm -rf "$OUT/system/PPSSPP/debugger"   # the desktop web debugger: not used on the device
     fi
   ) < /dev/null > "$log" 2>&1   # stdin closed: make/git must not eat the cores.tsv lines
   rc=$?
