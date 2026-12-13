@@ -55,8 +55,8 @@
 ## Solutions
 | Problem | Design (our mainline code) | Primary source | How verified |
 |---|---|---|---|
-| Fan-out source depends on leftover RTC state | Keep #72: assign the parent at every boot. Prefer PLL_SYSTEM_32K (DCXO-derived, +2.5 ppm) over HOSC/750 (-2.3 %) and over uncalibrated RC (30 %). | [5][17][19] | `clk_summary`: `osc32k-fanout` parent `pll-system-32k`, cold and warm |
-| PG10 has no pull-up in ReduxOS | Add `bias-pull-up` to `x32clk_fanout_pin` in the ReduxOS DT, as stock does, because the manual requires a pull-up for fan-out. | [1][17] 3.13.3.5.3 | Desk: DT diff. Device: a scope on PG10 shows a square wave |
+| Fan-out source depends on leftover RTC state | Keep #72: assign the parent at every boot. Prefer PLL_SYSTEM_32K (DCXO-derived, +2.5 ppm) over HOSC/750 (-2.3 %) and over uncalibrated RC (30 %). | [5][17][19] | `clk_summary`: `osc32k-fanout` parent `pll-system-32k`, cold and warm **Implemented (#72).** |
+| PG10 has no pull-up in ReduxOS | Add `bias-pull-up` to `x32clk_fanout_pin` in the ReduxOS DT, as stock does, because the manual requires a pull-up for fan-out. | [1][17] 3.13.3.5.3 | Desk: DT diff. Device: a scope on PG10 shows a square wave **Implemented 2026-12-13, desk only.** |
 | `osc24M-32k` divider left enabled | Not a fault: [I] the clock core turns off unused gates at late init, so with #72 the HOSC divider loses its only user. Nothing to change. | [5] | `clk_summary` enable count 0 after #72 |
 | Cold boot does not reset the RTC domain | No software fix is needed once the parent is assigned. Record the hardware fact, and do not use "cold" to mean "RTC reset". | [17][10b] | Raw log: fan-out parent equals the assigned one on every row |
 

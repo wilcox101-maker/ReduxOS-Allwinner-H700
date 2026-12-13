@@ -7,6 +7,22 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Open bench bugs: pin bias, TF slots, panel orientation, 2026-12-13
+- Panel orientation WARN (every boot since bench 4): new `kernel/patches/0014` makes `sun4i_rgb` set the connector's
+  orientation from the panel right after `drm_connector_init()`, before `drm_dev_register()`, as `drm_panel_bridge`
+  and `drm_bridge_connector` already do. `panel_mipi_get_modes()` then finds it set and creates nothing late
+  ([hardware/panel.md](hardware/panel.md) S4). Compile-tested (W=1), checkpatch clean.
+- Pin bias as the vendor DT sets it: UART0/UART1 pull-ups kept with their real reason (vendor pull 1; not a bench 6
+  fix, see [hardware/uarts.md](hardware/uarts.md) U1, U3), PG10 32 kHz fan-out gets the pull-up the H616 manual and
+  the vendor DT ask for, TF1 card detect PF6 gets `GPIO_PULL_UP`.
+- TF2: card detect on PE22 with pull-up next to `broken-cd` (an empty slot is polled by pin, with no bus commands),
+  and `regulator-boot-on` on `vcc-tf2` so PE4 is requested high with no power dip at probe
+  ([hardware/tf-slots.md](hardware/tf-slots.md) T2, T4, T5).
+- Kept, with sources: patch 0013 (TF2 `update clk timeout`, 0 on bench 8), patches 0010-0012 (H616 PLL notifier
+  order and gating, 0 PLL warnings on every bench 9 boot), and the 32 kHz fan-out parent (#72), which makes the rate
+  ours on every boot but is not the Bluetooth cold-boot cause. DTB built and schema-checked (`CHECK_DTBS=y`).
+  Not run on a device.
+
 ## PortMaster runtimes, 2026-12-12
 - Ports that need a runtime (Godot, Mono and others ship as `.squashfs` in PortMaster's `libs/`) call `mount`, which
   the unprivileged player can't do. `redux-launch` now puts `/usr/local/libexec/reduxos-pm-bin` first in `PATH`
