@@ -7,6 +7,9 @@
 #   redux-run --list        one line per system: folder<TAB>label<TAB>state<TAB>runner<TAB>exts (no side effects)
 #   redux-run --check SYSTEM PATH   say what would run, run nothing (the menu's "can I launch?" probe)
 #
+# A core cell may list fallbacks, "a|b": the first installed libretro core wins (snes9x|bsnes_mercury_performance:
+# a private build with the non-commercial snes9x uses it, a public build falls back). The first name is reported
+# when none is installed.
 # state: ready | no-core (core not installed) | planned (todo:) | portmaster (via:portmaster) |
 #        unsupported | no-runner (app:<name> not installed)
 # Exit: 0 ok (or the runner's own code), 2 bad request, 3 SYSTEM not runnable (state above), 4 PATH refused.
@@ -33,8 +36,11 @@ state_of() {
     app:*)           local r=${c#app:}
                      if [ -x "$RUNNERS/$r" ]; then echo -e "ready\t$RUNNERS/$r"; else echo -e "no-runner\t$r"; fi ;;
     *:*)             echo -e "unsupported\t$c" ;;
-    *)               local so=$CORES/${c}_libretro.so
-                     if [ -f "$so" ]; then echo -e "ready\t$so"; else echo -e "no-core\t$c"; fi ;;
+    *)               local alt so; IFS='|' read -ra alt <<< "$c"
+                     for so in "${alt[@]}"; do
+                       [ -f "$CORES/${so}_libretro.so" ] && { echo -e "ready\t$CORES/${so}_libretro.so"; return; }
+                     done
+                     echo -e "no-core\t${alt[0]}" ;;
   esac
 }
 

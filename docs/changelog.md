@@ -14,7 +14,8 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   `system.suspendmode` (`s2idle` or `off`; ReduxOS can only sleep in s2idle, so ROCKNIX's `mem`/`standby` are not
   offered), `system.gpumaxfreq` (cap the GPU, like ROCKNIX's GPU overclock toggle) and `system.timezone`.
 - GPU: 648 MHz added at the same fixed 0.94 V rail as the other GPU clocks (`docs/hardware/h700-soc.md` S2: stock runs
-  648 MHz with DCDC2 at 0.94 V on this chip). ROCKNIX's 0.90 V GPU table is not taken. Every value is checked before it is stored or applied. Admin use for now:
+  648 MHz with DCDC2 at 0.94 V on this chip). ROCKNIX's 0.90 V GPU table is not taken.
+- Every value is checked before it is stored or applied. Admin use for now:
   `sudo reduxos-settings set system.timezone Europe/London`; menu rows come with a later request-path PR.
   Desk-tested (`tests/test-settings.sh`); not run on a device.
 
@@ -27,6 +28,33 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   seen on a bench). Desk-tested (`tests/test-brightness.sh`); not run on a device. Plan for the rest of ROCKNIX's
   settings: project gap table (rocknix-settings).
 
+## Cores for every system, 2026-12-13
+- Every core in [`tools/cores.tsv`](../tools/cores.tsv) now goes into the CI and device images, not just PS1/N64/PSP:
+  [`lr-cores.yml`](../.github/workflows/lr-cores.yml) builds them in four parallel groups
+  ([`tools/image-cores.txt`](../tools/image-cores.txt)), each cached on its own pins, so a pin bump rebuilds one
+  group. Public images gain Atari 2600/5200/7800/800, Amiga, Atari ST, C64, VIC-20, DOS, Dreamcast, NAOMI,
+  Atomiswave, Saturn, Neo Geo CD, Lynx, NGP, Game & Watch, Pokemon Mini, Vectrex, PICO-8, EasyRPG, ONScripter
+  and Java ME.
+- **Fix:** PC Engine, PC Engine CD, Virtual Boy, WonderSwan and Super Nintendo were "no-core" on every image:
+  `systems.tsv` named `beetle-*`/`bsnes-mercury-performance`, but Ubuntu's packages install
+  `mednafen_pce_fast`, `mednafen_vb`, `mednafen_wswan` and `bsnes_mercury_performance` `.so` files (checked in
+  the noble arm64 `.deb`s). Two new guards: `tests/test-image-cores.sh` (desk, every PR) and
+  `tools/check-systems-cores.sh` (every built image: each system's core must be in the image).
+- Core fallbacks in `systems.tsv`: `a|b` = the first installed core wins (`redux-run`, `redux-scan-roms`).
+  SFC = `snes9x|bsnes_mercury_performance`, SMS/GG = `picodrive|gearsystem`.
+- New cores: `gearsystem` (SMS/GG/SG-1000, GPL-3.0; public images had no SMS/GG core, since `picodrive` is
+  non-commercial) and `snes9x` (non-commercial, private builds). Both pinned to ROCKNIX's H700 package commits;
+  Knulli's H700 defaults use snes9x for SNES. New system row: `ATOMISWAVE` (flycast, `awbios.zip`).
+- Card layout fixes from the owner's TF2 card and stock `CORES.txt`: `VARCADE` holds arcade sets (stock runs them
+  with fbneo), so it is now `fbneo|mame2003_plus` and Vectrex moves to a new `VECTREX` folder. New rows `COLECO`
+  (`gearcoleco`, GPL-3.0, BIOS `colecovision.rom`) and `HBMAME` (partial: sets FinalBurn Neo or MAME 2003+ know).
+  More extensions: Atari ST `stx;dim;ipf;m3u` (hatariB's list), Dreamcast `m3u` (flycast's list).
+- Port engines for the card's ports: `tyrquake` (Quake, GPL-2.0), `nxengine` (Cave Story, GPL-3.0), and, private
+  only, `ecwolf` (id licence), `xrick` (bundles Rick Dangerous data) and `dinothawr` (non-commercial).
+- `device-image` has a new `include_nc` input for the owner's **private** builds: it adds the non-commercial cores
+  (snes9x, picodrive, fbneo, mame2003_plus, bluemsx: Mega Drive, Sega CD, 32X, arcade, MSX), names the artifact
+  `-PRIVATE-nc`, and lets the licence check accept them. Such an image is never a release.
+- Desk only: every core cross-builds and the QEMU smoke test loads it; none of the new cores has run on the H700.
 ## Open bench bugs: pin bias, TF slots, panel orientation, 2026-12-13
 - Panel orientation WARN (every boot since bench 4): new `kernel/patches/0014` makes `sun4i_rgb` set the connector's
   orientation from the panel right after `drm_connector_init()`, before `drm_dev_register()`, as `drm_panel_bridge`

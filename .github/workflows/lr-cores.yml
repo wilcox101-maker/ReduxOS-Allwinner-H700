@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Source-built libretro cores for every image (called by ci.yml and device-image.yml). The cores in
+# tools/image-cores.txt build in parallel groups, each group cached on its own cores.tsv rows + the build
+# script, so changing one pin rebuilds one group, and within it only that core (the build script skips cores
+# whose .so already sits at the pinned commit; the cache restores the group's last build as a base).
+# Non-commercial cores build only when include_nc is true (the owner's private device builds); they use
+# their own cache, so a public image can never pick one up. Each group uploads artifact lr-cores-<group>.
+# Desk build only: nothing here proves a core runs (or runs at full speed) on the H700.
+name: lr-cores
+on:
+  workflow_call:
+    inputs:
+      include_nc:
+        description: Also build the non-commercial cores (private builds only; never a release)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [ a, b, c, d ]
+    env:
+      LR: ${{ github.workspace }}/artifacts/lr
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cores in group ${{ matrix.group }}
+        id: g
+        run: |
+          cores=$(awk -F'\t' -v g='${{ matrix.group }}' '$1 !~ /^#/ && $2 == g {print $1}' tools/image-cores.txt | xargs)
+          [ -n "$cores" ] || { echo "group ${{ matrix.group }} is empty in tools/image-cores.txt" >&2; exit 1; }
+          nc='${{ inputs.include_nc && 1 || 0 }}'
+          h=$( { for c in $cores; do awk -F'\t' -v c="$c" '$1 == c' tools/cores.tsv; done; cat tools/build-libretro-cores.sh; } | sha256sum | cut -c1-16)
+          { echo "cores=$cores"; echo "nc=$nc"; echo "prefix=lr-${{ matrix.group }}-nc$nc-"; echo "key=lr-${{ matrix.group }}-nc$nc-$h"; } >> "$GITHUB_OUTPUT"
+          echo "group ${{ matrix.group }} (nc=$nc): $cores"
+      - name: Restore this group's cores
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/lr
+          key: ${{ steps.g.outputs.key }}
+          restore-keys: ${{ steps.g.outputs.prefix }}
+      - name: Set up build host
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sudo ./tools/setup-build-host.sh
+      - name: Build the cores
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          flag=; [ '${{ steps.g.outputs.nc }}' = 1 ] && flag=--include-nc
+          # a core that left this group (or the list) must not ride along from a restored older cache
+          mkdir -p "$LR"
+          for so in "$LR"/*_libretro.so; do
+            [ -e "$so" ] || continue; c=$(basename "$so" _libretro.so)
+            case " ${{ steps.g.outputs.cores }} " in *" $c "*) ;; *)
+              echo "dropping $c (no longer in group ${{ matrix.group }})"
+              rm -rf "$so" "$LR/$c.pin" "$LR/licences/$c"; sed -i "/^${c}\t/d" "$LR/BUILD-SUMMARY.tsv" 2>/dev/null || true ;;
+            esac
+          done
+          ./tools/build-libretro-cores.sh $flag -o "$LR" -w "$RUNNER_TEMP/lr" ${{ steps.g.outputs.cores }}
+      - name: Save this group's cores
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: artifacts/lr
+          key: ${{ steps.g.outputs.key }}
+      - name: Stage for the image job
+        run: |
+          mkdir -p up; cp -a "$LR/." up/
+          mv up/BUILD-SUMMARY.tsv "up/BUILD-SUMMARY.${{ matrix.group }}.tsv"; rm -f up/SHA256SUMS up/*.pin
+          { echo "### lr-cores group ${{ matrix.group }}"; echo '```'; cat "up/BUILD-SUMMARY.${{ matrix.group }}.tsv"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lr-cores-${{ matrix.group }}
+          retention-days: 3
+          if-no-files-found: error
+          path: up/
