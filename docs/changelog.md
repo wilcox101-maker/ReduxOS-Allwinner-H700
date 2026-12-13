@@ -7,6 +7,27 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Device settings from ROCKNIX: settings store, 2026-12-13
+- `reduxos-settings` (root) keeps device settings in `/var/lib/reduxos/settings.cfg` and `reduxos-settings.service`
+  applies them at every boot, the way ROCKNIX's `system.cfg` and autostart scripts do. Keys: `system.cpugovernor`
+  (any governor the kernel lists; it only picks among the device tree's operating points and never changes a voltage),
+  `system.suspendmode` (`s2idle` or `off`; ReduxOS can only sleep in s2idle, so ROCKNIX's `mem`/`standby` are not
+  offered), `system.gpumaxfreq` (cap the GPU, like ROCKNIX's GPU overclock toggle) and `system.timezone`.
+- GPU: 648 MHz added at the same fixed 0.94 V rail as the other GPU clocks (`docs/hardware/h700-soc.md` S2: stock runs
+  648 MHz with DCDC2 at 0.94 V on this chip). ROCKNIX's 0.90 V GPU table is not taken.
+- Every value is checked before it is stored or applied. Admin use for now:
+  `sudo reduxos-settings set system.timezone Europe/London`; menu rows come with a later request-path PR.
+  Desk-tested (`tests/test-settings.sh`); not run on a device.
+
+## Device settings from ROCKNIX: hotkeys, 2026-12-13
+- **Menu + Vol** now sets the panel brightness everywhere (menu, games, shell), as on ROCKNIX's H700 builds and stock.
+  `redux-brightness` uses the Redux menu's own scale (levels 1-20, default 5) and its file `/var/lib/redux/brightness`,
+  so the menu and the hotkey show the same level. Plain Vol stays volume.
+- Hotkey commands now run as `player` instead of `nobody`: Ubuntu's triggerhappy unit drops to `nobody`, which can't
+  open the sound devices or the backlight, so the volume keys could not act outside RetroArch (found from source, not
+  seen on a bench). Desk-tested (`tests/test-brightness.sh`); not run on a device. Plan for the rest of ROCKNIX's
+  settings: project gap table (rocknix-settings).
+
 ## Hardware bring-up from the hardware reference, 2026-12-13
 Each change follows a design in [`hardware/`](hardware/README.md) and cites its source there. Built and desk-checked
 locally (DTBs schema-checked, u-boot built, kernel config checked); not run on a device.
