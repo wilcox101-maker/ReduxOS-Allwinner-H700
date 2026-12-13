@@ -1,0 +1,47 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# In-guest step of image/qemu/ab-update-test.sh (A/B updates with RAUC, docs/ro-root.md). The test puts this on
+# a COPY of the image's data partition (never in a system slot); it runs once per boot, after h700-boot-ok has
+# marked the slot good, prints a report between ABBEGIN/ABEND on the console, then powers off. Bundles come on
+# a second, read-only virtio disk. Stage file: /data/qemu-test/stage.
+#   stage 1 (expect slot A): install good.raucb (writes slot B)
+#   stage 2 (expect slot B): install bad.raucb (writes slot A: a system that resets before it is marked good)
+#   stage 3 (expect slot B again, after u-boot gave up on A): report only
+S=/data/qemu-test; STAGE=$(cat "$S/stage" 2>/dev/null || echo 1)
+for i in $(seq 1 90); do [ "$(systemctl show -p ActiveState --value h700-boot-ok.service)" != activating ] && break; sleep 2; done
+sleep 5
+env1() { fw_printenv -n "$1" 2>/dev/null || echo none; }
+slotstatus() {	# bootname -> RAUC boot status (good/bad) from `rauc status`
+	( eval "$(rauc status --detailed --output-format=shell 2>/dev/null)"
+	  for i in 1 2 3; do eval "bn=\${RAUC_SLOT_BOOTNAME_$i:-} s=\${RAUC_SLOT_BOOT_STATUS_$i:-}"; [ "$bn" = "$1" ] && echo "$s"; done )
+}
+envline() { echo "order=$(env1 BOOT_ORDER | tr ' ' ,) A=$(env1 BOOT_A_LEFT) B=$(env1 BOOT_B_LEFT)"; }
+echo "ABBEGIN"
+echo "== stage: $STAGE"
+echo "== cmdline-slot: $(sed -n 's/.*rauc\.slot=\([AB]\).*/\1/p' /proc/cmdline)"
+echo "== root: $(findmnt -no SOURCE /) $(findmnt -no FSTYPE /)"
+echo "== booted: $(rauc status --output-format=shell 2>/dev/null | sed -n "s/^RAUC_SYSTEM_BOOTED_BOOTNAME='\(.*\)'$/\1/p")"
+echo "== boot-ok: $(systemctl show -p Result --value h700-boot-ok.service)"
+echo "== status: A=$(slotstatus A) B=$(slotstatus B)"
+echo "== env: $(envline)"
+echo "== probe: $(cat /var/lib/reduxos/ab-probe 2>/dev/null || echo none)"
+echo "== release: $(sed -n 's/^\(IMAGE_ID\|RAUC_KEYRING\)=//p' /etc/reduxos-release | paste -sd' ')"
+mkdir -p /run/bundles; mount -o ro /dev/vda /run/bundles 2>/dev/null || mount -o ro LABEL=bundles /run/bundles 2>/dev/null
+case $STAGE in
+1|2)
+	B=good; [ "$STAGE" = 2 ] && B=bad
+	[ "$STAGE" = 1 ] && echo "stage1" > /var/lib/reduxos/ab-probe
+	out=$(rauc install "/run/bundles/$B.raucb" 2>&1); rc=$?
+	echo "== install-$B: rc=$rc $(printf '%s' "$out" | tail -1)"
+	echo "== env-after: $(envline)"
+	echo "== primary: $(rauc status --output-format=shell 2>/dev/null | sed -n "s/^RAUC_BOOT_PRIMARY='\(.*\)'$/\1/p")"
+	echo $((STAGE + 1)) > "$S/stage" ;;
+*)	echo "== wrong-compat: $(rauc install /run/bundles/wrongcompat.raucb >/dev/null 2>&1; echo rc=$?)"
+	echo "== unsigned: $(rauc install /run/bundles/othersigner.raucb >/dev/null 2>&1; echo rc=$?)"
+	echo "== env-after: $(envline)"
+	echo 4 > "$S/stage" ;;
+esac
+umount /run/bundles 2>/dev/null
+echo "ABEND"
+sync
+systemctl poweroff

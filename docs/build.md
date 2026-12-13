@@ -26,8 +26,9 @@ tools, QEMU, the arm64 multiarch `-dev` packages and the aarch64 binfmt handler.
 3. Checks on the built tree (read-only, on the build host):
    `sudo ./image/check-hardening.sh ./out` (SECURITY.md baseline) and `sudo ./tools/check-licences.sh ./out`
    (every component maps to a PROVENANCE.md row; no stock, BIOS or ROM material).
-4. Optional, read-only system plan (phase 0, QEMU only): `sudo ./image/ro-root/build-ro-image.sh ./out` then
-   `sudo ./image/qemu/ro-test.sh ./out/<image>-ab.img` ([`ro-root.md`](ro-root.md)).
+4. Optional, read-only A/B system with updates (QEMU only): `./image/qemu/build-uboot-qemu.sh ./out`,
+   `sudo ./image/ro-root/build-ro-image.sh ./out`, then `sudo ./image/qemu/ro-test.sh ./out/<image>-ab.img 1024` and
+   `sudo ./image/qemu/ab-update-test.sh ./out/<image>-ab.img 1024` ([`ro-root.md`](ro-root.md)).
 5. `sudo ./image/qemu/smoke-test.sh ./out/<image>.img` — boots a copy in QEMU (`virt`, `-cpu cortex-a53`, 512 MB)
    and checks first boot, per-unit identity, SSH off, firewall, no shipped credential, `retroarch --features`
    on the A53, every core loading, and no desktop stack in RetroArch's load closure. ~25 min under TCG.

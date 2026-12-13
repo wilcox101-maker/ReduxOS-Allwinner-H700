@@ -51,6 +51,8 @@ jobs:
         run: WORK="$RUNNER_TEMP/k" ./kernel/build-kernel.sh
       - name: u-boot config checks (LPDDR4 + LPDDR3)
         run: WORK="$RUNNER_TEMP/u" ./uboot/build-uboot.sh --config-only
+      - name: u-boot config checks, A/B layout (RAUC bootmeth, erofs, redundant env)
+        run: WORK="$RUNNER_TEMP/u" ./uboot/build-uboot.sh --config-only --layout ab
 
   # Build a CI-profile image (Ubuntu QEMU kernel, no bootloader) with the source-built RetroArch, the
   # launcher core, the OSK pointer and PortMaster injected, then boot it in QEMU (cortex-a53) and run the
@@ -116,12 +118,26 @@ jobs:
       - name: QEMU smoke test (512 MB, cortex-a53)
         run: sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" ./image/qemu/smoke-test.sh "$(ls "$OUT"/*.img)" 512
 
-      # Read-only system plan, phase 0 (docs/ro-root.md): the same rootfs as an erofs system slot in the A/B
-      # layout, booted twice in QEMU (read-only root, writable layers, persistence). QEMU only, no card.
-      - name: A/B read-only image (phase 0) + two QEMU boots
+      # Read-only system and A/B updates (docs/ro-root.md): the same rootfs as an erofs system slot in the A/B
+      # layout, booted through u-boot (same release as the device, with the A/B fragment) from an emulated SD card.
+      # ro-test: two boots (read-only root, writable layers, persistence, slot A marked good). ab-update-test:
+      # a signed RAUC bundle into slot B, a broken one into A, u-boot's automatic rollback to B, refused bundles,
+      # a corrupted environment copy. QEMU only: no card, and the development signing key never leaves the runner.
+      - name: Restore u-boot for QEMU (A/B)
+        id: ubqcache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/u-boot-qemu
+          key: u-boot-qemu-ab-${{ hashFiles('uboot/build-uboot.sh', 'uboot/config/ab.config', 'uboot/check-fragments.sh', 'image/qemu/uboot-qemu.config', 'image/qemu/build-uboot-qemu.sh') }}
+      - name: Build u-boot for QEMU (A/B)
+        if: steps.ubqcache.outputs.cache-hit != 'true'
+        run: WORK="$RUNNER_TEMP/ubq" ./image/qemu/build-uboot-qemu.sh "$ART/u-boot-qemu"
+      - name: A/B read-only image + two QEMU boots through u-boot
         run: |
           sudo ./image/ro-root/build-ro-image.sh "$OUT"
-          sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" ./image/qemu/ro-test.sh "$(ls "$OUT"/*-ab.img)" 512
+          sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" ./image/qemu/ro-test.sh "$(ls "$OUT"/*-ab.img)" 1024 "$ART/u-boot-qemu/u-boot-qemu-ab.bin"
+      - name: A/B update + rollback (RAUC bundles, u-boot slot counters), QEMU
+        run: sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" ./image/qemu/ab-update-test.sh "$(ls "$OUT"/*-ab.img)" 1024 "$ART/u-boot-qemu/u-boot-qemu-ab.bin"
 
       - name: Keep logs and reports
         if: always()
@@ -134,6 +150,7 @@ jobs:
             out/*.qemu-*.log
             out/*.smoke-*.txt
             out/*.ro-test.txt
+            out/*.ab-update.txt
             out/*.erofs-size.txt
             out/*-ab.genimage.log
             out/*.manifest.tsv

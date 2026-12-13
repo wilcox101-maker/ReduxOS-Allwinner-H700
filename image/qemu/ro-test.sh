@@ -1,29 +1,30 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 # ro-test.sh — boot a COPY of an A/B read-only test image (image/ro-root/build-ro-image.sh) twice under QEMU
-# (virt, Cortex-A53, TCG) and fail unless:
-#   boot 1: the root is erofs and read-only, /etc /opt are writable overlays, /roms read-only (no card), /var /home /root are
+# (virt, Cortex-A53, TCG), through u-boot with the A/B slot logic (image/qemu/build-uboot-qemu.sh) and the card
+# as an SD card, and fail unless:
+#   boot 1: u-boot booted slot A from the slot's own boot.scr, Linux marked it good; the root is erofs and read-only, /etc /opt are writable overlays, /roms read-only (no card), /var /home /root are
 #           bound from the data partition, the data partition grew to the disk, per-unit identity was made,
 #           firewall on, SSH off, the frontend is present;
 #   boot 2: what boot 1 wrote is still there and the identity (machine-id, SSH host keys) did not change.
 # ro-check and its unit go on the copy's DATA partition (debugfs), never into the system image. The original
 # image is not changed; nothing touches a card or block device. QEMU is not the H700 (docs/ro-root.md).
 #
-# usage: sudo image/qemu/ro-test.sh IMAGE-ab.img [MB]   -> IMAGE-ab.ro-test.txt (+ .qemu-ro-{1,2}.log)
+# usage: sudo image/qemu/ro-test.sh IMAGE-ab.img [MB] [U-BOOT]   -> IMAGE-ab.ro-test.txt (+ .qemu-ro-{1,2}.log)
+#   U-BOOT defaults to u-boot-qemu-ab.bin next to the image (image/qemu/build-uboot-qemu.sh)
 set -euo pipefail
-IMG=$(readlink -f "${1:?usage: ro-test.sh IMAGE-ab.img [MB]}"); MB=${2:-512}; HERE=$(cd "$(dirname "$0")" && pwd)
-for t in qemu-system-aarch64 sfdisk mcopy mtype mdir debugfs; do
+IMG=$(readlink -f "${1:?usage: ro-test.sh IMAGE-ab.img [MB] [U-BOOT]}"); MB=${2:-512}; HERE=$(cd "$(dirname "$0")" && pwd)
+UBOOT=$(readlink -f "${3:-$(dirname "$IMG")/u-boot-qemu-ab.bin}")
+[ -f "$UBOOT" ] || { echo "no u-boot for QEMU at $UBOOT (image/qemu/build-uboot-qemu.sh)" >&2; exit 2; }
+for t in qemu-system-aarch64 sfdisk debugfs; do
 	command -v "$t" >/dev/null || { echo "missing host tool: $t" >&2; exit 2; }; done
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-cp --sparse=always "$IMG" "$W/disk.img"; truncate -s +2G "$W/disk.img"
+# QEMU's SD card must be a power of two in size: the copy grows to the next one with at least 2 GiB to spare
+cp --sparse=always "$IMG" "$W/disk.img"; SZ=$(( $(stat -c %s "$IMG") + (2 << 30) )); P2=1; while [ "$P2" -lt "$SZ" ]; do P2=$((P2 * 2)); done
+truncate -s "$P2" "$W/disk.img"
 part() { sfdisk -d "$W/disk.img" | awk -v p="disk.img$1 " -F'[=,]' 'index($0, p) > 0 {gsub(/ /,""); print $2, $4}'; }
-read -r P1 _ < <(part 1); read -r P4 P4SIZE < <(part 4)
+read -r P4 P4SIZE < <(part 4)
 [ -n "${P4:-}" ] || { echo "no partition 4 (data): not an A/B image?" >&2; exit 2; }
-FAT="$W/disk.img@@$((P1*512))"
-pick() { mdir -b -i "$FAT" :: | sed 's|.*/||' | grep -m1 "^$1" || true; }
-K=$(pick vmlinuz-); mcopy -n -i "$FAT" "::/$K" "$W/vmlinuz"
-INITRD=(); I=$(pick initrd.img)
-if [ -n "$I" ] && mcopy -n -i "$FAT" "::/$I" "$W/initrd" 2>/dev/null; then INITRD=(-initrd "$W/initrd"); fi
 dd if="$W/disk.img" of="$W/p4" bs=512 skip="$P4" count="$P4SIZE" status=none
 dbg() { debugfs -w -R "$1" "$W/p4" >/dev/null 2>&1; }
 dbg "mkdir /qemu-test"; dbg "write $HERE/ro-check /qemu-test/ro-check"; dbg "sif /qemu-test/ro-check mode 0100755"
@@ -34,12 +35,9 @@ dbg "write $W/ro-check.service $U/ro-check.service"
 dbg "symlink $U/multi-user.target.wants/ro-check.service /etc/systemd/system/ro-check.service"
 debugfs -R "stat /qemu-test/ro-check" "$W/p4" 2>/dev/null | grep -q 'Mode: *0755' || { echo "could not put ro-check on the data partition" >&2; exit 1; }
 dd if="$W/p4" of="$W/disk.img" bs=512 seek="$P4" conv=notrunc status=none; rm -f "$W/p4"
-APPEND=$(mtype -i "$FAT" ::/extlinux/extlinux.conf | awk '/^[ \t]*append/{sub(/^[ \t]*append /,""); print; exit}' | sed 's/console=ttyS0,115200/console=ttyAMA0/; s/ quiet//')
-echo "kernel $K${INITRD:+, initrd $I}; append: $APPEND"
 for n in 1 2; do
 	timeout 2400 qemu-system-aarch64 -M virt -cpu cortex-a53 -smp 4 -m "$MB" -nographic -no-reboot -rtc base=1970-02-10T11:00:51 \
-	  -kernel "$W/vmlinuz" "${INITRD[@]}" -append "$APPEND" \
-	  -drive "file=$W/disk.img,format=raw,if=none,id=hd0" -device virtio-blk-device,drive=hd0,serial=root \
+	  -bios "$UBOOT" -device sdhci-pci -drive "file=$W/disk.img,format=raw,if=none,id=tf1" -device sd-card,drive=tf1 \
 	  -netdev user,id=n0 -device virtio-net-device,netdev=n0 > "${IMG%.img}.qemu-ro-$n.log" 2>&1 || true
 	echo "boot $n: ${IMG%.img}.qemu-ro-$n.log"
 done
@@ -58,6 +56,9 @@ r=$(val "$O1" root); [ "$r" = "erofs ro" ]; check "root is the erofs system slot
 w=$(val "$O1" root-write); [ "$w" = refused ]; check "writing to the system image is refused" $? "${w:-none}"
 for d in etc opt; do v=$(val "$O1" "layer-$d"); [ "$v" = "overlay writable" ]; check "/$d is a writable overlay over the image" $? "${v:-none}"; done
 for d in var home root; do v=$(val "$O1" "bind-$d"); [ "$v" = "data writable" ]; check "/$d is bound from the data partition, writable" $? "${v:-none}"; done
+ub=$(grep -a -o 'Booting slot [AB], [0-9] of [0-9] tries left' "${IMG%.img}.qemu-ro-1.log" | head -1)
+[ "$ub" = "Booting slot A, 3 of 3 tries left" ]; check "u-boot (RAUC bootmeth) booted slot A on the first boot" $? "${ub:-none}"
+mg=$(val "$O1" slot); [ "$mg" = "A good BOOT_A_LEFT=3" ]; check "Linux booted slot A (rauc.slot=A) and marked it good (tries back to 3)" $? "${mg:-none}"
 ri=$(val "$O1" ro-init); printf '%s' "$ri" | grep -q 'persist=1'; check "ro-init mounted the data partition (persistent)" $? "${ri:-none}"
 dt=$(val "$O1" data); [[ "$dt" =~ ^([0-9]+)M\ ext4$ ]] && [ "${BASH_REMATCH[1]}" -ge 2048 ]; check "first boot grew the data partition to the disk (≥ 2 GiB)" $? "${dt:-none}; $(printf '%s\n' "$O1" | grep -o 'data grown: [0-9]* -> [0-9]* bytes' | head -1)"
 mid=$(val "$O1" machine-id); [[ "$mid" =~ ^[0-9a-f]{32}$ ]]; check "per-unit machine-id made on first boot" $? "${mid:-none}"

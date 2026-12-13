@@ -14,7 +14,9 @@
 #   5. writes u-boot-rg34xxsp-<ver>-NOTICES.txt: the licence notices of every file compiled into the
 #      binaries (tools/bootloader_notices.py); it must ship with any image that carries them
 #
-# Usage:  uboot/build-uboot.sh [--dram lpddr4|lpddr3|all] [--sources] [--config-only] [--jobs N]
+# Usage:  uboot/build-uboot.sh [--dram lpddr4|lpddr3|all] [--layout classic|ab] [--sources] [--config-only] [--jobs N]
+#   --layout ab  the A/B read-only layout (docs/ro-root.md): adds config/ab.config (u-boot's RAUC bootmeth, erofs,
+#              redundant environment); binaries are named ...-ab-<ver>.bin. DESK ONLY: no A/B card exists yet.
 #   --config-only  steps 1 and 3 up to the .config checks (fragments, DRAM type, DRAM size cap), then stop:
 #              no TF-A, no compile; needs only host gcc, make, flex, bison (CI)
 #   --sources  also write the corresponding source (GPL/BSD): pristine u-boot and TF-A
@@ -34,6 +36,7 @@ DRAMS=(lpddr4 lpddr3)
 JOBS=$(nproc)
 SOURCES=0
 CONFIG_ONLY=0
+LAYOUT=classic
 
 UBOOT_URL=https://github.com/u-boot/u-boot.git
 UBOOT_TAG=v2026.10
@@ -49,6 +52,7 @@ while [ $# -gt 0 ]; do
 	--dram) case "${2:-}" in lpddr4|lpddr3) DRAMS=("$2") ;; all) ;; *) echo "--dram lpddr4|lpddr3|all" >&2; exit 2 ;; esac; shift ;;
 	--sources) SOURCES=1 ;;
 	--config-only) CONFIG_ONLY=1 ;;
+	--layout) case "${2:-}" in classic|ab) LAYOUT=$2 ;; *) echo "--layout classic|ab" >&2; exit 2 ;; esac; shift ;;
 	--jobs) JOBS=$2; shift ;;
 	-h|--help) sed -n '2,25p' "$0"; exit 0 ;;
 	*) echo "unknown option: $1" >&2; exit 2 ;;
@@ -102,25 +106,13 @@ for dram in "${DRAMS[@]}"; do
 	rm -rf "$B"; mkdir -p "$B"
 	FRAGS=("$HERE/config/rg34xxsp.config")
 	[ "$dram" = lpddr3 ] && FRAGS+=("$HERE/config/lpddr3.config")
+	[ "$LAYOUT" = ab ] && FRAGS+=("$HERE/config/ab.config")
 	MAKE=(make -s -C "$WORK/u-boot" O="$B" CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION= -j"$JOBS")
 	"${MAKE[@]}" "$DEFCONFIG" >/dev/null
 	(cd "$WORK/u-boot" && KCONFIG_CONFIG="$B/.config" scripts/kconfig/merge_config.sh -m -O "$B" \
 		"$B/.config" "${FRAGS[@]}" >/dev/null)
 	"${MAKE[@]}" olddefconfig >/dev/null
-	bad=0
-	while IFS= read -r line; do
-		case "$line" in
-		CONFIG_*=*) sym=${line%%=*}; want=$line ;;
-		'# CONFIG_'*' is not set') sym=${line#\# }; sym=${sym%% *}; want="# $sym is not set" ;;
-		*) continue ;;
-		esac
-		have=$(grep -E "^($sym=|# $sym is not set)" "$B/.config" || true)
-		if [ "$have" != "$want" ] && ! { [ -z "$have" ] && [ "${want#\# }" != "$want" ]; }; then
-			printf '  wanted %s\n     got %s\n' "$want" "${have:-(absent)}"; bad=1
-		fi
-	done < <(cat "${FRAGS[@]}")
-	[ "$bad" = 0 ] || fail "$dram: config fragment did not apply cleanly"
-	echo "  all $(cat "${FRAGS[@]}" | grep -c -E '^(CONFIG_|# CONFIG_)') fragment lines hold"
+	"$HERE/check-fragments.sh" "$B/.config" "${FRAGS[@]}" || fail "$dram: config fragment did not apply cleanly"
 	grep -q "^CONFIG_SUNXI_DRAM_H616_${dram^^}=y" "$B/.config" || fail "$dram: wrong DRAM type in .config"
 	# No cap below 2 GiB (2 GB units exist). The SPL measures the size
 	# (rank/width, then rows/cols: arch/arm/mach-sunxi/dram_dw_helpers.c) and passes it in the SPL header;
@@ -155,15 +147,15 @@ struct.pack_into('<I', d, 0xc, 0x5F0A6C39)
 sys.exit(0 if sum(struct.unpack_from('<%dI' % (length // 4), d)) & 0xffffffff == chk else 1)
 PY
 	low=$(sed -n 's/^CONFIG_ANBERNIC_RG34XXSP_DT_PE6_LOW="\(.*\)"$/\1/p' "$B/.config")
-	for s in "RG34XX-SP: panel ID PE6=" "${low:?no PE6-low DT name}" \
-		 "boot limit reached, booting fallback" "U-Boot SPL ${UBOOT_TAG#v}"; do
+	MARK="boot limit reached, booting fallback"; [ "$LAYOUT" = ab ] && MARK="RAUC distro boot from MMC"
+	for s in "RG34XX-SP: panel ID PE6=" "${low:?no PE6-low DT name}" "$MARK" "U-Boot SPL ${UBOOT_TAG#v}"; do
 		grep -qaF "$s" "$BIN" || fail "$dram: binary lacks \"$s\""
 	done
-	name=u-boot-rg34xxsp-$dram-${UBOOT_TAG#v}
+	name=u-boot-rg34xxsp-$dram-${UBOOT_TAG#v}; [ "$LAYOUT" = ab ] && name=u-boot-rg34xxsp-$dram-ab-${UBOOT_TAG#v}
 	cp "$BIN" "$OUT/$name.bin"
 	cp "$B/.config" "$OUT/$name.config"
 	(cd "$OUT" && sha256sum "$name.bin" >>SHA256SUMS)
-	printf '  %s.bin  %s bytes (card gap %s), SPL header + checksum ok, PE6 + fallback code present\n' \
+	printf '  %s.bin  %s bytes (card gap %s), SPL header + checksum ok, PE6 + boot-fallback (or RAUC) code present\n' \
 		"$name" "$size" "$MAX_BYTES"
 done
 

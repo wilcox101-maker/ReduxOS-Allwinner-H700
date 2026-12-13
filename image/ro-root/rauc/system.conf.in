@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# RAUC system configuration for the ReduxOS A/B layout (docs/ro-root.md), written into the system image by
+# image/ro-root/build-ro-image.sh. Reference: rauc.readthedocs.io, "Reference > System Configuration File" and
+# "Integration > U-Boot". u-boot's own RAUC bootmeth (uboot/config/ab.config) owns BOOT_ORDER and
+# BOOT_<A|B>_LEFT; RAUC reads and writes them through libubootenv (/etc/fw_env.config, redundant pair on BOOT).
+[system]
+compatible=@COMPATIBLE@
+bootloader=uboot
+# central status (slot hashes, install times) on the writable data partition, not the read-only slot
+data-directory=/data/rauc
+# verity bundles only: the payload is checked block by block while it is read (dm-verity)
+bundle-formats=-plain
+
+[keyring]
+path=/etc/rauc/keyring.pem
+
+# the two read-only system slots; each holds its own kernel, DTBs and boot.scr under /boot
+[slot.rootfs.0]
+device=/dev/disk/by-partuuid/@SIG@-02
+type=raw
+bootname=A
+
+[slot.rootfs.1]
+device=/dev/disk/by-partuuid/@SIG@-03
+type=raw
+bootname=B
