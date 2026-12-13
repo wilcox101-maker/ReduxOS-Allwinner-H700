@@ -1,0 +1,33 @@
+From c65d57de20bd158cacbd1659b7be17110a69550d Mon Sep 17 00:00:00 2001
+From: Redux_Kernel_Research <redux@invalid>
+Date: Sun, 13 Dec 2026 14:46:43 +0000
+Subject: [PATCH 15/16] dt-bindings: serial: snps-dw-apb-uart: add Allwinner
+ H616
+
+The Allwinner H616 UARTs are DesignWare APB UARTs with 256-byte FIFOs
+and auto flow control, but their Component Parameter Register is not
+implemented and reads 0. Add an SoC compatible so the driver can supply
+the parameters, with snps,dw-apb-uart as the fallback.
+
+Draft for the ReduxOS project, compile-tested only.
+
+This patch was drafted with an AI coding assistant (Claude).
+---
+ Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml b/Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml
+index e2ca126d5..fc1289073 100644
+--- a/Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml
++++ b/Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml
+@@ -60,6 +60,7 @@ properties:
+           - const: renesas,rzn1-uart
+       - items:
+           - enum:
++              - allwinner,sun50i-h616-uart
+               - anlogic,dr1v90-uart
+               - brcm,bcm11351-dw-apb-uart
+               - brcm,bcm21664-dw-apb-uart
+-- 
+2.43.0
+
