@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# ReduxOS per-CFW settings for PortMaster ports. Installed at image build as
+# /opt/tools/PortMaster/mod_Ubuntu.txt: PortMaster's device_info.txt takes CFW_NAME from /etc/os-release
+# (OS_NAME, then NAME), which on ReduxOS is Ubuntu's own "Ubuntu", and every port runs
+#   [ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
+# after control.txt. PortMaster's self-update extracts its zip over the folder without removing other files
+# (pylibs/harbourmaster/hm_install.py, _install_portmaster), so this file stays.
+# Modelled on PortMaster's own mod_knulli.txt / mod_ROCKNIX.txt (same variables).
+
+# Godot ports: full screen at the panel's mode (device_info.txt fills DISPLAY_WIDTH/HEIGHT).
+GODOT2_OPTS="-r ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT} -f"
+GODOT_OPTS="--resolution ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT} -f"
+
+# The player runs ports without sudo and cannot bind-mount (see /etc/default/reduxos-portmaster).
+export PM_CAN_MOUNT=N
+
+# Stick count. device_info.txt (0.2.8, detect_dynamic_controls) trusts the device tree first: for the adc-joystick
+# node (4 io-channels) it reads /sys/bus/iio/devices/iio:device0/in_voltage{0,1}_raw and counts a channel as
+# "inactive" at >= 1020 or <= 5, a 10-bit ADC's rails. The H700 GPADC is 12-bit (rest about 2048) [I], so it can
+# report ANALOG_STICKS=1 and leave out "analog_2", and PortMaster then hides ports that need two sticks
+# (Morrowind: reqs analog_2). ReduxOS merges both sticks into one "ReduxOS Gamepad" (udevmon, R34): when that
+# device has ABS_X, ABS_Y, ABS_RX and ABS_RY, the device has two sticks. REDUX_SYS is for the desk test only.
+for _i in "${REDUX_SYS:-/sys}"/class/input/input*; do
+  [ "$(cat "$_i/name" 2>/dev/null)" = "ReduxOS Gamepad" ] || continue
+  _a=$(cat "$_i/capabilities/abs" 2>/dev/null); _a=${_a##* }
+  if [ $(( 0x${_a:-0} & 0x1b )) -eq $(( 0x1b )) ]; then
+    export ANALOG_STICKS=2
+    case " $DEVICE_CAPABILITIES " in *" analog_2 "*) ;; *) DEVICE_CAPABILITIES="${DEVICE_CAPABILITIES:+$DEVICE_CAPABILITIES }analog_1 analog_2";; esac
+    export DEVICE_CAPABILITIES
+  fi
+  break
+done
+unset _i _a

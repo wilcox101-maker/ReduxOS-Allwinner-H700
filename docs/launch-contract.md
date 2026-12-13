@@ -48,4 +48,4 @@ separate PR for the maintainer to merge, after the menu runs on a ReduxOS card.
 
 ## What waits on distro decisions
 Final core set (rows change, the contract doesn't) · standalone DraStic/PPSSPP packages and runners · PortMaster
-integration beyond `redux_exec` · the OSK session (cage/seatd) · panel/display layer.
+device rows in [portmaster.md](portmaster.md) · panel/display layer.

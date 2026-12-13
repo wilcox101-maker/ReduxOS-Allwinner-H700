@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# R34: the combined RG34XX-SP pad that udevmon creates (interception-tools `uinput -c`): the front-panel
+# buttons (gpio-keys-gamepad) and both sticks (adc-joystick) as ONE device, so RetroArch puts the sticks on
+# player 1. Keys and axes are exactly the two source devices' (mainline DT: upstream rg35xx-2024 keys plus our
+# BTN_THUMBL/BTN_THUMBR; adc-joystick ABS_X/Y/RX/RY, 0..4096, fuzz/flat 32). Keep in step with the DT.
+NAME: ReduxOS Gamepad
+BUSTYPE: BUS_VIRTUAL
+VENDOR: 0x0000
+PRODUCT: 0x0000
+EVENTS:
+  EV_KEY: [BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL, BTN_THUMBR, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT]
+  EV_ABS:
+    ABS_X: {VALUE: 2048, MIN: 0, MAX: 4096, FUZZ: 32, FLAT: 32, RES: 0}
+    ABS_Y: {VALUE: 2048, MIN: 0, MAX: 4096, FUZZ: 32, FLAT: 32, RES: 0}
+    ABS_RX: {VALUE: 2048, MIN: 0, MAX: 4096, FUZZ: 32, FLAT: 32, RES: 0}
+    ABS_RY: {VALUE: 2048, MIN: 0, MAX: 4096, FUZZ: 32, FLAT: 32, RES: 0}

@@ -17,6 +17,7 @@
 #include <poll.h>
 #include <linux/input.h>
 #include <linux/uinput.h>
+#include <sys/ioctl.h>
 
 #define DEAD 350          // deadzone around centre (range 0..4095, centre ~2048)
 #define CENTRE 2048
@@ -26,13 +27,25 @@
 static int test_bit(const unsigned long *b, int n){ return (b[n/(8*sizeof(long))] >> (n%(8*sizeof(long)))) & 1; }
 
 // Open the first /dev/input/event* whose EV_ABS has ABS_X (the stick) or EV_KEY has BTN_SOUTH (pad).
+// R34: prefer the combined "ReduxOS Gamepad" (udevmon grabs the raw gpio-keys and adc-joystick devices,
+// so they deliver nothing while it runs); fall back to the raw devices when it is absent.
+#define COMBINED "ReduxOS Gamepad"
+static int find_dev_pass(int want_abs, int combined_only);
 static int find_dev(int want_abs){
+    int fd=find_dev_pass(want_abs,1);
+    return fd>=0 ? fd : find_dev_pass(want_abs,0);
+}
+static int find_dev_pass(int want_abs, int combined_only){
     DIR *d = opendir("/dev/input"); if(!d) return -1;
     struct dirent *e; int fd=-1;
     while((e=readdir(d))){
         if(strncmp(e->d_name,"event",5)) continue;
         char p[300]; snprintf(p,sizeof p,"/dev/input/%s",e->d_name);
         int f=open(p,O_RDONLY|O_NONBLOCK); if(f<0) continue;
+        if(combined_only){
+            char name[128]={0};
+            if(ioctl(f,EVIOCGNAME(sizeof name - 1),name)<0 || strcmp(name,COMBINED)){ close(f); continue; }
+        }
         unsigned long ev[ (EV_MAX+8*sizeof(long))/(8*sizeof(long)) ]={0};
         unsigned long bits[ (KEY_MAX+8*sizeof(long))/(8*sizeof(long)) ]={0};
         ioctl(f,EVIOCGBIT(0,sizeof ev),ev);

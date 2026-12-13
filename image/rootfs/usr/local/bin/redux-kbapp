@@ -4,7 +4,10 @@
 # Launches CMD fullscreen under the cage wlroots kiosk compositor, with wvkbd (a keyboard that flies
 # out from the bottom edge) and the gamepad->pointer bridge so the sticks drive the OSK. RetroArch is
 # never run this way (it has its own OSK). With no CMD, opens a terminal (foot) — i.e. an OSK shell.
-# DESK ONLY: needs the Mali GLES/KMS stack on hardware; not exercised in QEMU.
+# DESK ONLY: needs the Panfrost GLES/KMS stack on hardware; not exercised in QEMU.
 set -u
 [ $# -ge 1 ] || set -- foot
+# Take the seat from seatd (seatd.service, group video), not logind: logind's Session.Activate needs polkit,
+# which ReduxOS does not ship (see /etc/systemd/system/seatd.service.d/60-reduxos.conf).
+export LIBSEAT_BACKEND=seatd
 exec cage -- /usr/local/libexec/redux-kbapp-session "$@"
