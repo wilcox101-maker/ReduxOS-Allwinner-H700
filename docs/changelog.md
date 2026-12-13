@@ -7,6 +7,28 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Cores for every system, 2026-12-13
+- Every core in [`tools/cores.tsv`](../tools/cores.tsv) now goes into the CI and device images, not just PS1/N64/PSP:
+  [`lr-cores.yml`](../.github/workflows/lr-cores.yml) builds them in four parallel groups
+  ([`tools/image-cores.txt`](../tools/image-cores.txt)), each cached on its own pins, so a pin bump rebuilds one
+  group. Public images gain Atari 2600/5200/7800/800, Amiga, Atari ST, C64, VIC-20, DOS, Dreamcast, NAOMI,
+  Atomiswave, Saturn, Neo Geo CD, Lynx, NGP, Game & Watch, Pokemon Mini, Vectrex, PICO-8, EasyRPG, ONScripter
+  and Java ME.
+- **Fix:** PC Engine, PC Engine CD, Virtual Boy, WonderSwan and Super Nintendo were "no-core" on every image:
+  `systems.tsv` named `beetle-*`/`bsnes-mercury-performance`, but Ubuntu's packages install
+  `mednafen_pce_fast`, `mednafen_vb`, `mednafen_wswan` and `bsnes_mercury_performance` `.so` files (checked in
+  the noble arm64 `.deb`s). Two new guards: `tests/test-image-cores.sh` (desk, every PR) and
+  `tools/check-systems-cores.sh` (every built image: each system's core must be in the image).
+- Core fallbacks in `systems.tsv`: `a|b` = the first installed core wins (`redux-run`, `redux-scan-roms`).
+  SFC = `snes9x|bsnes_mercury_performance`, SMS/GG = `picodrive|gearsystem`.
+- New cores: `gearsystem` (SMS/GG/SG-1000, GPL-3.0; public images had no SMS/GG core, since `picodrive` is
+  non-commercial) and `snes9x` (non-commercial, private builds). Both pinned to ROCKNIX's H700 package commits;
+  Knulli's H700 defaults use snes9x for SNES. New system row: `ATOMISWAVE` (flycast, `awbios.zip`).
+- `device-image` has a new `include_nc` input for the owner's **private** builds: it adds the non-commercial cores
+  (snes9x, picodrive, fbneo, mame2003_plus, bluemsx: Mega Drive, Sega CD, 32X, arcade, MSX), names the artifact
+  `-PRIVATE-nc`, and lets the licence check accept them. Such an image is never a release.
+- Desk only: every core cross-builds and the QEMU smoke test loads it; none of the new cores has run on the H700.
+
 ## PortMaster runtimes, 2026-12-12
 - Ports that need a runtime (Godot, Mono and others ship as `.squashfs` in PortMaster's `libs/`) call `mount`, which
   the unprivileged player can't do. `redux-launch` now puts `/usr/local/libexec/reduxos-pm-bin` first in `PATH`

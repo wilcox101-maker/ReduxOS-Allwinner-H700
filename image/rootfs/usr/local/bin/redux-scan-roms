@@ -16,7 +16,9 @@ while IFS=$'\t' read -r folder label core bios exts; do
   case "$folder" in ''|\#*) continue;; esac
   case "$core" in *:*|todo*|unsupported|-) continue;; esac
   depth=2; [ "$core" = redux_exec ] && depth=1   # ports keep their data dirs beside the .sh
-  so=$CORES/${core}_libretro.so; [ -f "$so" ] || continue
+  so=; IFS='|' read -ra alt <<< "$core"   # "a|b" = first installed core wins (redux-run does the same)
+  for c in "${alt[@]}"; do [ -f "$CORES/${c}_libretro.so" ] && { so=$CORES/${c}_libretro.so; core=$c; break; }; done
+  [ -n "$so" ] || continue
   d=$R/$folder; [ -d "$d" ] || continue
   name=$(printf '%s' "$label" | tr '/:' '--'); out="$PL/$name.lpl"
   pat=(); IFS=';' read -ra ex <<< "$exts"
