@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # setup-build-host.sh — install what the ReduxOS build needs on an Ubuntu 24.04 x86_64 host (CI runner or a
 # desk machine): cross toolchain, image tools, QEMU, the arm64 multiarch -dev packages that
-# tools/build-retroarch.sh, tools/build-redux-menu.sh and the GLES cores link against, and the aarch64 binfmt handler mmdebstrap uses.
+# tools/build-retroarch.sh, tools/build-redux-menu.sh, tools/build-openbor.sh and the GLES cores link against, and the aarch64 binfmt handler mmdebstrap uses.
 # Changes the HOST's apt configuration (adds arm64 from ports.ubuntu.com, pins the default sources to the
 # host architecture; on mirror skew also adds Ubuntu's primary amd64 archive). Touches no block device. usage: sudo tools/setup-build-host.sh
 set -euo pipefail
@@ -54,7 +54,7 @@ ARM64_DEV=(libdrm-dev:arm64 libgbm-dev:arm64 libegl-dev:arm64 libgles-dev:arm64 
 	libfreetype-dev:arm64 zlib1g-dev:arm64 liblzma-dev:arm64 libavcodec-dev:arm64 libavformat-dev:arm64
 	libavutil-dev:arm64 libswscale-dev:arm64 libswresample-dev:arm64
 	libinih-dev:arm64 libicu-dev:arm64 libexpat1-dev:arm64 libpng-dev:arm64 libfmt-dev:arm64 libpixman-1-dev:arm64
-	libmpg123-dev:arm64 libvorbis-dev:arm64 libspeexdsp-dev:arm64 libsdl2-dev:arm64)
+	libmpg123-dev:arm64 libvorbis-dev:arm64 libspeexdsp-dev:arm64 libsdl2-dev:arm64 libvpx-dev:arm64)
 # Multi-Arch: same libraries must have one version for amd64 and arm64. ports.ubuntu.com can be ahead of the
 # host's amd64 mirror (CI runners use a cloud mirror that lags; 2026-12-01: libicu74 3.2 on ports, 3.1 on the
 # runner's mirror -> "held broken packages"). The archive.ubuntu.com source added above (noble-updates and

@@ -34,6 +34,8 @@ jobs:
         run: bash tests/test-portmaster-env.sh
       - name: "Desk tests (NDS runner: DraStic or desmume)"
         run: bash tests/test-drastic-runner.sh
+      - name: "Desk tests (OpenBOR runner: one pak, saves on the card)"
+        run: bash tests/test-openbor-runner.sh
       - name: Desk tests (Bluetooth started once, after Wi-Fi)
         run: bash tests/test-bt-start.sh
       - name: Desk tests (device settings store, applied at boot)
@@ -109,6 +111,15 @@ jobs:
           { head -1 "$(ls BUILD-SUMMARY.*.tsv | head -1)"; cat BUILD-SUMMARY.*.tsv | grep -v '^#'; } > BUILD-SUMMARY.tsv
           rm BUILD-SUMMARY.*.tsv; sha256sum ./*_libretro.so > SHA256SUMS
           echo "source-built cores: $(ls ./*_libretro.so | wc -l)"
+      - name: Restore OpenBOR package
+        id: obcache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/openbor
+          key: openbor-${{ hashFiles('tools/build-openbor.sh') }}
+      - name: Build OpenBOR (pinned upstream, SDL2)
+        if: steps.obcache.outputs.cache-hit != 'true'
+        run: ./tools/build-openbor.sh "$ART/openbor" "$RUNNER_TEMP/openbor"
       - name: Build launcher core, OSK pointer, Redux menu; fetch PortMaster
         run: |
           ./tools/build-redux-exec-core.sh "$ART/cores"
@@ -124,7 +135,8 @@ jobs:
           sudo OUT="$OUT" SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
             RETROARCH_DEB="$deb" CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
             REDUX_MENU_DEB="$(ls "$ART"/menu/reduxos-menu_*_arm64.deb)" \
-            PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" ./image/build-image.sh --ci
+            PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" \
+            OPENBOR_DEB="$(ls "$ART"/openbor/reduxos-openbor_*_arm64.deb)" ./image/build-image.sh --ci
 
       - name: Hardening + licence checks
         run: |

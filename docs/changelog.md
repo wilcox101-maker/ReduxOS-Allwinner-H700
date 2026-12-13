@@ -7,6 +7,19 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Morrowind's Python, 2026-12-13
+- The Morrowind (openmw) port needs no `python_3.11` runtime on ReduxOS: its script mounts PortMaster's
+  `python_3.11.squashfs` only when the system `python3` is older than 3.9, and ReduxOS has Ubuntu's 3.12. Checked by
+  running the port's own check on the desk; `check-hardening.sh` now fails an image whose `python3` is older than 3.9.
+  Details: [portmaster.md](portmaster.md). Not run on a device.
+
+## OpenBOR, 2026-12-13
+- OpenBOR `.pak` games: the `OPENBOR` row was `via:portmaster`, but OpenBOR is not a PortMaster port. New
+  `tools/build-openbor.sh` cross-builds DCurrent/openbor at the commit ROCKNIX pins (BSD-3-Clause) into the
+  `reduxos-openbor` package (`OPENBOR_DEB=`, CI and device builds); `runners/openbor` runs a pak the way ROCKNIX's
+  `start_OpenBOR.sh` does, saves in `Roms/saves/openbor`. Desk test `tests/test-openbor-runner.sh`. Details:
+  [portmaster.md](portmaster.md#openbor). Not run on a device.
+
 ## Device settings from ROCKNIX: menu requests and turbo, 2026-12-13
 - The Redux menu can now change the root-side device settings: it writes one line `KEY=VALUE` to
   `/run/reduxos/request/setting` and `reduxos-settings-request.path` applies it as root after the same checks as

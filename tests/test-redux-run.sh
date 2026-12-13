@@ -20,7 +20,7 @@ echo "== --list"
 [ "$(st GBA)" = ready ] && ok "installed core -> ready" || bad GBA "$(st GBA)"
 [ "$(st PS)" = no-core ] && ok "core not installed -> no-core" || bad PS "$(st PS)"
 [ "$(st PORTS)" = ready ] && ok "redux_exec -> ready" || bad PORTS "$(st PORTS)"
-[ "$(st OPENBOR)" = portmaster ] && ok "via:portmaster -> portmaster" || bad OPENBOR "$(st OPENBOR)"
+[ "$(st SCUMMVM)" = portmaster ] && ok "via:portmaster -> portmaster" || bad SCUMMVM "$(st SCUMMVM)"
 [ "$(st PGM2)" = unsupported ] && ok "unsupported -> unsupported" || bad PGM2 "$(st PGM2)"
 n=$(r --list | wc -l); m=$(grep -cv '^\(#\|$\)' "$HERE/image/rootfs/usr/share/reduxos/systems.tsv")
 [ "$n" = "$m" ] && ok "one line per systems.tsv row ($n)" || bad count "$n != $m"
@@ -37,7 +37,7 @@ c=$(r --check GBA "$T/roms/GBA/Game One.gba"); [ $? = 0 ] && [[ "$c" == *mgba_li
 
 echo "== refusals"
 r PS "$T/roms/PS/disc.chd" 2>/dev/null; [ $? = 3 ] && ok "missing core -> exit 3" || bad "no core" "$?"
-r OPENBOR "$T/roms/GBA/Game One.gba" 2>/dev/null; [ $? = 3 ] && ok "portmaster system -> exit 3" || bad portmaster "$?"
+r SCUMMVM "$T/roms/GBA/Game One.gba" 2>/dev/null; [ $? = 3 ] && ok "portmaster system -> exit 3" || bad portmaster "$?"
 r GBA "$T/outside.gba" 2>/dev/null; [ $? = 4 ] && ok "ROM outside the system folder -> exit 4" || bad outside "$?"
 r GBA "$T/roms/GBA/notes.txt" 2>/dev/null; [ $? = 4 ] && ok "wrong extension -> exit 4" || bad ext "$?"
 r GBA "$T/roms/GBA/../GBA/nope.gba" 2>/dev/null; [ $? = 4 ] && ok "missing file -> exit 4" || bad missing "$?"
