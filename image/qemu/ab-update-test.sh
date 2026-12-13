@@ -48,7 +48,7 @@ echo "reduxos-otherdevice-qemu" > "$W/o/$AB.rauc-compatible"
 cp "$OUT/$AB.rauc-compatible" "$W/o/"; rm -rf "$W/o/rauc-dev"; "$HERE/../ro-root/rauc-dev-ca.sh" "$W/o/rauc-dev" >/dev/null
 "$HERE/../ro-root/build-bundle.sh" "$W/o" ab-test-other >/dev/null && mv "$W/o/$AB-ab-test-other.raucb" "$W/bundles/othersigner.raucb"
 rm -rf "$W/o" "$W/bad.erofs"
-mke2fs -q -t ext4 -L bundles -d "$W/bundles" "$W/bundles.img" "$(( $(du -sm "$W/bundles" | cut -f1) + 64 ))M"
+mke2fs -q -t ext4 -L bundles -d "$W/bundles" "$W/bundles.img" "$(( $(du -sm "$W/bundles" | cut -f1) * 110 / 100 + 128 ))M"
 rm -rf "$W/bundles"
 
 echo "== card copy (SD card: a power of two in size), ab-check on its data partition"
