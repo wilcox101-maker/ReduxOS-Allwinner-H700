@@ -133,7 +133,7 @@ jobs:
           cp -a "$ART/lr-cores/." "$ART/cores/"
           ./tools/build-osk-pointer.sh "$ART/osk"
           ./tools/fetch-portmaster.sh "$ART/portmaster"
-          # DraStic: closed source, the maintainer's private device builds only (2026-12-13); never a release
+          # DraStic: closed source; in every device build for now (the maintainer, 2026-12-13)
           ./tools/fetch-drastic.sh "$ART/drastic"
       - name: Build the device image (${{ matrix.dram }})
         if: steps.want.outputs.go == '1'
@@ -149,7 +149,7 @@ jobs:
         if: steps.want.outputs.go == '1'
         run: |
           sudo ./image/check-hardening.sh "$OUT"
-          sudo ALLOW_PROPRIETARY=1 ./tools/check-licences.sh "$OUT"
+          sudo ./tools/check-licences.sh "$OUT"
       - name: Compress + checksums
         if: steps.want.outputs.go == '1'
         run: |

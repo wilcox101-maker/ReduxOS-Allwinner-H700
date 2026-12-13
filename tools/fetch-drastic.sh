@@ -4,9 +4,10 @@
 # packages it: ROCKNIX/packages drastic.tar.gz, the same file and SHA-256 that ROCKNIX's
 # projects/ROCKNIX/packages/emulators/standalone/drastic-sa/package.mk pins (PKG_SHA256). The archive's
 # LICENSE.txt / LICENSE.pdf record the author's permission to redistribute the binary.
-# Proprietary: PRIVATE device builds only (the maintainer, 2026-12-13), never committed, never in a public
-# release. Injected with  sudo DRASTIC_TGZ=<OUTDIR>/drastic.tar.gz image/build-image.sh ...
-# and accepted by tools/check-licences.sh only with ALLOW_PROPRIETARY=1.
+# Proprietary, never committed. In every CI and device build for now (the maintainer, 2026-12-13: "For now use
+# everything I have", then "Change that stoppage for now"). Injected with
+#   sudo DRASTIC_TGZ=<OUTDIR>/drastic.tar.gz image/build-image.sh ...
+# tools/check-licences.sh warns; ALLOW_PROPRIETARY=0 makes it refuse (for a public release).
 # usage: tools/fetch-drastic.sh [OUTDIR]   (default ./out-drastic)
 set -euo pipefail
 SHA=b7bbeb7493bcc355619880c0929cf2709e264f0785ab709a9c305e73b1199b30

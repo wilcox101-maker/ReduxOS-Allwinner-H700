@@ -22,7 +22,7 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 ## One gamepad, DraStic, 2026-12-13
 - One **ReduxOS Gamepad** (buttons + both sticks) via `interception-tools`, carried over from the H700 research
   image's R34 (bench 3 [V]); RetroArch player 1 prefers it. Ports and gptokeyb now see the sticks.
-- NDS: `app:drastic`. DraStic (closed source, private device builds only, as ROCKNIX packages it) when injected,
+- NDS: `app:drastic`. DraStic (closed source, as ROCKNIX packages it; in every build for now, the maintainer 2026-12-13) when injected,
   else RetroArch desmume. See [portmaster.md](portmaster.md). Desk and VM tests only; not run on a device.
 
 ## PortMaster runtimes, 2026-12-12

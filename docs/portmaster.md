@@ -69,8 +69,8 @@ The maintainer, 2026-12-13: "For now use everything I have to get it done!" DraS
 archive's `LICENSE.txt` records its author's permission to redistribute. ReduxOS takes it exactly as ROCKNIX
 packages it (`drastic-sa`: same `drastic.tar.gz`, same SHA-256, ROCKNIX's H700 `drastic.cfg`, whose joystick
 button numbers are the ReduxOS Gamepad's) [D]. `tools/fetch-drastic.sh` → `DRASTIC_TGZ=` → `/opt/drastic`
-(root-owned); `device-image` builds include it, `tools/check-licences.sh` refuses it without
-`ALLOW_PROPRIETARY=1`, so no public release can carry it. The NDS row is `app:drastic`; its runner falls back to
+(root-owned). The maintainer, 2026-12-13: "Change that stoppage for now": every CI and device build includes it and
+`tools/check-licences.sh` only warns; `ALLOW_PROPRIETARY=0` restores the refusal before any public release. The NDS row is `app:drastic`; its runner falls back to
 RetroArch's desmume core when DraStic is absent.
 
 ## Device rows (once the gate allows a bench)

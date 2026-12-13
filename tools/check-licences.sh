@@ -5,7 +5,7 @@
 # host against the staged tree (dpkg-query --admindir, no chroot).
 # usage: tools/check-licences.sh <rootfs-dir | out-dir containing rootfs/>
 #   ALLOW_NC=1  accept non-commercially licensed cores (private builds only; never a published release)
-#   ALLOW_PROPRIETARY=1  accept DraStic in /opt/drastic (private builds only; never a published release)
+#   ALLOW_PROPRIETARY=0  refuse DraStic in /opt/drastic (default 1 for now, the maintainer 2026-12-13)
 #
 #   1. every installed package keeps its copyright file (Ubuntu packages: PROVENANCE "Ubuntu base userspace")
 #   2. every source-built / injected component maps to a PROVENANCE.md row:
@@ -78,7 +78,10 @@ if [ -d "$R/opt/tools/PortMaster" ]; then
 fi
 if [ -d "$R/opt/drastic" ]; then
 	prov_row DraStic >/dev/null || bad "DraStic injected but PROVENANCE.md has no DraStic row"
-	[ "${ALLOW_PROPRIETARY:-0}" = 1 ] || bad "DraStic (closed source) in the image (ALLOW_PROPRIETARY=1 for a private build only)"
+	# The maintainer, 2026-12-13: "Change that stoppage for now" -> allowed by default for now (warning only);
+	# ALLOW_PROPRIETARY=0 turns the refusal back on (a public release).
+	if [ "${ALLOW_PROPRIETARY:-1}" = 1 ]; then echo "  WARN  DraStic (closed source) in the image: allowed for now"
+	else bad "DraStic (closed source) in the image (ALLOW_PROPRIETARY=0)"; fi
 	echo "2c. DraStic -> PROVENANCE row (private build)"
 fi
 if [ -e "$R/usr/local/bin/redux-osk-pointer" ]; then

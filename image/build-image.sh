@@ -26,7 +26,7 @@
 #                                                                     tools/build-redux-exec-core.sh)
 #   OSK_POINTER=<bin>     gamepad->pointer bridge for the fly-out OSK (tools/build-osk-pointer.sh)
 #   PORTMASTER_ZIP=<zip>  pinned PortMaster release                  (tools/fetch-portmaster.sh)
-#   DRASTIC_TGZ=<tgz>     DraStic NDS emulator, closed source: PRIVATE builds only (tools/fetch-drastic.sh)
+#   DRASTIC_TGZ=<tgz>     DraStic NDS emulator, closed source           (tools/fetch-drastic.sh)
 # Other: OUT (default ./out), DEVICE (default rg34xxsp), MIRROR, SOURCE_DATE_EPOCH, BOOT_MB.
 #   BENCH=1  bench build for the maintainer's test units only: UART autologin as redux, Wi-Fi + SSH key
 #            imported from BOOT/reduxos on every boot (image/bench/). Never a release image.
@@ -246,7 +246,7 @@ if [ -n "${DRASTIC_TGZ:-}" ]; then
 		cp -a "$d/drastic/drastic_aarch64/." "$R/opt/drastic/" && rm -rf "$d"
 	install -D -m 0644 "$IMG_HERE/drastic/drastic.cfg" "$R/opt/drastic/config/drastic.cfg"
 	chown -R 0:0 "$R/opt/drastic"; chmod -R go-w "$R/opt/drastic"
-	echo "injected DraStic (private build)"
+	echo "injected DraStic"
 fi
 
 ch dpkg-query -W -f='${Package}\t${Version}\t${Installed-Size}\n' > "$R/root/manifest.tsv"
