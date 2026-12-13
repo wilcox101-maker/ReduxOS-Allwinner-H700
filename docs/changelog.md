@@ -7,6 +7,22 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Hardware bring-up from the hardware reference, 2026-12-13
+Each change follows a design in [`hardware/`](hardware/README.md) and cites its source there. Built and desk-checked
+locally (DTBs schema-checked, u-boot built, kernel config checked); not run on a device.
+- CPU voltages: the owner's chip (fuse 0x6C00, upstream grade `speed5`) now runs the stock b1 table: 1008/1104/1200/1416
+  MHz at 950/1000/1050/1150 mV instead of upstream's 900/950/1020/1100 mV, and 936 MHz is offered as stock does
+  (`sun50i-h700-redux-cpu-opp.dtsi`; [h700-soc.md](hardware/h700-soc.md) S1). Other grades are unchanged.
+- RTL8821CS power-up in the u-boot SPL, every boot (`uboot/patches/0002`): BT_DIS# (PG19) and device-wake (PG17) held
+  low, ALDO4 1.8 V, then Realtek's UART power-on sequence on CLDO4 (on, off 500 ms, on 3.3 V; datasheet 7.5.2). Replaces
+  the PREBOOT `gpio clear PG19`, which ran after the rail had already ramped ([rtl8821cs.md](hardware/rtl8821cs.md) S1).
+- Power key: the SPL writes AXP717 REG26 = 0x16 and REG22 long press = power off, the values stock writes (1 s on, 1.5 s
+  long, 6 s forced off). Before, these kept whatever the last OS left ([axp717-pmic.md](hardware/axp717-pmic.md)).
+- Wi-Fi in suspend: `keep-power-in-suspend` on `mmc1`, as the stock DT has, so rtw88 no longer aborts suspend with -22.
+  The `system-sleep` hook that unloaded rtw88 is removed ([rtl8821cs.md](hardware/rtl8821cs.md) S2).
+- Serial SysRq off (`# CONFIG_MAGIC_SYSRQ_SERIAL is not set`): noise on the debug RX wire can no longer run SysRq
+  commands ([uarts.md](hardware/uarts.md) U2).
+
 ## PortMaster runtimes, 2026-12-12
 - Ports that need a runtime (Godot, Mono and others ship as `.squashfs` in PortMaster's `libs/`) call `mount`, which
   the unprivileged player can't do. `redux-launch` now puts `/usr/local/libexec/reduxos-pm-bin` first in `PATH`
