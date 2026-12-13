@@ -10,4 +10,7 @@ The maintainer, `wilcox101-maker`, owns the project. Authoritative rules are in 
 - **Never write to a card or a device** from a tool; card-writing is a manual, deliberate step.
 - Security defaults (per-unit credentials, firewall-on, least privilege) are not to be regressed.
 - Every claim states whether it was checked on hardware (`[V]`) or is desk-only.
+- **Source first (maintainer, 2026-12-13):** before any test, bench row, fix or design choice, read the primary source
+  (stock firmware decomp, Allwinner BSP, datasheets, upstream/mainline code) and check how other H700/H616 projects
+  (ROCKNIX, Knulli, muOS, Armbian) solved it; cite both. No guess-testing: every bench row states its **Source basis**.
 - **The maintainer decides:** licence, rule-file changes, device writes, security calls, and anything irreversible or unclear.
