@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 /*
- * CPU OPP table for the ReduxOS RG34XX-SP tree. DRAFT, NOT BOOTED.
+ * CPU OPP table for the ReduxOS RG34XX-SP tree. Desk-checked, not yet booted with these voltages.
  *
  * The reference table is ROCKNIX's H700 table: upstream sun50i-h616-cpu-opp.dtsi (included by the
  * upstream RG35XX trees this board tree builds on) with the changes of two ROCKNIX patches, tag
@@ -13,9 +13,15 @@
  *   - mark 1512 MHz turbo-mode: cpufreq treats it as a boost frequency, and boost is off unless
  *     userspace enables it (/sys/devices/system/cpu/cpufreq/boost);
  *   - mark 480 MHz as the suspend OPP.
- * Condition: ROCKNIX's top-step voltages (1416 MHz at 1.10 V) are below the vendor's (1.15-1.16 V);
- * a stress test on the device must pass before release, else that step is raised to the vendor's
- * voltage for the grade. The critical trip is not changed by this file.
+ * Stock voltages (owner's chip: fuse 0x6C00 -> upstream grade speed5; the stock V1.0.6 kernel runs the
+ * same fuse as bin b1). Upstream's speed5 voltages are below stock b1 at 1008/1104/1200/1416 MHz, and
+ * the hard rule is never to undervolt relative to stock. The overrides below set speed5 to the stock
+ * b1 table exactly and offer 936 MHz as stock does. Only -speed5 properties change, and the OPP core
+ * reads opp-microvolt-speed5 before opp-microvolt (drivers/opp/of.c), so grades 0-4 are untouched.
+ * Source and derivation: docs/hardware/h700-soc.md, Solutions S1 (stock kernel disassembly; mainline
+ * sun50i-h616-cpu-opp.dtsi and drivers/cpufreq/sun50i-cpufreq-nvmem.c at the pinned kernel).
+ * Resulting speed5 table: 480/720/936 @ 900 mV, 1008 @ 950, 1104 @ 1000, 1200 @ 1050, 1320 @ 1100,
+ * 1416 @ 1150, 1512 @ 1160 (turbo). The critical trip is not changed by this file.
  */
 
 &cpu_opp_table {
@@ -25,8 +31,28 @@
 		opp-suspend;
 	};
 
+	opp-936000000 {
+		opp-supported-hw = <0x2d>;	/* upstream 0x0d; stock b1 offers 936 MHz */
+	};
+
+	opp-1008000000 {
+		opp-microvolt-speed5 = <950000>;	/* upstream 900000 */
+	};
+
+	opp-1104000000 {
+		opp-microvolt-speed5 = <1000000>;	/* upstream 950000 */
+	};
+
+	opp-1200000000 {
+		opp-microvolt-speed5 = <1050000>;	/* upstream 1020000 */
+	};
+
 	opp-1320000000 {
 		opp-supported-hw = <0x3d>;
+	};
+
+	opp-1416000000 {
+		opp-microvolt-speed5 = <1150000>;	/* upstream opp-microvolt 1100000 for all grades */
 	};
 
 	opp-1512000000 {
