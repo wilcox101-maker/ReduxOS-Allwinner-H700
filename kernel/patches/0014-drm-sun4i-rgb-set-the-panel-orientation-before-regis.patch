@@ -1,0 +1,50 @@
+From a252655f5fb44881d2cd5593892f718713c923db Mon Sep 17 00:00:00 2001
+From: Redux_Kernel_Research <redux@invalid>
+Date: Sun, 13 Dec 2026 14:39:00 +0000
+Subject: [PATCH] drm/sun4i: rgb: set the panel orientation before registration
+
+sun4i_rgb creates its connector without the panel orientation
+property. Panels that report an orientation (panel-mipi, panel-simple
+and others) then call drm_connector_set_panel_orientation() from their
+.get_modes(), which runs after drm_dev_register(). Creating the enum
+property on a registered device trips the WARN in
+drm_mode_object_add() and drm_object_attach_property().
+
+Seen on an Anbernic RG34XX-SP (H700, RGB panel driven by panel-mipi)
+on every boot: WARNING drm_mode_object.c:46 and :246 from
+panel_mipi_get_modes() -> drm_connector_set_panel_orientation().
+
+Set the orientation from the panel right after drm_connector_init(),
+as drm_panel_bridge's attach and drm_bridge_connector_init() already
+do. The later call from .get_modes() then sees the property set and
+returns early.
+
+Draft for the ReduxOS project, compile-tested only.
+
+This patch was drafted with an AI coding assistant (Claude).
+---
+ drivers/gpu/drm/sun4i/sun4i_rgb.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/gpu/drm/sun4i/sun4i_rgb.c b/drivers/gpu/drm/sun4i/sun4i_rgb.c
+index 94fda035a..6d73fdbf0 100644
+--- a/drivers/gpu/drm/sun4i/sun4i_rgb.c
++++ b/drivers/gpu/drm/sun4i/sun4i_rgb.c
+@@ -245,6 +245,14 @@ int sun4i_rgb_init(struct drm_device *drm, struct sun4i_tcon *tcon)
+ 			goto err_cleanup_connector;
+ 		}
+ 
++		/*
++		 * Create the panel orientation property now, before
++		 * drm_dev_register(). Panels that set it from .get_modes()
++		 * would otherwise create it on a registered device.
++		 */
++		drm_connector_set_orientation_from_panel(&rgb->connector,
++							 rgb->panel);
++
+ 		drm_connector_attach_encoder(&rgb->connector,
+ 						  &rgb->encoder);
+ 	}
+-- 
+2.43.0
+
