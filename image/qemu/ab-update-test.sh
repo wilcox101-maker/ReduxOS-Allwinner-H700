@@ -14,6 +14,7 @@
 # Everything happens to copies in a temp dir: nothing touches a card or block device. QEMU is not the H700.
 #
 # usage: sudo image/qemu/ab-update-test.sh IMAGE-ab.img [MB] [U-BOOT]  -> IMAGE-ab.ab-update.txt (+ .qemu-ab-N.log)
+# AB_STOP_AFTER=N stops after boot N and prints its in-guest report (debugging).
 # Needs OUT (the image's directory) to hold the slot image and signing key from build-ro-image.sh.
 set -euo pipefail
 IMG=$(readlink -f "${1:?usage: ab-update-test.sh IMAGE-ab.img [MB] [U-BOOT]}"); MB=${2:-1024}
@@ -74,6 +75,8 @@ boot() {	# n -> one power-on until the guest powers off or resets
 	  -drive "file=$W/bundles.img,format=raw,if=none,id=bun,readonly=on" -device virtio-blk-device,drive=bun \
 	  -netdev user,id=n0 -device virtio-net-device,netdev=n0 > "$(LOG "$1")" 2>&1 || true
 	echo "boot $1: $(ubslot "$1") $(grep -aq 'REDUXOS-AB-TEST: bad slot' "$(LOG "$1")" && echo '(bad slot reset)')"
+	# debugging: AB_STOP_AFTER=N prints boot N's report and stops there
+	[ "${AB_STOP_AFTER:-0}" = "$1" ] && { rep "$1"; exit 3; }; return 0
 }
 ubslot() { grep -a -o 'Booting slot [AB], [0-9] of [0-9] tries left' "$(LOG "$1")" | head -1; }
 rep() { sed -n 's/^.*ab-check\[[0-9]*\]: //p' "$(LOG "$1")" | tr -d '\r'; }

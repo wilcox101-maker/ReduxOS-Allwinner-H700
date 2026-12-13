@@ -13,6 +13,10 @@ bundle-formats=-plain
 
 [keyring]
 path=/etc/rauc/keyring.pem
+# Check the signer's certificate against the time the bundle was signed, not the clock: a handheld can boot with
+# no network time and its RTC unset (the QEMU test runs in 1970 and RAUC refused the bundle, "certificate is not
+# yet valid"). Reference: rauc.readthedocs.io, System Configuration File, [keyring] use-bundle-signing-time.
+use-bundle-signing-time=true
 
 # the two read-only system slots; each holds its own kernel, DTBs and boot.scr under /boot
 [slot.rootfs.0]

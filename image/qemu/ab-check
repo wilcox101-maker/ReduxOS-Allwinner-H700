@@ -33,6 +33,7 @@ case $STAGE in
 	[ "$STAGE" = 1 ] && echo "stage1" > /var/lib/reduxos/ab-probe
 	out=$(rauc install "/run/bundles/$B.raucb" 2>&1); rc=$?
 	echo "== install-$B: rc=$rc $(printf '%s' "$out" | tail -1)"
+	[ "$rc" = 0 ] || { printf '%s\n' "$out" | tail -6 | sed 's/^/   rauc: /'; journalctl -b -u rauc --no-pager -o cat | tail -8 | sed 's/^/   rauc.service: /'; }
 	echo "== env-after: $(envline)"
 	echo "== primary: $(rauc status --output-format=shell 2>/dev/null | sed -n "s/^RAUC_BOOT_PRIMARY='\(.*\)'$/\1/p")"
 	echo $((STAGE + 1)) > "$S/stage" ;;
