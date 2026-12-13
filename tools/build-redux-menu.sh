@@ -19,7 +19,7 @@
 # renders on the device.
 set -euo pipefail
 REPO=https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux
-PIN=${REDUX_MENU_PIN:-d7f24f43a9d655363001252e86878d26246874cf}   # Redux PR #335 head (main + mainline power requests, OS hotkeys)
+PIN=${REDUX_MENU_PIN:-04ff43ed3e34858797eb26126bf736f06cf631ba}   # Redux main, merge of PR #335 (mainline power requests, OS hotkeys)
 OUT=${1:-$PWD/out-menu}; WORK=${2:-$PWD/.work/redux-menu}
 mkdir -p "$OUT" "$WORK"; OUT=$(readlink -f "$OUT"); WORK=$(readlink -f "$WORK")
 T=aarch64-linux-gnu
