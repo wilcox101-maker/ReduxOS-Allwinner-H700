@@ -1,5 +1,5 @@
 # Display panel: RG34XX-SP hardware reference
-> Last checked 2026-12-13. Tags: [D] source, [V] device, [I] inference.
+> Last checked 2026-12-13 (round 2). Tags: [D] source, [V] device, [I] inference.
 
 How ReduxOS lights the panel without vendor data (the owner-made panel file) is in [`../panel.md`](../panel.md).
 This page is the hardware entry: what the panel is, how it is wired and how others drive it.
@@ -53,14 +53,15 @@ ReduxOS sets `spi-3wire` and 3.125 MHz, the same as the upstream RG35XX panel no
 | `lcd_dclk_freq` | 26 (MHz) | pixel clock |
 | `lcd_ht` / `lcd_hbp` / `lcd_hspw` | 820 / 46 / 2 | h total, back porch, sync |
 | `lcd_vt` / `lcd_vbp` / `lcd_vspw` | 536 / 20 / 5 | v total, back porch, sync |
-| `lcd_hv_clk_phase` | 1 | clock phase (BSP enum; exact meaning not checked) |
-| `lcd_hv_sync_polarity` | 3 | both syncs active high [I] (bit per sync; `gen_panel_firmware.py` states stock syncs are active high [7]) |
+| `lcd_hv_clk_phase` | 1 | BSP: "1: 90 degree"; the TCON code writes `clk_inv` 0 and `dclk_sel` 2 into TCON0_IO_POL, so data is driven on the rising edge with a DCLK phase offset [D] [23] |
+| `lcd_hv_sync_polarity` | 3 | BSP: "3: vsync active high, hsync active high"; written to IO_POL bits 24-25, the bits mainline names `VSYNC_POSITIVE`/`HSYNC_POSITIVE` [D] [23][24] |
 | `lcd_frm` | 1 | dithering on |
-| `lcd_width` / `lcd_height` | 150 / 94 | physical size field; does not match a 3.4 inch panel (71 x 48 mm), see Unknowns |
+| `lcd_width` / `lcd_height` | 150 / 94 | physical size in mm, passed to fbdev `var.width/height` [D] [23]. 150 x 94 mm is a 7.0 inch diagonal, not a 3.4 inch panel (71 x 48 mm = 3.37 inch): a copied value, cosmetic only [I] (arithmetic) |
 | `lcd_driver_name` | `fog_fj035fhd05_v1` | BSP panel driver; its table entry is named `rg34xxsp_v1` [D] [12] |
 
 Refresh: 26 MHz / (820 x 536) = 59.16 Hz [D] (arithmetic; also Redux hardware map [13]).
-If the BSP counts sync inside the back porch (its usual convention), the front porches are h 54 and v 36 [I].
+The TCON counts the sync pulse inside the back porch: H616 manual timing figure (p421) and mainline `sun4i_tcon.c` (`bp = htotal - hsync_start`, L457, L470) [D] [24][25]. So stock front porches are h 820-720-46 = 54 and v 536-480-20 = 36 [D] (arithmetic).
+So stock runs active-high syncs and rising-edge data with a phase offset; ReduxOS runs active-low syncs and falling-edge data with no offset, and changes panel register 0x23 to match (see ReduxOS today) [D].
 
 **Init and identify.** Stock u-boot (2018.05) sets PI8/9/10/14/15 as outputs, pulses reset on PI14 (1, 15 ms; 0, 50 ms;
 1, 100 ms), reads PE6 with its pull-up on, and sends one of two sequences: PE6 low gives 148 NV3052C commands
@@ -71,10 +72,15 @@ the kernel command line, and the stock kernel driver branches on it the same way
 **Backlight.** PWM0 at `lcd_pwm_freq` 50000 Hz, `lcd_pwm_pol` 1, max 255, default `lcd_backlight` 50 [D] [1] L3481.
 Userspace sets it with `/dev/disp` ioctl 0x102 (`DISP_LCD_SET_BRIGHTNESS`, screen 0, 0-255; get 0x103). The launcher
 has 8 levels (5, 10, 20, 50, 70, 140, 200, 255) on MENU+VOL [D] [14]. There is no `/sys/class/backlight` on stock [V] [13].
+Polarity: `lcd_pwm_pol 1` is passed to `pwm_set_polarity()` as `PWM_POLARITY_INVERSED`; the BSP PWM driver then sets PCR `PWM_ACT_STA` = 1 [D] [23]. In the H616 manual that means "active state is high level" (p781) [D] [24]. The mainline H616 PWM driver with normal polarity also sets the active state high [D] [17] (`0008`, `SUN8I_PWM_PCR_ACTIVE_STATE`). So stock pol 1 and our "normal" give the same waveform [D]; matches the owner's unit [V] [10].
 
 **HDMI.** Stock enables `hdmi@06000000` (`hdmi_used 1`, HDCP, CEC) as screen1 with hot-plug (`dev1_do_hpd 1`)
-[D] [1] L3437, L3533. The board has a mini HDMI port [D] [2] finding 12. Stock blocks brightness changes while HDMI is
-active [D] [14].
+[D] [1] L3437, L3533. The board has a mini HDMI port per KR [D] [2] finding 12. Stock blocks brightness changes while HDMI is
+active [D] [14]. Stock names two supplies, `hdmi_power0 = "vcc-hdmi"` and `hdmi_power1 = "vdd-hdmi"` (L3535), but no
+regulator in the stock DT carries those names (all are `axp2202-*`), and there is no HDMI pin group [D] [1]. The H616 can mux
+HDMI_SCL/SDA/CEC on PI0/PI1/PI2 (function 5) [D] [24]; on this board those pins drive the stick mux, so DDC/HPD must use the
+SoC's dedicated HDMI balls [I] (from the pin conflict). ROCKNIX declares `hdmi-connector` `type = "d"` (micro) for the shared
+RG35XX tree and leaves `hvcc-supply` commented out [D] [17] (`0002` patch 20).
 
 ## How other projects handle it
 | Project | How the panel is driven | Source, date read |
@@ -83,7 +89,7 @@ active [D] [14].
 | ROCKNIX | Carries kikuchan's generic driver (series 937983, `0110`), the H616 display patches (`0002`), H616 PWM (`0008`) and `pwm-backlight` at 40000 ns = 25 kHz (`0010`). `rg34xx-sp.dts` overrides the panel to `anbernic,rg34xx-sp-panel`, a separate `-v2-panel.dts` uses `anbernic,rg34xx-sp-v2-panel`; it ships both `.panel` files. Enables HDMI from the shared RG35XX tree. Extra fixes: RGB connector typed as DSI (`0155`), display gated across suspend (`0161`), LCD0 pads released while the panel is off (`0162`) [D]. On the owner's unit the original-panel tree worked first time and brightness worked [V] [15]. | ROCKNIX/distribution `19d2594`, 2026-12-11 |
 | Batocera | Same patch stack as ROCKNIX (`linux_patches/0002`, `0010`, `0110`, `0111`), the same two RG34XX-SP DTs, `.panel` files in `fsoverlay/lib/firmware/panels/`, `CONFIG_DRM_PANEL_MIPI=y` [D]. | batocera.linux `d40424c`, 2026-12-11 |
 | Knulli | Uses the vendor 4.9.170 BSP kernel (`linux-sunxi64-legacy.config`, modules under `4.9.170`), so the stock `disp`/`lcd0` path and stock u-boot panel detection apply [I] (from the kernel config and module tree). | knulli-cfw/distribution `ab3a680`, 2026-06-16 |
-| muOS | Runs on the stock kernel. Device config `rg34xx-sp`: 720x480, `refresh 60.004`, `/dev/fb0`, HDMI state from `/sys/class/extcon/hdmi/cable.0/state`. Brightness: `setbl` through `/sys/kernel/debug/dispdbg` (or a sysfs backlight if present) [D]. The 60.004 Hz figure differs from the stock DT's 59.16 Hz; source not checked. | MustardOS/internal `f2665cd`, 2026-12-13 |
+| muOS | Runs on the stock kernel. Device config `rg34xx-sp`: 720x480, `refresh 60.004`, `/dev/fb0`, HDMI state from `/sys/class/extcon/hdmi/cable.0/state`. Brightness: `setbl` through `/sys/kernel/debug/dispdbg` (or a sysfs backlight if present) [D]. The value changed from 59.968 to 60.004 in commit `1aa09c80` (2026-11-17, "Update H700 device packages"); sibling devices carry other near-60 values (RG35XX-SP 60.024), so they look measured per device [I]. No commit text explains them. | MustardOS/internal `f2665cd`, 2026-12-13 |
 
 ## ReduxOS today
 - DT: [`sun50i-h700-redux-display.dtsi`](../../kernel/dts/sun50i-h700-redux-display.dtsi) wires mixer0, TCON TOP, TCON0,
@@ -105,22 +111,24 @@ active [D] [14].
 - On the owner's V2.0 unit [V] [10][11]: PE6=0, `-redux-panel.dtb`; 562-byte panel file installed, `panel-mipi` bound,
   mode 720x480@60, Display ID `305201`; backlight writes 0-255 work (0 = off), `root:video 664`.
 - Known issues [V]: a non-fatal WARN at boot from `panel_mipi_get_modes` calling `drm_connector_set_panel_orientation`
-  after the connector is registered (drm_mode_object.c:46, :246) [11][16]. The panel stays lit in s2idle suspend
+  after the connector is registered (drm_mode_object.c:46, :246) [11][16]. Cause [D]: the DRM core says drivers should call
+  `drm_connector_set_orientation_from_panel()` before `drm_dev_register()` [26] L3399; mainline `sun4i_rgb.c` creates its
+  connector (L240) and only calls `drm_panel_get_modes()` (L56), never that helper [25]. So panel-mipi falls back to setting
+  orientation in `get_modes` (its own comment: "TODO: Remove once all drm drivers call drm_connector_set_orientation_from_panel()")
+  [22], after registration. The orientation comes from the panel file's `rotation` field [22]. The fix point is sun4i_rgb
+  (no code change made here). The panel stays lit in s2idle suspend
   because nothing blanks it [10]. HDMI is out of scope for 1.0 ([`../roadmap.md`](../roadmap.md)).
 
 ## Unknowns
-Source avenues only (owner, 2026-12-13). "Exhausted" lists what this page already read.
+Source avenues only (owner, 2026-12-13). Closed in round 2 and moved into the body: clock phase and sync polarity, PWM
+polarity, the 150/94 field, the orientation WARN cause.
 | Unknown | Why it matters | How to settle it (source avenues) |
 |---|---|---|
-| Controller on PE6-high units (GC9703 family, a sibling, or the 2025 `old` panel) | Sending the wrong sequence breaks "never drive an unidentified panel" | Exhausted: GC9703C datasheet (DSI-only, p5), public GC9703 init code (via K9), ROCKNIX/Batocera DTs (name only, no ID). Open: search for an RGB-interface GC97xx datasheet; ROCKNIX/Knulli/muOS issue trackers and forum logs for a `MIPI Display ID` line from a v2-panel unit (panel-mipi prints it [22]); board/flex photos in teardown posts |
-| Which ID a GC9703 RGB part returns on 04h | Would let detection rest on an ID, not only PE6 | Exhausted: GC9703C p51 (ID2 = 97h, DSI part). Open: same community logs as above |
-| Meaning of stock `lcd_hv_clk_phase 1` and `lcd_hv_sync_polarity 3` | Confirms stock edge and polarity vs our DE-high, falling-edge, active-low mode | Open: BSP `disp2` TCON code in the stock kernel decomp (Ghidra, `tcon` HV set-up); Allwinner BSP sources for sun50iw9 on GitHub; H616 manual TCON LCD chapter (HV_CTL, IO_POL registers) |
-| Meaning of stock `lcd_pwm_pol 1` vs our "normal" polarity | Inverted brightness if wrong | Open: BSP `sunxi-pwm` and `disp_lcd` code in the decomp; H616 manual PWM chapter (PCR active-state bit). Our setting works on the owner's unit [V] [10] |
-| Why 25 kHz on mainline vs 50 kHz stock | Whine, low-level linearity | Exhausted: ROCKNIX `0010` (25 kHz, no reason given). Open: ROCKNIX commit history and PR discussion for `0010`; H616 PWM clock limits in the manual |
-| `lcd_width/height` 150/94 in stock DT | Physical size reported to userspace | Open: other Anbernic H700 stock DTs (RG35XX-SP, RG34XX) to see if the value is copied; panel module markings in teardown photos |
-| 59.16 Hz (stock) vs 60.0 Hz (ours) vs muOS 60.004 Hz | Audio/video sync in emulators | Exhausted: stock DT, our panel file, muOS device config. Open: muOS history for `screen/refresh` (where 60.004 came from); stock kernel decomp, whether the panel driver changes timing at run time |
-| Orientation WARN root cause | Log noise; a later kernel may make it an error | Exhausted: bench trace [11]. Open: compare series 937983 `get_modes` with mainline panel drivers that call `drm_connector_set_panel_orientation` in `get_modes`; check whether ROCKNIX `0155` (connector type) changes it |
-| Mini HDMI wiring (HPD, DDC, 5 V, power rails `vcc-hdmi`/`vdd-hdmi`) | Needed before any HDMI work | Open: stock DT pin groups and regulator map; ROCKNIX `0002` patch 20 (HDMI connector); H616 manual HDMI chapter |
+| Controller on PE6-high units (GC9703 family, a sibling, or the 2025 `old` panel) | Sending the wrong sequence breaks "never drive an unidentified panel" | Exhausted: GC9703C datasheet (DSI-only, p5); GalaxyCore RGB/SPI sibling GC9503NP V1.7 (uses F0h unlock, not D7h: a different family) [21]; web search for an RGB GC9703 datasheet (none); web search for a v2-panel `MIPI Display ID` log (none); ROCKNIX/Batocera DTs (name only). Open: ROCKNIX git history and PR that added `rg34xx-sp-v2-panel` (may quote a log or flex marking); teardown photos of a 2026 unit's flex |
+| Which ID a GC9703 RGB part returns on 04h | Would let detection rest on an ID, not only PE6 | Exhausted: GC9703C p51 (ID2 = 97h, DSI part), searches above. Open: same ROCKNIX PR history. Otherwise needs a device check (only after the source avenues above are reported exhausted) |
+| Why mainline-based distros use 25 kHz, not stock 50 kHz | Whine, low-level linearity | Exhausted: ROCKNIX `0010` header (Philippe Simons, 2025-01-23; no reason given); upstream RG35XX series uses `gpio-backlight`, no PWM rate (dri-devel 2025-05 V9 23/24, linux-arm-kernel 2025-02 8/8) [27]; H616 PWM series cover letters v4/v6 on patchew (no backlight rate). Open: ROCKNIX Discord/PR discussion for `0010` (not indexed) |
+| 59.16 Hz (stock DT) vs 60.0 Hz (ours) vs muOS 60.004 Hz | Audio/video sync in emulators | Exhausted: stock DT, Redux stock-kernel-ghidra.md (same DT values, "about 59.2 Hz"), our panel file, muOS history (no rationale). Open: BSP `lcd_clk_config` / `cal_real_frame_period` in `disp_lcd.c` [23] and the stock kernel decomp, to see whether the real DCLK differs from 26 MHz |
+| Mini HDMI wiring (HPD, DDC, CEC balls, 5 V switch, `vcc-hdmi`/`vdd-hdmi` rails) | Needed before any HDMI work | Exhausted: stock DT (supply names only, no pins, no matching regulators), H616 user manual pin mux (PI0-2 conflict), ROCKNIX `0002` (connector `type "d"`, supply commented out). Open: H616 datasheet ball list for dedicated HDMI pins (linux-sunxi.org returns 521; find a mirror); RG34XX-SP teardown photos for the port type (mini vs micro); Anbernic product page |
 
 ## Sources
 1. Stock DT (202505, decompiled): /home/user/Anbernic_RG34XXSP_Redux/reference/stock-202505/board.dts, lines cited as L<n>.
@@ -147,7 +155,12 @@ Source avenues only (owner, 2026-12-13). "Exhausted" lists what this page alread
 18. Batocera: https://github.com/batocera-linux/batocera.linux/tree/d40424cb744e618d03e890284c3802feeca4823f/board/batocera/allwinner/h700
 19. Knulli: https://github.com/knulli-cfw/distribution/tree/ab3a6809286b3cff1648fb8c96a0200bc869beb6/board/batocera/allwinner/h700
 20. muOS: https://github.com/MustardOS/internal/tree/f2665cd6a17afcdf50ebae39b600eeb8cb9b4b24/device/rg34xx-sp/config/screen and `script/var/display.sh`
-21. Datasheets: NV3052C https://focuslcds.com/wp-content/uploads/Drivers/NV3052C.pdf; NV3052CGRB
+21. Datasheets (GC9503NP sibling: https://dl.espressif.com/dl/schematics/GC9503NP_DataSheet_V1.7.pdf): NV3052C https://focuslcds.com/wp-content/uploads/Drivers/NV3052C.pdf; NV3052CGRB
     https://www.lcd-module.de/fileadmin/eng/pdf/zubehoer/NV3052CGRB-Datasheet-V01.pdf; GC9703C
     https://focuslcds.com/wp-content/uploads/Drivers/GC9703C.pdf
 22. ROCKNIX `0110` (kikuchan panel-mipi, series 937983 v2): `panel_mipi_read_display_id()` reads DCS 04h after reset and before the init sequence, https://github.com/ROCKNIX/distribution/blob/19d2594377f2a5bc529918278f33d40edf2c2c62/projects/ROCKNIX/devices/H700/patches/linux/0110-v2_20250226_kikuchan98_drm_panel_add_generic_mipi_panel_driver.patch
+23. Allwinner BSP 4.9 for sun50iw9 (Orange Pi mirror, branch `orange-pi-4.9-sun50iw9`): `disp2/disp/de/lowlevel_v2x/de_lcd.c` L999-1018 (IO_POL), `de_lcd_type.h` L234 (`tcon0_io_pol` bit fields), `include/video/sunxi_display2.h` L754-760 (clk_phase, sync_polarity enums), `disp2/disp/de/disp_lcd.c` L118, L2325, L2595, `disp2/disp/disp_sys_intf.c` L629, `drivers/pwm/pwm-sunxi-new.c` L182: https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-4.9-sun50iw9/drivers/video/fbdev/sunxi/disp2
+24. H616 user manual V1.0 (mirror https://scs.stanford.edu/~zyedidia/docs/allwinner/h616.pdf): TCON timing figure p421, TV_IO_POL p426, PWM active state p781, PI0-PI2 function 5 HDMI_SCL/SDA/CEC (table 9-19, p692).
+25. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/gpu/drm/sun4i/sun4i_tcon.c#L457 and `sun4i_tcon.h` L114-119; https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/gpu/drm/sun4i/sun4i_rgb.c#L240
+26. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/gpu/drm/drm_connector.c#L3399
+27. https://lists.freedesktop.org/archives/dri-devel/2025-May/505166.html and https://lists.infradead.org/pipermail/linux-arm-kernel/2025-February/1001438.html
