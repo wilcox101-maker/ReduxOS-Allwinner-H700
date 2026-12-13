@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Applies the saved device settings (CPU governor, sleep on/off, timezone) at every boot, like ROCKNIX's autostart
+# scripts (008-perfmode, 009-sleepmode). Store: /var/lib/reduxos/settings.cfg. Change with: sudo reduxos-settings set ...
+[Unit]
+Description=ReduxOS device settings
+After=local-fs.target systemd-tmpfiles-setup.service systemd-modules-load.service systemd-udev-trigger.service
+Before=systemd-logind.service getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/reduxos-settings apply
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

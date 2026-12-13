@@ -16,7 +16,7 @@ also read by `redux-scan-roms` and `redux-bios-check`. One row per system, tab-s
 |---|---|
 | `folder` | Folder under `/roms` (common H700 card layout). Also the **system id** the menu passes to `redux-run`. |
 | `label` | Name shown to the player |
-| `core` | Runner, one of: libretro core basename (`mgba` → `mgba_libretro.so`) · `redux_exec` (ports/apps via `redux-launch`) · `app:<name>` (standalone emulator, run as `/usr/share/reduxos/runners/<name> ROM`) · `via:portmaster` · `todo:<core>` · `unsupported` |
+| `core` | Runner, one of: libretro core basename (`mgba` → `mgba_libretro.so`), or fallbacks `a|b` (first installed wins; `--list` names `a` when none is) · `redux_exec` (ports/apps via `redux-launch`) · `app:<name>` (standalone emulator, run as `/usr/share/reduxos/runners/<name> ROM`) · `via:portmaster` · `todo:<core>` · `unsupported` |
 | `bios` | Required BIOS filenames in `/roms/bios`, `;`-separated, `-` none. `opt:a;b` = any one of them helps but the core runs without (PS1: `pcsx_rearmed`'s built-in BIOS) |
 | `exts` | Accepted extensions, `;`-separated |
 
@@ -52,4 +52,4 @@ Desk test: [`tests/test-session-loop.sh`](../tests/test-session-loop.sh). **Desk
 
 ## What waits on distro decisions
 Final core set (rows change, the contract doesn't) · standalone DraStic/PPSSPP packages and runners · PortMaster
-integration beyond `redux_exec` · the OSK session (cage/seatd) · panel/display layer.
+device rows in [portmaster.md](portmaster.md) · panel/display layer.

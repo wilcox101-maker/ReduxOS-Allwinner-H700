@@ -5,11 +5,13 @@
  * The vendor firmware runs 420/456/504/552/600 MHz at 0.90 V and 648 MHz at 0.96 V. Upstream feeds
  * the GPU from DCDC2 ("vdd-gpu-sys", fixed 0.94 V), a rail SHARED with the system logic.
  *
- * Policy here:
- *  - DCDC2 stays fixed at upstream's 0.94 V. We never lower the system rail below that.
- *  - 420-600 MHz run at 0.94 V: at or above the vendor's 0.90 V, so no undervolting.
- *  - 648 MHz is LEFT OUT: enabling it means raising the shared rail to 0.96 V. Add it only after
- *    measuring DCDC2 under the vendor firmware while a game runs.
+ * Policy here (docs/hardware/h700-soc.md S2):
+ *  - DCDC2 stays fixed at 0.94 V: stock boot0's value for this chip's fuse. The stock kernel has no GPU
+ *    supply, so its 0.90/0.96 V entries never act on a regulator and stock really runs every OPP,
+ *    648 MHz included, at 0.94 V. We never lower the shared system rail below that.
+ *  - 420-648 MHz all at 0.94 V, as stock. ROCKNIX's table (patch 0007) drops the rail to 0.90 V for
+ *    420-600 MHz; not taken. The user can cap the GPU at 600 MHz with
+ *    `reduxos-settings set system.gpumaxfreq 600000000` (ROCKNIX's GPU overclock toggle, reversed).
  */
 
 / {
@@ -38,6 +40,11 @@
 
 		opp-600000000 {
 			opp-hz = /bits/ 64 <600000000>;
+			opp-microvolt = <940000>;
+		};
+
+		opp-648000000 {
+			opp-hz = /bits/ 64 <648000000>;
 			opp-microvolt = <940000>;
 		};
 	};
