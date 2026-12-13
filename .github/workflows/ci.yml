@@ -94,11 +94,12 @@ jobs:
       - name: Build source-built cores (PS1, N64, PSP)
         if: steps.lrcache.outputs.cache-hit != 'true'
         run: ./tools/build-libretro-cores.sh -o "$ART/lr-cores" -w "$RUNNER_TEMP/lr" $(grep -v '^#' tools/image-cores.txt)
-      - name: Build launcher core + OSK pointer, fetch PortMaster
+      - name: Build launcher core, OSK pointer, Redux menu; fetch PortMaster
         run: |
           ./tools/build-redux-exec-core.sh "$ART/cores"
           cp -a "$ART/lr-cores/." "$ART/cores/"
           ./tools/build-osk-pointer.sh "$ART/osk"
+          ./tools/build-redux-menu.sh "$ART/menu" "$RUNNER_TEMP/menu"
           ./tools/fetch-portmaster.sh "$ART/portmaster"
 
       - name: Build image (CI profile — injected components only, never committed)
@@ -106,6 +107,7 @@ jobs:
           deb=$(ls "$ART"/retroarch/reduxos-retroarch_*_arm64.deb)
           sudo OUT="$OUT" SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
             RETROARCH_DEB="$deb" CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
+            REDUX_MENU_DEB="$(ls "$ART"/menu/reduxos-menu_*_arm64.deb)" \
             PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" ./image/build-image.sh --ci
 
       - name: Hardening + licence checks
