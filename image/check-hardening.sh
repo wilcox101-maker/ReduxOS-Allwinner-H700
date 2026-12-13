@@ -84,8 +84,8 @@ t "hci_uart not auto-loaded" grep -qx 'blacklist hci_uart' "$R/etc/modprobe.d/re
 t "BT start gate present and enabled" bash -c "test -x '$R/usr/local/sbin/reduxos-bt-start' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-bt-start.service'"
 t "no BT re-bind watchdog or softdep left" bash -c "! test -e '$R/usr/local/sbin/reduxos-bt-retry' && ! test -e '$R/etc/modprobe.d/reduxos-bt-after-wifi.conf'"
 
-echo "== rtw88 deep LPS off (h2c flood with BT, bench 6/7)"
-t "rtw88_core disable_lps_deep=y" grep -qx 'options rtw88_core disable_lps_deep=y' "$R/etc/modprobe.d/reduxos-rtw88-lps.conf"
+echo "== rtw88 deep LPS left on: the h2c flood is fixed in the kernel (patch 0015), not masked by a module option"
+t "no disable_lps_deep option" bash -c "! grep -rqs 'disable_lps_deep' '$R/etc/modprobe.d'"
 
 echo "== system files owned by root (bench 8 card: the CI runner's uid 1001 is redux on the device)"
 t "nothing in /etc or /usr owned by a non-root uid" bash -c "! find '$R/etc' '$R/usr' -xdev ! -uid 0 -print -quit | grep -q ."

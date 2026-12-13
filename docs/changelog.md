@@ -7,6 +7,15 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Wi-Fi/Bluetooth coexistence, 2026-12-13 (desk only)
+- **h2c flood fixed at the cause, not masked.** Kernel patch 0015 (rtw88): the C2H handler, the coex delayed works,
+  the watchdog's traffic-change coex run and the forced-LPS-off TDMA command now leave deep power save before they
+  touch the chip, as every mac80211 callback already does; deep power save is not entered while an H2C mailbox is
+  still busy. The `disable_lps_deep=y` module option (#68) is removed. Root cause and sources:
+  [hardware/rtl8821cs.md S3](hardware/rtl8821cs.md#s3-h2c-flood-with-bluetooth-connected).
+- `CONFIG_RTW88_DEBUGFS=y` so the bench probe can read `coex_info`.
+- Wi-Fi drops while BT pages (S5) and the first-connect failure (S6): sourced hypotheses, bench 10 rows; no change yet.
+
 ## PortMaster runtimes, 2026-12-12
 - Ports that need a runtime (Godot, Mono and others ship as `.squashfs` in PortMaster's `libs/`) call `mount`, which
   the unprivileged player can't do. `redux-launch` now puts `/usr/local/libexec/reduxos-pm-bin` first in `PATH`
