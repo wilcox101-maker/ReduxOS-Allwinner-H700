@@ -143,6 +143,8 @@ jobs:
           cp -a "$ART/lr-cores/." "$ART/cores/"
           ./tools/build-osk-pointer.sh "$ART/osk"
           ./tools/fetch-portmaster.sh "$ART/portmaster"
+          # DraStic: closed source; in every device build for now (the maintainer, 2026-12-13)
+          ./tools/fetch-drastic.sh "$ART/drastic"
       - name: Build the device image (${{ matrix.dram }})
         if: steps.want.outputs.go == '1'
         run: |
@@ -152,7 +154,7 @@ jobs:
           sudo OUT="$OUT" BENCH="${{ inputs.bench && 1 || 0 }}" SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" KERNEL_DEB="$(readlink -f "$deb")" \
             UBOOT_BIN="$(readlink -f "$ub")" RETROARCH_DEB="$(ls "$ART"/retroarch/reduxos-retroarch_*_arm64.deb)" \
             CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
-            PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" ./image/build-image.sh --dram ${{ matrix.dram }}
+            PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" ./image/build-image.sh --dram ${{ matrix.dram }}
       - name: Hardening + licence checks
         if: steps.want.outputs.go == '1'
         run: |

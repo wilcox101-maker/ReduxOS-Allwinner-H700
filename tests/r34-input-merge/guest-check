@@ -1,0 +1,43 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# tests/r34-input-merge guest side: sources are QEMU's virtio keyboard + tablet (real, non-virtual devices, which udevmon
+# matches; it skips uinput-made ones). The host sends events over QMP after R34READY.
+python3 - <<'PY'
+import os, struct, time, glob, fcntl, select
+EVIOCGNAME = lambda n: (2 << 30) | (n << 16) | (ord('E') << 8) | 0x06
+def name(p):
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK); b = bytearray(128); fcntl.ioctl(fd, EVIOCGNAME(128), b); os.close(fd); return b.split(b'\0')[0].decode()
+    except OSError: return None
+def find(n):
+    for _ in range(300):
+        for p in sorted(glob.glob('/dev/input/event*')):
+            if name(p) == n: return p
+        time.sleep(0.1)
+F = 'llHHi'; SZ = struct.calcsize(F)
+def drain(fd, secs):
+    out = []; end = time.time() + secs
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try: data = os.read(fd, SZ * 64)
+            except BlockingIOError: continue
+            out += [struct.unpack(F, data[i:i+SZ])[2:] for i in range(0, len(data) - SZ + 1, SZ)]
+    return out
+c, k, t = find('ReduxOS Gamepad'), find('QEMU Virtio Keyboard'), find('QEMU Virtio Tablet')
+print("== r34-device: combined=%s keys=%s tablet=%s" % (c, k, t), flush=True)
+EVIOCGBIT = lambda ev, n: (2 << 30) | (n << 16) | (ord('E') << 8) | (0x20 + ev)
+fd = os.open(c, os.O_RDONLY | os.O_NONBLOCK)
+kb = bytearray(96); fcntl.ioctl(fd, EVIOCGBIT(1, 96), kb); ab = bytearray(8); fcntl.ioctl(fd, EVIOCGBIT(3, 8), ab)
+keys = [i for i in range(0, 0x300) if kb[i // 8] >> (i % 8) & 1]; axes = [i for i in range(64) if ab[i // 8] >> (i % 8) & 1]
+pad = [0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x138, 0x139, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e, 0x220, 0x221, 0x222, 0x223]
+print("== r34-caps: %s keys=%d (RG34XX-SP pad set %s) axes=%s" % ("ok" if keys == [30] + pad and axes == [0, 1, 3, 4] else "FAIL", len(keys), "exact" if [k for k in keys if k != 30] == pad else "DIFFERS", axes), flush=True)
+kfd = os.open(k, os.O_RDONLY | os.O_NONBLOCK); tfd = os.open(t, os.O_RDONLY | os.O_NONBLOCK)
+time.sleep(2); drain(fd, 0.3)
+print("R34READY", flush=True)
+got = drain(fd, 12); raw = drain(kfd, 0.1) + drain(tfd, 0.1)
+keys = [g for g in got if g[0] == 1]; absv = [g for g in got if g[0] == 3]
+print("== r34-button: %s %s" % ("ok" if (1, 30, 1) in got and (1, 30, 0) in got else "FAIL", keys), flush=True)
+print("== r34-sticks: %s %s" % ("ok" if any(g[1] == 0 for g in absv) and any(g[1] == 1 for g in absv) else "FAIL", absv[:6]), flush=True)
+print("== r34-grabbed: %s raw readers saw %d events" % ("ok" if not raw else "FAIL", len(raw)), flush=True)
+PY

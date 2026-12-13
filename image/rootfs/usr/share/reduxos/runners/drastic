@@ -1,0 +1,40 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# runners/drastic ROM — the NDS runner (systems.tsv core "app:drastic", launch contract). Runs as the player.
+# With DraStic in the image (/opt/drastic, private builds only, tools/fetch-drastic.sh) it runs DraStic the way
+# ROCKNIX's start_drastic.sh does: a per-user copy of its folder (DraStic reads drastic.cfg, system/, backup/
+# and savestates/ from its working directory), saves on the games card, NDS BIOS linked from /roms/bios when
+# present (DraStic has its own BIOS replacement, so none is required). Controls: ROCKNIX's H700 drastic.cfg,
+# whose joystick button numbers match the ReduxOS Gamepad (same key set). Without DraStic it falls back to
+# RetroArch's desmume core, so the NDS row always works.
+set -u
+ROM=${1:?usage: drastic ROM}
+SRC=${REDUX_DRASTIC:-/opt/drastic}
+ROMS=${REDUX_ROMS:-/roms}
+if [ ! -x "$SRC/drastic" ]; then
+  exec "${REDUX_RETROARCH:-retroarch}" -L "${REDUX_CORES:-/usr/lib/aarch64-linux-gnu/libretro}/desmume_libretro.so" "$ROM"
+fi
+D=${XDG_DATA_HOME:-$HOME/.local/share}/drastic
+mkdir -p "$D/config" "$D/system"
+# read-only program files: link (updated with the image); config: copy once (DraStic writes it)
+for f in drastic game_database.xml usrcheat.dat drastic_logo_0.raw drastic_logo_1.raw; do
+  [ -e "$SRC/$f" ] && ln -sfn "$SRC/$f" "$D/$f"
+done
+for f in "$SRC"/system/*; do [ -e "$f" ] && ln -sfn "$f" "$D/system/${f##*/}"; done
+[ -f "$D/config/drastic.cfg" ] || cp "$SRC/config/drastic.cfg" "$D/config/drastic.cfg"
+# NDS BIOS/firmware from the games card, under the names DraStic looks for
+for pair in "bios7.bin:nds_bios_arm7.bin" "bios9.bin:nds_bios_arm9.bin" "nds_bios_arm7.bin:nds_bios_arm7.bin" \
+            "nds_bios_arm9.bin:nds_bios_arm9.bin" "firmware.bin:nds_firmware.bin"; do
+  [ -f "$ROMS/bios/${pair%%:*}" ] && ln -sfn "$ROMS/bios/${pair%%:*}" "$D/system/${pair#*:}"
+done
+# saves and states on the games card (like RetroArch's /roms/saves, /roms/states); local if the card is read-only
+for s in backup:saves savestates:states; do
+  t="$ROMS/${s#*:}/drastic"
+  l="$D/${s%%:*}"
+  # never remove saves: a real folder left from a read-only-card run stays (the player moves it)
+  if [ -d "$l" ] && [ ! -L "$l" ]; then continue; fi
+  if mkdir -p "$t" 2>/dev/null && [ -w "$t" ]; then ln -sfn "$t" "$l"; else rm -f "$l"; mkdir -p "$l"; fi
+done
+cd "$D" || exit 2
+export SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-kmsdrm}
+exec ./drastic "$ROM"
