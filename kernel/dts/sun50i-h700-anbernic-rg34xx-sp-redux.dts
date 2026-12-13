@@ -11,7 +11,7 @@
  *  1. Analog sticks via upstream adc-joystick + io-channel-mux (no out-of-tree driver).
  *  2. CPU OPPs: upstream's H616 table with ROCKNIX's H700 changes, 1512 MHz as boost (off by
  *     default) (sun50i-h700-redux-cpu-opp.dtsi).
- *  3. GPU OPPs 420-600 MHz on the fixed 0.94 V shared rail (sun50i-h700-redux-gpu-opp.dtsi).
+ *  3. GPU OPPs 420-648 MHz on the fixed 0.94 V shared rail, as stock (sun50i-h700-redux-gpu-opp.dtsi).
  *  4. Battery charge voltage capped at the vendor's 4.10 V (upstream's RG35XX tree says 4.20 V).
  *  5. Speaker amplifier delay 100 ms, as the vendor sets it (needs kernel/patches/0002; without it
  *     the property is ignored and mainline's 700 ms applies).

@@ -12,7 +12,9 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   applies them at every boot, the way ROCKNIX's `system.cfg` and autostart scripts do. Keys: `system.cpugovernor`
   (any governor the kernel lists; it only picks among the device tree's operating points and never changes a voltage),
   `system.suspendmode` (`s2idle` or `off`; ReduxOS can only sleep in s2idle, so ROCKNIX's `mem`/`standby` are not
-  offered) and `system.timezone`. Every value is checked before it is stored or applied. Admin use for now:
+  offered), `system.gpumaxfreq` (cap the GPU, like ROCKNIX's GPU overclock toggle) and `system.timezone`.
+- GPU: 648 MHz added at the same fixed 0.94 V rail as the other GPU clocks (`docs/hardware/h700-soc.md` S2: stock runs
+  648 MHz with DCDC2 at 0.94 V on this chip). ROCKNIX's 0.90 V GPU table is not taken. Every value is checked before it is stored or applied. Admin use for now:
   `sudo reduxos-settings set system.timezone Europe/London`; menu rows come with a later request-path PR.
   Desk-tested (`tests/test-settings.sh`); not run on a device.
 

@@ -80,8 +80,8 @@ Knulli and muOS run the stock 4.9 kernel, so stock bins (round 2; not re-read th
 ## ReduxOS today
 - CPU: [`sun50i-h700-redux-cpu-opp.dtsi`](../../kernel/dts/sun50i-h700-redux-cpu-opp.dtsi): delete 1032, 1320 for speed5,
   1512 turbo, 480 suspend [D]. Voltages are upstream's, so below stock b1 (table in S1).
-- GPU: [`sun50i-h700-redux-gpu-opp.dtsi`](../../kernel/dts/sun50i-h700-redux-gpu-opp.dtsi): 420-600 MHz at 940 mV, DCDC2
-  fixed 0.94 V, no 648 MHz [D].
+- GPU: [`sun50i-h700-redux-gpu-opp.dtsi`](../../kernel/dts/sun50i-h700-redux-gpu-opp.dtsi): 420-648 MHz at 940 mV (648 added per S2, 2026-12-13), DCDC2
+  fixed 0.94 V [D].
 - Thermal: [`sun50i-h700-redux-thermal.dtsi`](../../kernel/dts/sun50i-h700-redux-thermal.dtsi): CPU critical 115 C; GPU/VE/DDR
   trips deleted [D]; on the device "No trip points found" for sensors 0, 1, 3 [V] [13] L258-260. Base layer adds the CPU
   cooling map at 70 C [D] [17]. Default thermal governor is `step_wise` (Kconfig default, not set by defconfig or our

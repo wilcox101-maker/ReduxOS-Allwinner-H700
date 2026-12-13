@@ -10,6 +10,9 @@
 # Keys:
 #   system.cpugovernor  one of the kernel's scaling_available_governors (default: kernel default, schedutil).
 #                       A governor only picks among the device tree's operating points; it never changes a voltage.
+#   system.gpumaxfreq   GPU top clock in Hz, one of the GPU's devfreq available_frequencies (default: the top OPP,
+#                       648 MHz as stock). ROCKNIX's GPU overclock toggle (quirks/platforms/H700/bin/gpu_overclock,
+#                       600 <-> 648 MHz) as a cap; every GPU OPP runs at the same 0.94 V rail, so no voltage changes.
 #   system.suspendmode  s2idle | off. ReduxOS can only sleep in s2idle (TF-A has no SYSTEM_SUSPEND:
 #                       docs/hardware/input.md, rtl8821cs.md), so ROCKNIX's mem/standby are not offered. off writes
 #                       AllowSuspend=no to /run/systemd/sleep.conf.d/ (nothing under /etc changes).
@@ -20,9 +23,10 @@ set -u
 P=${REDUXOS_ROOT:-}
 CFG=$P/var/lib/reduxos/settings.cfg
 CPUFREQ=$P/sys/devices/system/cpu/cpufreq
+GPUFREQ=$P/sys/class/devfreq/1800000.gpu
 ZONEINFO=$P/usr/share/zoneinfo
 SLEEP_DROPIN=$P/run/systemd/sleep.conf.d/60-reduxos.conf
-KEYS="system.cpugovernor system.suspendmode system.timezone"
+KEYS="system.cpugovernor system.gpumaxfreq system.suspendmode system.timezone"
 
 say() { echo "reduxos-settings: $*" >&2; }
 known() { case " $KEYS " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -50,6 +54,12 @@ ok_governor() {
 	done
 	[ "$found" = 1 ]
 }
+ok_gpufreq() {
+	case "$1" in ''|*[!0-9]*) return 1 ;; esac
+	[ -r "$GPUFREQ/available_frequencies" ] || return 1
+	case " $(cat "$GPUFREQ/available_frequencies") " in *" $1 "*) return 0 ;; esac
+	return 1
+}
 ok_suspend() { case "$1" in s2idle|off) return 0 ;; esac; return 1; }
 ok_timezone() {
 	case "$1" in ''|/*|*..*|*//*|*/|*[!A-Za-z0-9_+/-]*) return 1 ;; esac
@@ -59,6 +69,7 @@ ok_timezone() {
 check() {
 	case "$1" in
 		system.cpugovernor) ok_governor "$2" ;;
+		system.gpumaxfreq)  ok_gpufreq "$2" ;;
 		system.suspendmode) ok_suspend "$2" ;;
 		system.timezone)    ok_timezone "$2" ;;
 		*) return 1 ;;
@@ -75,6 +86,13 @@ apply_key() {
 			for pol in "$CPUFREQ"/policy*; do
 				[ -w "$pol/scaling_governor" ] && echo "$v" > "$pol/scaling_governor"
 			done ;;
+		system.gpumaxfreq)
+			[ -w "$GPUFREQ/max_freq" ] || return 0
+			if [ -z "$v" ]; then   # default: the highest listed frequency
+				v=$(tr ' ' '\n' < "$GPUFREQ/available_frequencies" | grep -E '^[0-9]+$' | sort -n | tail -n 1)
+				[ -n "$v" ] || return 0
+			fi
+			echo "$v" > "$GPUFREQ/max_freq" ;;
 		system.suspendmode)
 			if [ "$v" = off ]; then
 				mkdir -p "$(dirname "$SLEEP_DROPIN")"
