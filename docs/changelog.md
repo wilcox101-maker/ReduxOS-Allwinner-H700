@@ -7,6 +7,16 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Device settings from ROCKNIX: menu requests and turbo, 2026-12-13
+- The Redux menu can now change the root-side device settings: it writes one line `KEY=VALUE` to
+  `/run/reduxos/request/setting` and `reduxos-settings-request.path` applies it as root after the same checks as
+  `set` (moved out of the player's reach first, 256 bytes at most, known keys only, never echoed back). The answer is
+  `/run/reduxos/setting.status`. `reduxos-settings choices KEY` lists the values a menu row may offer.
+  Protocol: [settings.md](settings.md).
+- New key `system.turbo` (`on`/`off`) switches the 1512 MHz turbo OPP through `cpufreq/boost`, like ROCKNIX's
+  `turbomode`; off by default, as the device tree leaves it.
+- Desk-tested (`tests/test-settings.sh`); not run on a device.
+
 ## Device settings from ROCKNIX: settings store, 2026-12-13
 - `reduxos-settings` (root) keeps device settings in `/var/lib/reduxos/settings.cfg` and `reduxos-settings.service`
   applies them at every boot, the way ROCKNIX's `system.cfg` and autostart scripts do. Keys: `system.cpugovernor`
