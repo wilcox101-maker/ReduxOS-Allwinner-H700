@@ -11,7 +11,7 @@
  *  1. Analog sticks via upstream adc-joystick + io-channel-mux (no out-of-tree driver).
  *  2. CPU OPPs: upstream's H616 table with ROCKNIX's H700 changes, 1512 MHz as boost (off by
  *     default) (sun50i-h700-redux-cpu-opp.dtsi).
- *  3. GPU OPPs 420-600 MHz on the fixed 0.94 V shared rail (sun50i-h700-redux-gpu-opp.dtsi).
+ *  3. GPU OPPs 420-648 MHz on the fixed 0.94 V shared rail, as stock (sun50i-h700-redux-gpu-opp.dtsi).
  *  4. Battery charge voltage capped at the vendor's 4.10 V (upstream's RG35XX tree says 4.20 V).
  *  5. Speaker amplifier delay 100 ms, as the vendor sets it (needs kernel/patches/0002; without it
  *     the property is ignored and mainline's 700 ms applies).
@@ -108,6 +108,12 @@
 		gpio = <&pio 4 4 GPIO_ACTIVE_HIGH>;	/* PE4 */
 		enable-active-high;
 		regulator-always-on;
+		/*
+		 * boot-on: reg-fixed-voltage then requests PE4 high, not low-then-high, so the card
+		 * sees no microsecond power dip at probe (tf-slots.md T2; regulator/fixed.c requests
+		 * GPIOD_OUT_HIGH only with boot-on). Stock never drives PE4 at all.
+		 */
+		regulator-boot-on;
 	};
 
 	redux_gpio_mux: mux-controller {
@@ -139,6 +145,12 @@
 	vmmc-supply = <&redux_reg_vcc_tf2>;
 	vqmmc-supply = <&reg_aldo1>;
 	bus-width = <4>;
+	/*
+	 * Card detect PE22, pull-up, as the vendor's sdmmc@04022000 (cd-gpios PE22, pull 1) together with
+	 * broken-cd (polled). With a cd GPIO the polled rescan reads the pin and sends no commands to an
+	 * empty slot (tf-slots.md T4; mmc core.c mmc_rescan, slot-gpio.c mmc_gpio_get_cd).
+	 */
+	cd-gpios = <&pio 4 22 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;	/* PE22 */
 	broken-cd;
 	disable-wp;
 	cap-sd-highspeed;
@@ -147,6 +159,14 @@
 	no-mmc;
 	max-frequency = <50000000>;
 	status = "okay";
+};
+
+/*
+ * TF1 card detect PF6: add the pull-up the vendor DT sets (cd-gpios PF6, pull 1). Today PF6 is
+ * pulled up only by its reset default and u-boot (tf-slots.md T5); Linux never sets it.
+ */
+&mmc0 {
+	cd-gpios = <&pio 5 6 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;	/* PF6 */
 };
 
 /*
@@ -197,18 +217,19 @@
 };
 
 /*
- * UART pull-ups, as the vendor DT sets them (pull 1 on PH0/PH1 and on PG6-PG9; H700 research
- * docs/ghidra-w3-3-dt-diff.md, data table 3). Upstream's groups set no bias, so a pin that nothing
- * drives floats.
- *  - UART0 (PH0 TX, PH1 RX): the debug header. With no cable, or a loose RX wire, RX floats and noise
- *    reaches the console UART as characters, framing errors and breaks. Bench 6 (2026-12-10) froze with an
- *    RCU stall on CPU 0, where every ttyS0 IRQ lands, at the moment the RX wire came loose [V for the
- *    stall and the loose wire; the IRQ-storm link is not reproduced yet]. Retail units have bare pads.
- *  - UART1 (PG6 TX, PG7 RX, PG8 RTS, PG9 CTS): the RTL8821CS Bluetooth link. While hci_uart holds the
- *    controller in reset (from power-on until h5_btrtl_open(), and its 100 ms reset pulse), the
- *    controller does not drive its TX, so PG7 floats while the host sets 8E1/115200 and starts H5 SYNC.
- *    One candidate for the BT-at-boot race (bench 7: hci0 on 4 of 8 boots); desk only.
- * The internal pull is weak (~100 kOhm), so it sets an idle level and does not load a driven line.
+ * UART pin bias, as the vendor DT sets it (docs/hardware/uarts.md U1, U3). Upstream's groups set no
+ * bias, so Linux leaves whatever the boot chain or the reset default left.
+ *  - UART0 (PH0 TX, PH1 RX), the debug console: vendor `uart0@0` pull 1 (up). u-boot SPL already
+ *    pulls PH1 up (u-boot v2026.10 arch/arm/mach-sunxi/board.c L139,
+ *    sunxi_gpio_set_pull(SUNXI_GPH(1), SUNXI_GPIO_PULL_UP)); saying it here makes the
+ *    pull ours instead of the bootloader's. This is NOT a fix for the bench 6 freeze: PH1 was already
+ *    pulled up then, and no raw log of that stall exists (uarts.md). What stops RX noise from running
+ *    kernel code is CONFIG_MAGIC_SYSRQ_SERIAL=n (uarts.md U2, PR #86).
+ *  - UART1 (PG6-PG9), the RTL8821CS Bluetooth link: vendor `uart1@0` pull 1. PG_PULL0 resets with no
+ *    pull on PG6-PG9 (H616 manual p711), and BT_DIS# low disables the chip's UART too (RTL8821CS
+ *    datasheet 5.10), so without a pull RX and CTS float while Bluetooth is held off. With CTS pulled
+ *    high the host reads "not clear to send" while the chip is off.
+ * The H616 manual lists 4.7k/15k/100k pulls without a per-pin value (p694); none matters for a driven line.
  */
 &uart0_ph_pins {
 	bias-pull-up;
@@ -227,16 +248,23 @@
  * pll-periph0-2x / 36621 = 32768 Hz derived from the 24 MHz crystal, not from osc32k.
  * The H616 RTC has no external 32 kHz crystal here, so osc32k is the internal RC
  * oscillator (16 MHz / 512; the driver states 30 % accuracy, IOSC calibration aside).
- * The fan-out mux is never set by the DT, so it keeps the RTC-domain register value:
- * the reset default after a cold power-up, or whatever the last session left after a
- * warm reboot.
- * Bench 8 (2026-12-11): the BT core never answered H5 after a cold power-up (0/5),
- * with or without the rtw88 ordering (#67); warm reboots were 14/14. Candidate root cause
- * for that split; desk only until the cold-boot rows pass.
+ * Without this the fan-out mux keeps the RTC-domain register value, which survives a PMIC
+ * power-off on this board (bench 8 read 32000 Hz on cold and warm boots alike), so the rate
+ * depended on whatever OS ran last. Assigning the parent at every boot makes it ours
+ * (docs/hardware/clock-32k.md). It is not the Bluetooth cold-boot cause: bench 9 C2 read
+ * 32768 Hz and BT still failed 0/3 cold.
  */
 &wifi_pwrseq {
 	assigned-clocks = <&rtc CLK_OSC32K_FANOUT>;
 	assigned-clock-parents = <&ccu CLK_PLL_SYSTEM_32K>;
+};
+
+/*
+ * PG10 32 kHz fan-out pin: pull-up, as the vendor's `clk_losc@0` (pull 1). The H616 manual asks for a
+ * pull-up on the fan-out output (3.13.3.5.3); upstream's x32clk_fanout_pin sets no bias.
+ */
+&x32clk_fanout_pin {
+	bias-pull-up;
 };
 
 /*
@@ -246,8 +274,10 @@
  * 1.8 V I/O rail are regulator-always-on + regulator-boot-on). Upstream's RG35XX tree hangs both on mmc1
  * only. ALDO4 also feeds the PG bank (UART1, PG19 BT enable, PG10 32 kHz out), so the pin levels u-boot
  * sets there hold until the drivers take the pins.
- * With these, the chip powers up once with the PMIC and the Wi-Fi and Bluetooth halves are started in
- * order by software (reduxos-bt-start: Bluetooth after Wi-Fi). Desk only.
+ * The u-boot SPL (uboot/patches/0002) gives the module its one power-up on every boot: PG19/PG17 low,
+ * ALDO4 1.8 V, CLDO4 on, off 500 ms, on 3.3 V (RTL8821CS datasheet 7.5.2). Linux then never cycles
+ * it, and the Wi-Fi and Bluetooth halves are started in order by software (reduxos-bt-start:
+ * Bluetooth after Wi-Fi). Desk only.
  */
 &reg_aldo4 {
 	regulator-always-on;
@@ -257,4 +287,17 @@
 &reg_cldo4 {
 	regulator-always-on;
 	regulator-boot-on;
+};
+
+/*
+ * Wi-Fi in suspend: rtw88's SDIO suspend asks for MMC_PM_KEEP_POWER (drivers/net/wireless/realtek/rtw88/
+ * sdio.c rtw_sdio_suspend), which the host grants only with this property (drivers/mmc/core/host.c
+ * mmc_of_parse); without it the driver returns -EINVAL and the whole suspend aborts (bench 4, B4-9).
+ * The stock DT sets it on this controller, as do upstream boards with the same chip
+ * (rk3566-anbernic-rgxx3.dtsi). Suspend here is s2idle (TF-A H616 has no SYSTEM_SUSPEND), so the
+ * PMIC rails stay on anyway. No wakeup-source: Wi-Fi wake (WoWLAN) is not used.
+ * Source: docs/hardware/rtl8821cs.md, Solutions S2. Desk only.
+ */
+&mmc1 {
+	keep-power-in-suspend;
 };

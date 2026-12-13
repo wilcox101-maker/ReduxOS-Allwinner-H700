@@ -25,7 +25,9 @@
 #   CORES_DIR=<dir>       source-built *_libretro.so + licences      (tools/build-libretro-cores.sh,
 #                                                                     tools/build-redux-exec-core.sh)
 #   OSK_POINTER=<bin>     gamepad->pointer bridge for the fly-out OSK (tools/build-osk-pointer.sh)
+#   REDUX_MENU_DEB=<deb>  the Redux menu, /usr/bin/redux-menu         (tools/build-redux-menu.sh)
 #   PORTMASTER_ZIP=<zip>  pinned PortMaster release                  (tools/fetch-portmaster.sh)
+#   DRASTIC_TGZ=<tgz>     DraStic NDS emulator, closed source           (tools/fetch-drastic.sh)
 # Other: OUT (default ./out), DEVICE (default rg34xxsp), MIRROR, SOURCE_DATE_EPOCH, BOOT_MB.
 #   BENCH=1  bench build for the maintainer's test units only: UART autologin as redux, Wi-Fi + SSH key
 #            imported from BOOT/reduxos on every boot (image/bench/). Never a release image.
@@ -97,7 +99,7 @@ ROOT="root=PARTUUID=$(printf '%08x' $((DISK_SIG)))-02"
 log() { printf '== %s\n' "$*"; }
 
 # Injected components: fail early on a bad path rather than deep inside mmdebstrap.
-for v in RETROARCH_DEB OSK_POINTER PORTMASTER_ZIP; do
+for v in RETROARCH_DEB OSK_POINTER PORTMASTER_ZIP DRASTIC_TGZ REDUX_MENU_DEB; do
 	p=${!v:-}; [ -z "$p" ] || [ -f "$p" ] || { echo "$v not found: $p" >&2; exit 2; }
 	[ -z "$p" ] || printf -v "$v" '%s' "$(readlink -f "$p")"
 done
@@ -138,6 +140,11 @@ elif [ "${ALLOW_NOBLE_RETROARCH:-0}" = 1 ]; then
 else
 	echo "set RETROARCH_DEB=<reduxos-retroarch .deb> (tools/build-retroarch.sh); ALLOW_NOBLE_RETROARCH=1 for a dev image" >&2
 	exit 2
+fi
+# Redux menu (roadmap S4): same local source. Installing it does not change what boots; the player
+# session starts it only when the menu-first switch is in .bash_profile.
+if [ -n "${REDUX_MENU_DEB:-}" ]; then
+	cp "$REDUX_MENU_DEB" "$L/"; PKGS="$PKGS,reduxos-menu"
 fi
 if ls "$L"/*.deb >/dev/null 2>&1; then
 	(cd "$L" && dpkg-scanpackages --multiversion . /dev/null > Packages 2>/dev/null)
@@ -187,7 +194,9 @@ printf '[General]\nEnableNetworkConfiguration=true\n[Network]\nNameResolvingServ
 ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.service h700-boot-ok.service \
 	triggerhappy.service reduxos-audio-init.service reduxos-roms-setup.service reduxos-playlists.service \
 	reduxos-games-card-guard.service reduxos-games-card-repair.path \
-	reduxos-panel-install.service reduxos-optional-apps.service reduxos-bt-start.service
+	reduxos-poweroff-request.path reduxos-reboot-request.path \
+	reduxos-panel-install.service reduxos-optional-apps.service reduxos-bt-start.service seatd.service udevmon.service \
+	reduxos-settings.service
 # SSH is off until the owner provisions a key (h700-firstboot); no fetches of motd.ubuntu.com
 ch systemctl disable ssh.service ssh.socket 2>/dev/null || true
 ch systemctl disable motd-news.timer e2scrub_all.timer e2scrub_reap.service 2>/dev/null || true
@@ -235,8 +244,17 @@ fi
 if [ -n "${PORTMASTER_ZIP:-}" ]; then
 	mkdir -p "$R/opt/tools" && unzip -q -o "$PORTMASTER_ZIP" -d "$R/opt/tools/"
 	install -D -m 0644 "$IMG_HERE/portmaster/launch_hooks.txt" "$R/opt/tools/PortMaster/reduxos/launch_hooks.txt"
+	install -D -m 0644 "$IMG_HERE/portmaster/mod_Ubuntu.txt" "$R/opt/tools/PortMaster/mod_Ubuntu.txt"
 	ch chown -R player:player /opt/tools/PortMaster
 	echo "injected PortMaster $(cat "$R/opt/tools/PortMaster/version" 2>/dev/null || echo '?')"
+fi
+if [ -n "${DRASTIC_TGZ:-}" ]; then
+	# root-owned and read-only; runners/drastic links it into the player's own copy (ROCKNIX's layout)
+	d=$(mktemp -d) && tar -xzf "$DRASTIC_TGZ" -C "$d" && mkdir -p "$R/opt/drastic" &&
+		cp -a "$d/drastic/drastic_aarch64/." "$R/opt/drastic/" && rm -rf "$d"
+	install -D -m 0644 "$IMG_HERE/drastic/drastic.cfg" "$R/opt/drastic/config/drastic.cfg"
+	chown -R 0:0 "$R/opt/drastic"; chmod -R go-w "$R/opt/drastic"
+	echo "injected DraStic"
 fi
 
 ch dpkg-query -W -f='${Package}\t${Version}\t${Installed-Size}\n' > "$R/root/manifest.tsv"
@@ -244,7 +262,7 @@ mkdir -p "$IMG_OUT/tmp/boot" && cp -a "$R/boot/." "$IMG_OUT/tmp/boot/" && umount
 EOS
 chmod 0755 "$CUSTOMIZE"
 export IMG_BENCH="${BENCH:-0}" IMG_HERE="$HERE" IMG_ROOT="$ROOT" IMG_DEVICE="$DEVICE" IMG_OUT="$OUT"
-export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}"
+export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}" DRASTIC_TGZ="${DRASTIC_TGZ:-}"
 
 log "1. rootfs ($SUITE, $(echo "$PKGS" | tr , '\n' | wc -l) packages requested, kernel: $KMODE, device: $DEVICE)"
 # man pages are excluded, but openjdk's postinst registers java.1.gz with update-alternatives, which needs

@@ -100,7 +100,7 @@ Designs only, our own mainline code, nothing changed yet. Each would be verified
 ## Unknowns
 | Unknown | Why it matters | Status |
 |---|---|---|
-| E-fuse start order and default voltage per rail | Cold-boot rail state for Wi-Fi/BT and DCDC1 | Exhausted: datasheet ("Customization"), BSP u-boot/kernel [5]-[8], stock u-boot strings (`AXP2202 VER_A` only), upstream. Next source: stock boot0 AXP code (not decoded). Then needs a device check (only after the source avenues above are reported exhausted) |
+| E-fuse start order and default voltage per rail | Cold-boot rail state for Wi-Fi/BT and DCDC1 | Round 4 (2026-12-13), stock boot0 (2025 and V1.06) disassembled: it writes only REG17 (2 A input limit), REG15 (VSYS min 3.6 V), REGC0, REG23 bit 0, REG19 bit 4 and DCDC1-3 (1100 mV; DCDC2 940 mV for fuse 0x6C00/0x7400/0x5000, else 960; DCDC3 by DRAM type). No LDO register and no REG10 is written, so every LDO is in its e-fuse state when u-boot starts: the default voltages can be read in software (u-boot `i2c md 0x34 0x80 0x20` after a cold power-on). The start order itself is not published (datasheet Table 6-2 "Customization") and needs a scope; Solution 2 makes it moot for Wi-Fi/BT. Detail: project file reduxos-fixes/hw-unknowns-amp-pmic-rtc.md |
 | Current REG26/REG22 value on the owner's unit | Explains the short press and the long press that does not power off | Exhausted at source (history-dependent, above). Solution 1 makes it irrelevant |
 | Cause of the cold-boot BT failure | Solution 2 may or may not fix it | PMIC sources exhausted; see [rtl8821cs.md](rtl8821cs.md) and [clock-32k.md](clock-32k.md) |
 | ALDO3 consumer; CHGLED wiring | Rail can be freed; REG70 use | No schematic or board photo found; stock names no consumer [2] |

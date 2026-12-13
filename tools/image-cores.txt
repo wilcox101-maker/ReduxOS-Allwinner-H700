@@ -1,9 +1,44 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Source-built libretro cores (names from tools/cores.tsv) that CI builds into every image: the QEMU
-# smoke image (ci.yml) and the device image (device-image.yml). Cached by the hash of this file,
-# cores.tsv and build-libretro-cores.sh, so a rebuild happens only when a pin or the list changes.
-# Public licences only (no "nc" core here). Bench 8 (2026-12-11): PS1 .PBP/.chd failed in Debian's
-# mednafen_psx and there was no N64 core; these rows fix that.
-pcsx_rearmed
-mupen64plus_next
-ppsspp
+# Source-built libretro cores (names from tools/cores.tsv) that go into every image: the QEMU smoke image
+# (ci.yml) and the device image (device-image.yml), both through lr-cores.yml. Column 2 is the CI build group
+# (a-d, built in parallel, each cached on its own rows), balanced so no group runs much past an hour cold.
+# Non-commercial ("nc") cores are listed too but build only for a private device image (include_nc); a public
+# image never carries one (tools/check-licences.sh). History: bench 8 (2026-12-11) found PS1 .PBP/.chd and N64
+# missing (pcsx_rearmed, mupen64plus_next, ppsspp added by #78); 2026-12-13 every core in cores.tsv goes in.
+#core	group
+stella2014	d
+a5200	d
+prosystem	d
+atari800	d
+puae	d
+vice_x64	d
+vice_xvic	d
+picodrive	d
+gw	d
+handy	d
+race	d
+pokemini	d
+vecx	d
+bluemsx	d
+neocd	d
+fake08	d
+dosbox_pure	d
+mupen64plus_next	c
+mame2003_plus	d
+fbneo	d
+flycast	b
+ppsspp	a
+pcsx_rearmed	d
+hatarib	c
+yabasanshiro	b
+freej2me	c
+easyrpg	c
+onsyuri	c
+gearsystem	d
+snes9x	d
+gearcoleco	d
+tyrquake	d
+ecwolf	d
+nxengine	d
+xrick	d
+dinothawr	d

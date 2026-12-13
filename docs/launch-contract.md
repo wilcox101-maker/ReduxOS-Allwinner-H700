@@ -1,6 +1,6 @@
 # Launch contract: menu ↔ ReduxOS
 
-> Status: **desk only** (2026-12-11). Tested by `tests/test-redux-run.sh` in CI; nothing here has run on a device.
+> Status: **desk only** (2026-12-11; session wired 2026-12-13). Tested by `tests/test-redux-run.sh` in CI; nothing here has run on a device.
 
 The Redux menu (roadmap S4, the frontend in
 [Anbernic_RG34XXSP_Redux `frontend/`](https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/tree/main/frontend))
@@ -16,7 +16,7 @@ also read by `redux-scan-roms` and `redux-bios-check`. One row per system, tab-s
 |---|---|
 | `folder` | Folder under `/roms` (common H700 card layout). Also the **system id** the menu passes to `redux-run`. |
 | `label` | Name shown to the player |
-| `core` | Runner, one of: libretro core basename (`mgba` → `mgba_libretro.so`) · `redux_exec` (ports/apps via `redux-launch`) · `app:<name>` (standalone emulator, run as `/usr/share/reduxos/runners/<name> ROM`) · `via:portmaster` · `todo:<core>` · `unsupported` |
+| `core` | Runner, one of: libretro core basename (`mgba` → `mgba_libretro.so`), or fallbacks `a|b` (first installed wins; `--list` names `a` when none is) · `redux_exec` (ports/apps via `redux-launch`) · `app:<name>` (standalone emulator, run as `/usr/share/reduxos/runners/<name> ROM`) · `via:portmaster` · `todo:<core>` · `unsupported` |
 | `bios` | Required BIOS filenames in `/roms/bios`, `;`-separated, `-` none. `opt:a;b` = any one of them helps but the core runs without (PS1: `pcsx_rearmed`'s built-in BIOS) |
 | `exts` | Accepted extensions, `;`-separated |
 
@@ -35,17 +35,21 @@ when their packages and runner scripts land (distro work, not menu work).
 Exit codes: `2` bad request (unknown system, bad name) · `3` system not runnable (state above) · `4` path refused
 (outside `/roms/<folder>`, wrong extension, missing). Ports and apps keep `redux-launch`'s own path rules.
 
-## 3. Session hand-off (not wired yet)
-On stock the menu writes a launch line and exits, and stock `dmenu_ln` runs it. On ReduxOS the same shape, matching
-today's RetroArch/`redux_exec` loop in the player's `.bash_profile`:
+## 3. Session hand-off
+On stock the menu writes a launch line and exits, and stock `dmenu_ln` runs it. ReduxOS does the same in the
+player's `.bash_profile` ([`image/rootfs/etc/reduxos-skel-player/.bash_profile`](../image/rootfs/etc/reduxos-skel-player/.bash_profile)),
+when `redux-menu` is installed (`reduxos-menu`, [`tools/build-redux-menu.sh`](../tools/build-redux-menu.sh)):
 
 1. The menu writes `$XDG_RUNTIME_DIR/redux-menu.request`: one line, `SYSTEM⇥PATH`, and exits 0.
 2. The session loop runs `redux-run SYSTEM PATH`, deletes the request, and starts the menu again.
-3. No request file on exit = the player left the menu (same fallback as today).
+3. No request file and exit 0 = the player left the menu: the console/OSK shell, as before.
+4. The menu exiting non-zero within 10 s, 3 times in a row, falls back to the RetroArch loop (crash-loop
+   guard, as muOS `script/mux/frontend.sh` does), so a broken menu never leaves a dead screen.
 
-Wiring step 2 into the session is the **Redux menu first** switch (roadmap P1). It changes what boots, so it is a
-separate PR for the maintainer to merge, after the menu runs on a ReduxOS card.
+Restart and Power Off: the menu creates `/run/reduxos/request/reboot` or `poweroff` (root:player 0770); the
+`reduxos-reboot-request.path` / `reduxos-poweroff-request.path` units act on it as root. No arguments cross.
+Desk test: [`tests/test-session-loop.sh`](../tests/test-session-loop.sh). **Desk only**: not run on a device.
 
 ## What waits on distro decisions
 Final core set (rows change, the contract doesn't) · standalone DraStic/PPSSPP packages and runners · PortMaster
-integration beyond `redux_exec` · the OSK session (cage/seatd) · panel/display layer.
+device rows in [portmaster.md](portmaster.md) · panel/display layer.

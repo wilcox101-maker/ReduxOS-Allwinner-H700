@@ -1,0 +1,173 @@
+From 1cded4cc4d835ba13b1b250d83f8c9ecbbdab32b Mon Sep 17 00:00:00 2001
+From: H700 Ubuntu project <noreply@localhost>
+Date: Sun, 13 Dec 2026 09:00:00 -0500
+Subject: [PATCH] sunxi: rg34xxsp: set up Wi-Fi/BT module power and power key
+ in SPL
+
+The Anbernic RG34XX-SP has an RTL8821CS module (SDIO Wi-Fi, UART
+Bluetooth) on AXP717 CLDO4 (3.3 V) and ALDO4 (1.8 V I/O, also the PG
+pin bank), with BT_DIS# on PG19 and BT device-wake on PG17.
+
+On a cold power-up nothing drives PG19 while the module supply ramps,
+and the rails come up in whatever state the PMIC e-fuse sets. On a warm
+reboot the rails stay up from the previous OS. Give the module one
+defined start on every boot, in SPL right after the PMIC is found:
+hold BT_DIS# and device-wake low, set ALDO4 to 1.8 V and enable it,
+then run the RTL8821CS UART-interface power-on sequence on CLDO4: on,
+off for 500 ms, on at 3.3 V (RTL8821CS datasheet Rev 0.2, 7.5.2,
+Tables 23-24; off >= 10 ms before power-on, 7.4.8 Table 21). Linux
+releases BT_DIS# when it starts Bluetooth.
+
+AXP717 REG22/REG26 (power-key on/IRQ/off times, long press action) are
+POR fields that otherwise keep whatever the last OS wrote. Program
+them as the stock firmware does: 1 s on, 1.5 s IRQ, 6 s forced off,
+long press powers off (Kconfig default 0x16).
+
+Gated by CONFIG_ANBERNIC_RG34XXSP_SPL_POWER (default n). The behaviour
+was learned from the module and PMIC datasheets and read-only analysis
+of the stock firmware; no vendor code is included. Not yet tested on
+hardware.
+---
+ arch/arm/mach-sunxi/Kconfig | 30 +++++++++++++++
+ board/sunxi/board.c         | 77 +++++++++++++++++++++++++++++++++++++
+ 2 files changed, 107 insertions(+)
+
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index f98ec071..50294141 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -1257,6 +1257,36 @@ config ANBERNIC_RG34XXSP_DT_PE6_HIGH
+ 	  The newer panel's controller is not identified yet and has no
+ 	  kernel driver, so the default tree has no display nodes.
+ 
++config ANBERNIC_RG34XXSP_SPL_POWER
++	bool "Anbernic RG34XX-SP: Wi-Fi/BT power-up and power key in SPL"
++	depends on MACH_SUN50I_H616 && AXP717_POWER && SPL
++	help
++	  Board power set-up done in SPL right after the AXP717 is found,
++	  on every boot (cold and warm), so the state no longer depends on
++	  the PMIC e-fuse or on whatever ran before:
++
++	  - RTL8821CS Wi-Fi/BT module: BT_DIS# (PG19) and BT device-wake
++	    (PG17) are driven low, ALDO4 (1.8 V I/O, also VCC-PG) is set to
++	    1.8 V and enabled, then CLDO4 (3.3 V module supply) gets the
++	    Realtek UART-interface power-on sequence: on, off for 500 ms,
++	    on at 3.3 V (RTL8821CS datasheet 7.5.2). Bluetooth stays held
++	    off until Linux releases BT_DIS#.
++	  - Power key: AXP717 REG26 (on/IRQ/off press times) and REG22[1:0]
++	    (long press powers off), as the stock firmware programs them.
++
++	  Only enable this for RG34XX-SP builds.
++
++config ANBERNIC_RG34XXSP_PWRKEY_LEVELS
++	hex "AXP717 REG26 value (power key ONLEVEL/IRQLEVEL/OFFLEVEL)"
++	depends on ANBERNIC_RG34XXSP_SPL_POWER
++	default 0x16
++	help
++	  Bits 1:0 ONLEVEL (00 128 ms, 01 512 ms, 10 1 s, 11 2 s), bits 3:2
++	  OFFLEVEL (00 4 s, 01 6 s, 10 8 s, 11 10 s), bits 5:4 IRQLEVEL
++	  (00 1 s, 01 1.5 s, 10 2 s, 11 2.5 s). The default 0x16 is what
++	  the stock firmware writes: 1 s to power on, 1.5 s long press,
++	  6 s forced power-off.
++
+ config BLUETOOTH_DT_DEVICE_FIXUP
+ 	string "Fixup the Bluetooth controller address"
+ 	default ""
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index 77e3c686..8cc840c6 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -571,6 +571,79 @@ static void status_led_init(void)
+ #endif
+ }
+ 
++#ifdef CONFIG_ANBERNIC_RG34XXSP_SPL_POWER
++/* AXP717 registers (AXP717 datasheet V1.2, 6.15.2) */
++#define AXP717_PWROFF_EN	0x22	/* [1] PWRON > OFFLEVEL powers off, [0] 0: off, 1: restart */
++#define AXP717_PWRKEY_LEVELS	0x26	/* [5:4] IRQLEVEL, [3:2] OFFLEVEL, [1:0] ONLEVEL */
++#define AXP717_LDO_EN0		0x90	/* [3] ALDO4 */
++#define AXP717_LDO_EN1		0x91	/* [3] CLDO4 */
++#define AXP717_ALDO4_VOLT	0x96	/* 0.5-3.5 V, 100 mV steps */
++#define AXP717_CLDO4_VOLT	0x9e	/* 0.5-3.5 V, 100 mV steps */
++#define AXP717_LDO_SEL(mv)	(((mv) - 500) / 100)
++
++/*
++ * RG34XX-SP board power, run on every boot right after axp_init().
++ *
++ * RTL8821CS (SDIO Wi-Fi + UART Bluetooth, one module): the module's
++ * 3.3 V supply is CLDO4 and its 1.8 V I/O supply is ALDO4, which also
++ * powers the PG pin bank (stock DT; mainline RG35XX trees). BT_DIS#
++ * is PG19, BT device-wake PG17. Order, from the RTL8821CS datasheet
++ * Rev 0.2:
++ *  - BT_DIS# low disables the BT core and its UART (5.10); hold it,
++ *    and device-wake, low before the module supply ramps, so the BT
++ *    core never starts on its own. Linux (hci_h5) releases it.
++ *  - UART-interface power-on (7.5.2, Tables 23-24): 3.3 V on with any
++ *    ramp, off for 250-1000 ms (typ. 500), then the formal power-up.
++ *    Off for at least 10 ms before any power-on (7.4.8, Table 21).
++ * Doing this here, on every boot, gives the module the same start on
++ * a cold power-up and on a warm reboot (which keeps the PMIC rails
++ * up), whatever the e-fuse defaults and the previous OS left.
++ *
++ * Power key: REG22/REG26 are POR fields that keep the last OS's
++ * values, so set them to what the stock firmware programs.
++ */
++static int rg34xxsp_spl_power(void)
++{
++	bool was_on;
++	u8 en = 0;
++	int ret;
++
++	gpio_request(SUNXI_GPG(19), "bt_dis_n");
++	gpio_direction_output(SUNXI_GPG(19), 0);
++	gpio_request(SUNXI_GPG(17), "bt_wake");
++	gpio_direction_output(SUNXI_GPG(17), 0);
++
++	ret = pmic_bus_write(AXP717_ALDO4_VOLT, AXP717_LDO_SEL(1800));
++	ret |= pmic_bus_setbits(AXP717_LDO_EN0, BIT(3));
++
++	ret |= pmic_bus_read(AXP717_LDO_EN1, &en);
++	was_on = en & BIT(3);
++	if (!ret && !was_on) {
++		/* Pre-charge: on, and let the rail ramp (max 2.5 ms, Table 17). */
++		ret |= pmic_bus_write(AXP717_CLDO4_VOLT, AXP717_LDO_SEL(3300));
++		ret |= pmic_bus_setbits(AXP717_LDO_EN1, BIT(3));
++		mdelay(5);
++	}
++	ret |= pmic_bus_clrbits(AXP717_LDO_EN1, BIT(3));
++	mdelay(500);
++	ret |= pmic_bus_write(AXP717_CLDO4_VOLT, AXP717_LDO_SEL(3300));
++	ret |= pmic_bus_setbits(AXP717_LDO_EN1, BIT(3));
++
++	ret |= pmic_bus_write(AXP717_PWRKEY_LEVELS,
++			      CONFIG_ANBERNIC_RG34XXSP_PWRKEY_LEVELS & 0x3f);
++	ret |= pmic_bus_read(AXP717_PWROFF_EN, &en);
++	if (!ret)
++		ret = pmic_bus_write(AXP717_PWROFF_EN, (en & ~0x3) | BIT(1));
++
++	if (ret)
++		printf("RG34XX-SP: PMIC board power set-up failed\n");
++	else
++		printf("RG34XX-SP: PMIC board power set-up done (CLDO4 was %s at entry)\n",
++		       was_on ? "on" : "off");
++	return ret;
++}
++#endif
++
+ void sunxi_board_init(void)
+ {
+ 	int power_failed = 0;
+@@ -651,6 +724,10 @@ void sunxi_board_init(void)
+ #if defined CONFIG_AXP809_POWER || defined CONFIG_AXP818_POWER
+ 	power_failed |= axp_set_sw(IS_ENABLED(CONFIG_AXP_SW_ON));
+ #endif
++#ifdef CONFIG_ANBERNIC_RG34XXSP_SPL_POWER
++	if (!power_failed)
++		rg34xxsp_spl_power();
++#endif
+ #endif	/* CONFIG_AXPxxx_POWER */
+ 	printf("DRAM:");
+ 	gd->ram_size = sunxi_dram_init();
+-- 
+2.43.0
+

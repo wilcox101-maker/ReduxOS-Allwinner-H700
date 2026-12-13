@@ -24,10 +24,22 @@ jobs:
         run: bash tests/test-optional-apps.sh
       - name: Desk tests (launch contract, redux-run)
         run: bash tests/test-redux-run.sh
+      - name: Desk tests (core list vs systems.tsv)
+        run: bash tests/test-image-cores.sh
+      - name: Desk tests (player session, menu-first)
+        run: bash tests/test-session-loop.sh
       - name: Desk tests (PortMaster runtime mounts)
         run: bash tests/test-portmaster-mount.sh
+      - name: "Desk tests (PortMaster env: gl4es display card, mod file)"
+        run: bash tests/test-portmaster-env.sh
+      - name: "Desk tests (NDS runner: DraStic or desmume)"
+        run: bash tests/test-drastic-runner.sh
       - name: Desk tests (Bluetooth started once, after Wi-Fi)
         run: bash tests/test-bt-start.sh
+      - name: Desk tests (device settings store, applied at boot)
+        run: bash tests/test-settings.sh
+      - name: Desk tests (Menu + Vol brightness, hotkeys as player)
+        run: bash tests/test-brightness.sh
 
   # Kernel + bootloader desk checks: pinned Linux with our patches, the base layer by reference and the
   # board DTs (schema-checked, W=1, checkpatch), the kernel config checks (fragment holds, boot path built in,
@@ -56,10 +68,14 @@ jobs:
 
   # Build a CI-profile image (Ubuntu QEMU kernel, no bootloader) with the source-built RetroArch, the
   # launcher core, the OSK pointer and PortMaster injected, then boot it in QEMU (cortex-a53) and run the
-  # hardening + licence checks. CI also builds the cores in tools/image-cores.txt (cached); the full
-  # source-built core set (~1.5 h) is a local build, not CI.
+  # hardening + licence checks. Every public core in tools/image-cores.txt comes from lr-cores.yml (parallel
+  # groups, cached per group); a pin change rebuilds only its group.
   # Nothing is written to a card; only logs and reports are kept. Desk/QEMU only — not H700 hardware.
+  cores:
+    uses: ./.github/workflows/lr-cores.yml
+
   build-and-smoke:
+    needs: cores
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -87,33 +103,36 @@ jobs:
         if: steps.racache.outputs.cache-hit != 'true'
         run: ./tools/build-retroarch.sh "$ART/retroarch" "$RUNNER_TEMP/ra"
 
-      - name: Restore source-built cores (tools/image-cores.txt)
-        id: lrcache
-        uses: actions/cache@v4
-        with:
-          path: artifacts/lr-cores
-          key: lr-cores-${{ hashFiles('tools/image-cores.txt', 'tools/cores.tsv', 'tools/build-libretro-cores.sh') }}
-      - name: Build source-built cores (PS1, N64, PSP)
-        if: steps.lrcache.outputs.cache-hit != 'true'
-        run: ./tools/build-libretro-cores.sh -o "$ART/lr-cores" -w "$RUNNER_TEMP/lr" $(grep -v '^#' tools/image-cores.txt)
-      - name: Build launcher core + OSK pointer, fetch PortMaster
+      - uses: actions/download-artifact@v4
+        with: { pattern: lr-cores-*, path: artifacts/lr-cores, merge-multiple: true }
+      - name: Merge the core groups' build summaries
+        run: |
+          cd "$ART/lr-cores"
+          { head -1 "$(ls BUILD-SUMMARY.*.tsv | head -1)"; cat BUILD-SUMMARY.*.tsv | grep -v '^#'; } > BUILD-SUMMARY.tsv
+          rm BUILD-SUMMARY.*.tsv; sha256sum ./*_libretro.so > SHA256SUMS
+          echo "source-built cores: $(ls ./*_libretro.so | wc -l)"
+      - name: Build launcher core, OSK pointer, Redux menu; fetch PortMaster
         run: |
           ./tools/build-redux-exec-core.sh "$ART/cores"
           cp -a "$ART/lr-cores/." "$ART/cores/"
           ./tools/build-osk-pointer.sh "$ART/osk"
+          ./tools/build-redux-menu.sh "$ART/menu" "$RUNNER_TEMP/menu"
           ./tools/fetch-portmaster.sh "$ART/portmaster"
+          ./tools/fetch-drastic.sh "$ART/drastic"
 
       - name: Build image (CI profile — injected components only, never committed)
         run: |
           deb=$(ls "$ART"/retroarch/reduxos-retroarch_*_arm64.deb)
           sudo OUT="$OUT" SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
             RETROARCH_DEB="$deb" CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
-            PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" ./image/build-image.sh --ci
+            REDUX_MENU_DEB="$(ls "$ART"/menu/reduxos-menu_*_arm64.deb)" \
+            PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" ./image/build-image.sh --ci
 
       - name: Hardening + licence checks
         run: |
           sudo ./image/check-hardening.sh "$OUT"
           sudo ./tools/check-licences.sh "$OUT"
+          sudo ./tools/check-systems-cores.sh "$OUT"
 
       - name: QEMU smoke test (512 MB, cortex-a53)
         run: sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" ./image/qemu/smoke-test.sh "$(ls "$OUT"/*.img)" 512

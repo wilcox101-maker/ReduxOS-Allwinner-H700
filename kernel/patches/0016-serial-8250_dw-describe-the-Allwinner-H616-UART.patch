@@ -1,0 +1,62 @@
+From 668ac5a86f9fa3022d586130dca86373eb36a905 Mon Sep 17 00:00:00 2001
+From: Redux_Kernel_Research <redux@invalid>
+Date: Sun, 13 Dec 2026 14:46:43 +0000
+Subject: [PATCH] serial: 8250_dw: describe the Allwinner H616 UART
+
+The H616 UART CPR reads 0, so 8250_dw keeps the generic 16550A
+description: a 16-byte FIFO and no UART_CAP_AFE. The hardware has
+256-byte FIFOs and auto flow control (H616 User Manual V1.0, 9.2.1;
+MCR AFCE, 9.2.6). With CRTSCTS the port then falls back to software
+RTS handling, and at 1.5 Mbaud (the RTL8821CS Bluetooth link on the
+Anbernic RG34XX-SP) the RX path depends on interrupt latency instead of
+the hardware.
+
+Supply the parameters through cpr_value for the new
+allwinner,sun50i-h616-uart compatible: 32-bit APB, AFCE, 256-byte FIFO.
+UART0 and UART5 are 2-wire; AFE only takes effect when CRTSCTS is set,
+which those ports never use.
+
+The vendor BSP driver (sunxi-uart) also uses a 256-byte FIFO and sets
+MCR AFE for CRTSCTS on this SoC family.
+
+Draft for the ReduxOS project, compile-tested only.
+
+This patch was drafted with an AI coding assistant (Claude).
+---
+ drivers/tty/serial/8250/8250_dw.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/drivers/tty/serial/8250/8250_dw.c b/drivers/tty/serial/8250/8250_dw.c
+index a5e893e45..67a3c0ec6 100644
+--- a/drivers/tty/serial/8250/8250_dw.c
++++ b/drivers/tty/serial/8250/8250_dw.c
+@@ -854,6 +854,18 @@ static const struct dw8250_platform_data dw8250_dw_apb = {
+ 	.usr_reg = DW_UART_USR,
+ };
+ 
++/*
++ * H616 manual 9.2.1: 256-byte TX and RX FIFOs; auto flow control on the
++ * 4-wire ports. CPR is not implemented and reads 0.
++ */
++static const struct dw8250_platform_data dw8250_sun50i_h616_data = {
++	.usr_reg = DW_UART_USR,
++	.cpr_value = FIELD_PREP_CONST(DW_UART_CPR_ABP_DATA_WIDTH, 2) |
++		     DW_UART_CPR_AFCE_MODE |
++		     DW_UART_CPR_FIFO_MODE_FROM_SIZE(256),
++	.quirks = DW_UART_QUIRK_CPR_VALUE,
++};
++
+ static const struct dw8250_platform_data dw8250_octeon_3860_data = {
+ 	.usr_reg = OCTEON_UART_USR,
+ 	.quirks = DW_UART_QUIRK_OCTEON,
+@@ -904,6 +916,7 @@ static const struct dw8250_platform_data dw8250_tda54 = {
+ 
+ static const struct of_device_id dw8250_of_match[] = {
+ 	{ .compatible = "snps,dw-apb-uart", .data = &dw8250_dw_apb },
++	{ .compatible = "allwinner,sun50i-h616-uart", .data = &dw8250_sun50i_h616_data },
+ 	{ .compatible = "cavium,octeon-3860-uart", .data = &dw8250_octeon_3860_data },
+ 	{ .compatible = "marvell,armada-38x-uart", .data = &dw8250_armada_38x_data },
+ 	{ .compatible = "renesas,rzn1-uart", .data = &dw8250_renesas_rzn1_data },
+-- 
+2.43.0
+

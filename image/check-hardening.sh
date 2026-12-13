@@ -69,6 +69,7 @@ t "games card tool + fsck tools present" bash -c "test -x '$R/usr/local/sbin/red
 t "games card matched by the TF2 slot path only (never TF1)" bash -c "grep -q 'ENV{ID_PATH}!=\"platform-4022000.mmc\"' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' && ! grep -v '^#' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' | grep -q '4020000'"
 t "no-card guard + repair path enabled" bash -c "test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-games-card-guard.service' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-games-card-repair.path'"
 t "repair request dir is root:player 0770 (no arguments cross)" grep -q '^d /run/reduxos/request 0770 root player' "$R/etc/tmpfiles.d/reduxos-games-card.conf"
+t "Redux menu (if installed) is root-owned 0755, not setuid" bash -c '[ ! -e "$R/usr/bin/redux-menu" ] || [ "$(stat -c %u:%a "$R/usr/bin/redux-menu")" = 0:755 ]'
 t "boot clock floor shipped, fstab not newer than it (R41)" bash -c "test -e '$R/usr/lib/clock-epoch' && ! test '$R/etc/fstab' -nt '$R/usr/lib/clock-epoch'"
 echo "== panel (PANEL-PATH Option A)"
 t "panel-file installer present and enabled" bash -c "test -x '$R/usr/local/sbin/reduxos-panel-install' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-panel-install.service'"
@@ -78,6 +79,18 @@ t "optional-apps hook present and enabled" bash -c "test -x '$R/usr/local/sbin/r
 t "public image ships no optional package (ReduxDS only in builds allowed to carry it)" bash -c "! ls '$R'/usr/share/reduxos/optional/*.deb >/dev/null 2>&1"
 # uids are compared numerically: the host's user names are not the image's
 t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ "$(stat -c %u "$R/opt/tools/PortMaster")" = "$(awk -F: '"'"'$1=="player"{print $3}'"'"' "$R/etc/passwd")" ]'
+t "PortMaster (if injected) has the ReduxOS mod file" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ -f "$R/opt/tools/PortMaster/mod_Ubuntu.txt" ]'
+t "/etc/os-release is Ubuntu's (PortMaster CFW_NAME = Ubuntu -> mod_Ubuntu.txt)" grep -qx 'NAME="Ubuntu"' "$R/etc/os-release"
+echo "== one pad for ports and RetroArch (R34)"
+t "udevmon (interception-tools) present and enabled" bash -c "test -x '$R/usr/bin/udevmon' && test -x '$R/usr/bin/interception' && test -L '$R/etc/systemd/system/multi-user.target.wants/udevmon.service'"
+t "udevmon merges exactly gpio-keys-gamepad + adc-joystick into the ReduxOS Gamepad" bash -c "grep -qx '    NAME: gpio-keys-gamepad' '$R/etc/interception/udevmon.yaml' && grep -qx '    NAME: adc-joystick' '$R/etc/interception/udevmon.yaml' && [ \$(grep -c '^    NAME:' '$R/etc/interception/udevmon.yaml') = 2 ] && grep -qx 'NAME: ReduxOS Gamepad' '$R/etc/interception/reduxos-gamepad.yaml'"
+t "RetroArch autoconfig for the combined pad" grep -qx 'input_device = "ReduxOS Gamepad"' "$R/etc/retroarch/autoconfig/ReduxOS_Gamepad.cfg"
+t "NDS runner present (DraStic in private builds, else desmume)" test -x "$R/usr/share/reduxos/runners/drastic"
+t "DraStic (if injected) is root-owned and not player-writable" bash -c '[ ! -d "$R/opt/drastic" ] || { [ "$(stat -c %u "$R/opt/drastic")" = 0 ] && [ -z "$(find "$R/opt/drastic" -perm /022 ! -type l)" ]; }'
+echo "== OSK shell seat (cage as the player, bench 4 B4-7 / bench 6 / bench 8)"
+t "seatd installed and enabled" bash -c "grep -qE '^seatd\s' '$R/root/manifest.tsv' && test -L '$R/etc/systemd/system/multi-user.target.wants/seatd.service'"
+t "seatd seat limited to the video group" grep -qx 'ExecStart=/usr/sbin/seatd -g video' "$R/etc/systemd/system/seatd.service.d/60-reduxos.conf"
+t "redux-kbapp takes the seat from seatd" grep -qx 'export LIBSEAT_BACKEND=seatd' "$R/usr/local/bin/redux-kbapp"
 
 echo "== Bluetooth started once, after Wi-Fi is up (BT cold boot, bench 8/9)"
 t "hci_uart not auto-loaded" grep -qx 'blacklist hci_uart' "$R/etc/modprobe.d/reduxos-bt-start.conf"
