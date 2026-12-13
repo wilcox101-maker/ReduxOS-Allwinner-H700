@@ -126,6 +126,8 @@ while IFS=$'\t' read -r core url pin kind dir mk args so lic _systems; do
     mkdir -p "$OUT/licences/$core"
     find "$src" -maxdepth 2 -iregex '.*/\(license\|licence\|copying\|copyright\)[^/]*' -type f \
       -exec cp {} "$OUT/licences/$core/" \; 2>/dev/null
+    # no licence file (xrick states its terms in README): ship the README so the terms travel with the core
+    ls "$OUT/licences/$core/" 2>/dev/null | grep -q . || find "$src" -maxdepth 1 -iname 'readme*' -type f -exec cp {} "$OUT/licences/$core/" \;
     # bundled sources (onsyuri: SDL2, SDL_image/mixer/ttf, FreeType, bzip2, Lua) keep their own licence files
     if [ -d "$src/$dir/deps" ]; then
       find "$src/$dir/deps" -maxdepth 4 -type f -iregex '.*/\(license\|licence\|copying\|copyright\|ftl\)[^/]*' |
