@@ -1,4 +1,4 @@
-From a49299f16e53e5e6739a2c651fa196d374673971 Mon Sep 17 00:00:00 2001
+From 1cded4cc4d835ba13b1b250d83f8c9ecbbdab32b Mon Sep 17 00:00:00 2001
 From: H700 Ubuntu project <noreply@localhost>
 Date: Sun, 13 Dec 2026 09:00:00 -0500
 Subject: [PATCH] sunxi: rg34xxsp: set up Wi-Fi/BT module power and power key
@@ -28,9 +28,9 @@ was learned from the module and PMIC datasheets and read-only analysis
 of the stock firmware; no vendor code is included. Not yet tested on
 hardware.
 ---
- arch/arm/mach-sunxi/Kconfig | 30 ++++++++++++++++
- board/sunxi/board.c         | 72 +++++++++++++++++++++++++++++++++++++
- 2 files changed, 102 insertions(+)
+ arch/arm/mach-sunxi/Kconfig | 30 +++++++++++++++
+ board/sunxi/board.c         | 77 +++++++++++++++++++++++++++++++++++++
+ 2 files changed, 107 insertions(+)
 
 diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
 index f98ec071..50294141 100644
@@ -74,10 +74,10 @@ index f98ec071..50294141 100644
  	string "Fixup the Bluetooth controller address"
  	default ""
 diff --git a/board/sunxi/board.c b/board/sunxi/board.c
-index 77e3c686..3c895baa 100644
+index 77e3c686..8cc840c6 100644
 --- a/board/sunxi/board.c
 +++ b/board/sunxi/board.c
-@@ -571,6 +571,74 @@ static void status_led_init(void)
+@@ -571,6 +571,79 @@ static void status_led_init(void)
  #endif
  }
  
@@ -114,7 +114,8 @@ index 77e3c686..3c895baa 100644
 + */
 +static int rg34xxsp_spl_power(void)
 +{
-+	u8 en;
++	bool was_on;
++	u8 en = 0;
 +	int ret;
 +
 +	gpio_request(SUNXI_GPG(19), "bt_dis_n");
@@ -126,7 +127,8 @@ index 77e3c686..3c895baa 100644
 +	ret |= pmic_bus_setbits(AXP717_LDO_EN0, BIT(3));
 +
 +	ret |= pmic_bus_read(AXP717_LDO_EN1, &en);
-+	if (!ret && !(en & BIT(3))) {
++	was_on = en & BIT(3);
++	if (!ret && !was_on) {
 +		/* Pre-charge: on, and let the rail ramp (max 2.5 ms, Table 17). */
 +		ret |= pmic_bus_write(AXP717_CLDO4_VOLT, AXP717_LDO_SEL(3300));
 +		ret |= pmic_bus_setbits(AXP717_LDO_EN1, BIT(3));
@@ -145,6 +147,9 @@ index 77e3c686..3c895baa 100644
 +
 +	if (ret)
 +		printf("RG34XX-SP: PMIC board power set-up failed\n");
++	else
++		printf("RG34XX-SP: PMIC board power set-up done (CLDO4 was %s at entry)\n",
++		       was_on ? "on" : "off");
 +	return ret;
 +}
 +#endif
@@ -152,7 +157,7 @@ index 77e3c686..3c895baa 100644
  void sunxi_board_init(void)
  {
  	int power_failed = 0;
-@@ -651,6 +719,10 @@ void sunxi_board_init(void)
+@@ -651,6 +724,10 @@ void sunxi_board_init(void)
  #if defined CONFIG_AXP809_POWER || defined CONFIG_AXP818_POWER
  	power_failed |= axp_set_sw(IS_ENABLED(CONFIG_AXP_SW_ON));
  #endif
