@@ -126,6 +126,16 @@ jobs:
       - name: Build RetroArch (pinned upstream, KMS/GLES only)
         if: steps.want.outputs.go == '1' && steps.racache.outputs.cache-hit != 'true'
         run: ./tools/build-retroarch.sh "$ART/retroarch" "$RUNNER_TEMP/ra"
+      - name: Restore OpenBOR package
+        if: steps.want.outputs.go == '1'
+        id: obcache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/openbor
+          key: openbor-${{ hashFiles('tools/build-openbor.sh') }}
+      - name: Build OpenBOR (pinned upstream, SDL2)
+        if: steps.want.outputs.go == '1' && steps.obcache.outputs.cache-hit != 'true'
+        run: ./tools/build-openbor.sh "$ART/openbor" "$RUNNER_TEMP/openbor"
       - uses: actions/download-artifact@v4
         if: steps.want.outputs.go == '1'
         with: { pattern: lr-cores-*, path: artifacts/lr-cores, merge-multiple: true }
@@ -156,7 +166,8 @@ jobs:
             UBOOT_BIN="$(readlink -f "$ub")" RETROARCH_DEB="$(ls "$ART"/retroarch/reduxos-retroarch_*_arm64.deb)" \
             CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
             REDUX_MENU_DEB="$(ls "$ART"/menu/reduxos-menu_*_arm64.deb)" \
-            PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" ./image/build-image.sh --dram ${{ matrix.dram }}
+            PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" \
+            OPENBOR_DEB="$(ls "$ART"/openbor/reduxos-openbor_*_arm64.deb)" ./image/build-image.sh --dram ${{ matrix.dram }}
       - name: Hardening + licence checks
         if: steps.want.outputs.go == '1'
         run: |

@@ -87,6 +87,7 @@ t "udevmon merges exactly gpio-keys-gamepad + adc-joystick into the ReduxOS Game
 t "RetroArch autoconfig for the combined pad" grep -qx 'input_device = "ReduxOS Gamepad"' "$R/etc/retroarch/autoconfig/ReduxOS_Gamepad.cfg"
 t "NDS runner present (DraStic in private builds, else desmume)" test -x "$R/usr/share/reduxos/runners/drastic"
 t "DraStic (if injected) is root-owned and not player-writable" bash -c '[ ! -d "$R/opt/drastic" ] || { [ "$(stat -c %u "$R/opt/drastic")" = 0 ] && [ -z "$(find "$R/opt/drastic" -perm /022 ! -type l)" ]; }'
+t "OpenBOR runner present (engine from tools/build-openbor.sh)" test -x "$R/usr/share/reduxos/runners/openbor"
 echo "== OSK shell seat (cage as the player, bench 4 B4-7 / bench 6 / bench 8)"
 t "seatd installed and enabled" bash -c "grep -qE '^seatd\s' '$R/root/manifest.tsv' && test -L '$R/etc/systemd/system/multi-user.target.wants/seatd.service'"
 t "seatd seat limited to the video group" grep -qx 'ExecStart=/usr/sbin/seatd -g video' "$R/etc/systemd/system/seatd.service.d/60-reduxos.conf"
