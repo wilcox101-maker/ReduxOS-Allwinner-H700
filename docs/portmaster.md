@@ -79,6 +79,7 @@ Requirements from PortMaster's `ports.json` (release of the pinned zip) [D]; sti
 |---|---|---|
 | Doom 3 | `power` (any CPU but RK3326/PX30) | met: H700 |
 | Morrowind (openmw) | `!lowres`, `!crossmix`, `analog_2` | 720x480 is not lowres; `analog_2` from the merged pad (`mod_Ubuntu.txt`: `device_info.txt` treats ADC readings >= 1020 as an idle channel, a 10-bit rail, so it may count one stick on the 12-bit H700 GPADC [I]) |
+| Morrowind: `python_3.11` runtime | `Morrowind.sh` (PortMaster-New `ports/openmw`, commit `e3b97a6`, 2026-03-10) mounts `python_3.11.squashfs` only when `PM_CAN_MOUNT=Y` **and** the system `python3` is older than 3.9; its mod-manager scripts (`esmm/utils`) and `settings_cfg.py` import only the standard library | not needed: ReduxOS ships Ubuntu's `python3` 3.12, so the port prints "No custom environment needed" and uses it (desk run of the port's own check with a 3.12 `python3`, with `PM_CAN_MOUNT` N and Y; a 3.8 control asks for the runtime). `check-hardening.sh` fails an image whose `python3` is older than 3.9 |
 | Half-Life, DevilutionX, Doom Engines, Space Cadet Pinball | no runtime, no reqs; bundled libs, gl4es, gptokeyb | gl4es card (`LIBGL_DRMCARD`), gptokeyb via `/dev/uinput` |
 | Ports with a `.squashfs` runtime (Godot, LÖVE, Mono, Python 3.11, ...) | PortMaster downloads and mounts it | `squashfuse` wrappers (no root) |
 | GTA III, GTA Vice City | not in PortMaster's current list; already on the card | run as native `.sh` ports like the rest |
