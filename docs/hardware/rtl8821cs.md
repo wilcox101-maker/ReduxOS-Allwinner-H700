@@ -97,13 +97,14 @@ At the kernel pin (torvalds/linux 97d73c8):
   recovers; ttyS1 `rx:0` on every failure [V] [8].
 
 ## Unknowns
-| Unknown | Why it matters | How to settle it |
+Per the owner (2026-12-13), no bench work is planned until every source avenue below is exhausted and reported.
+| Unknown | Why it matters | Source avenues (status) |
 |---|---|---|
-| Which RTL8821CS module (vendor, pinout) is fitted | Confirms PG15/PG18 wiring and any module-level reset parts | Board photo or schematic; module marking under the shield |
-| Chip power-up timing (VDD33 to BT_DIS#, clock to BT_DIS#, BT ROM start) | The cold-boot failure is a first-power-up case | Realtek chip datasheet is not public; take timing from the BT swarm's findings and vendor driver code |
-| Is PG18 wired to WL_DIS#, or to nothing | If wired, the mmc pwrseq resets Wi-Fi only; if it also gates the chip, BT is reset too | Read PG18 and PG19 in `/sys/kernel/debug/gpio` on a failed cold boot (bench 10 row S3) |
-| Is PG15 wired to WL_HOST_WAKE | Wi-Fi wake from suspend | Device check with Wi-Fi WoWLAN; source first |
-| Does BT start after `wlan0` up fix cold boot | Decides the ReduxOS fix and the upstream patch | Bench 10 row S2 (blacklist `hci_uart`, load it after Wi-Fi is connected) |
+| Which RTL8821CS module (vendor, pinout) is fitted | Confirms PG15/PG18 wiring and any module-level reset parts | Public teardown photos and FCC filings for the RG34XX-SP (open); Anbernic RG35XX Plus/H/SP board photos, same family (open); stock DT has no module name (done: none) |
+| Chip power-up timing (VDD33 to BT_DIS#, 32 kHz to BT_DIS#, BT ROM start) | The cold-boot failure only happens on the first power-up | Realtek chip datasheet (not public); Realtek vendor BT/Wi-Fi drivers and `rtk_hciattach` (BT thread's swarm, in progress); Allwinner Tina BT porting guide (read: 10 ms after regulators) |
+| Is PG18 wired to WL_DIS# | If it also gates the chip, mmc power-off resets BT and stops the clock | Stock DT gives PG18 only to the camera CCI node (done); RG35XX Plus mainline submission thread on lore.kernel.org for where PG18 came from (open); board photos (open) |
+| Is PG15 wired to WL_HOST_WAKE | Wi-Fi wake from suspend | Same upstream thread and photos as PG18 (open) |
+| Does starting BT after `wlan0` is up fix cold boot | Decides the ReduxOS fix and the upstream patch | Stock and muOS both do it this way (done, [D]); the vendor 8821cs and rtw88 power-off paths compared (done, above); BT thread's swarm (in progress). Needs a device check only after these are reported exhausted |
 
 ## Sources
 1. Stock vendor DT, firmware rg34xxsp 202505: [`reference/stock-202505/board.dts`](https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/reference/stock-202505/board.dts) (`wlan`, `bt`, `btlpm`, `sdmmc@04021000`, `uart1@0`, `losc_out`, `pmu` regulators).

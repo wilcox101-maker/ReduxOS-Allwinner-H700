@@ -9,6 +9,7 @@ used in these pages.
 | [`build.md`](build.md) | Building an image; writing a card is a separate, manual step |
 | [`ro-root.md`](ro-root.md) | Read-only system in A/B slots: plan, layout, phase 0 QEMU test |
 | [`hardware.md`](hardware.md) | The H700 family, known units and device safety rules |
+| [`hardware/`](hardware/README.md) | RG34XX-SP hardware reference, one page per component, source-backed |
 | [`status.md`](status.md) | What works today, bench by bench, with evidence |
 | [`changelog.md`](changelog.md) | What changed, newest first |
 | [`roadmap.md`](roadmap.md) | The stages to ReduxOS 1.0 and the decisions they depend on |
