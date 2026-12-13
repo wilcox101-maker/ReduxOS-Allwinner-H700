@@ -36,6 +36,11 @@ earlyoom
 # --- boot integration: extlinux.conf + DTB sync on every kernel install/remove; first-boot growth ---
 u-boot-menu
 libubootenv-tool
+# A/B system updates (docs/ro-root.md): RAUC (LGPL-2.1) installs signed bundles into the spare slot and talks to
+# u-boot's slot counters through libubootenv. rauc.service is D-Bus activated only, and only the A/B image ships
+# /etc/rauc/system.conf, so on the classic image nothing runs.
+rauc
+rauc-service
 rsync
 fdisk
 zstd

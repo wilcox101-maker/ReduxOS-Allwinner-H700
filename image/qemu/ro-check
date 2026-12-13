@@ -29,6 +29,13 @@ echo "== firewall: $(systemctl is-active nftables) $(nft list chain inet reduxos
 echo "== frontend: player=$(getent passwd player >/dev/null && echo yes || echo no) ra=$(command -v retroarch >/dev/null && echo yes || echo no)"
 echo "== journal: $(test -d /var/log/journal && echo persistent || echo volatile) $(journalctl --list-boots --no-pager 2>/dev/null | wc -l)"
 echo "== cmdline: $(cat /proc/cmdline)"
+# A/B: wait for h700-boot-ok (marks the slot good), then report the slot and its RAUC boot status
+for i in $(seq 1 60); do [ "$(systemctl show -p ActiveState --value h700-boot-ok.service)" != activating ] && break; sleep 2; done
+SLOT=$(sed -n 's/.*rauc\.slot=\([AB]\).*/\1/p' /proc/cmdline)
+st=$( (eval "$(rauc status --detailed --output-format=shell 2>/dev/null)"; for i in 1 2; do
+	eval "bn=\${RAUC_SLOT_BOOTNAME_$i:-} s=\${RAUC_SLOT_BOOT_STATUS_$i:-}"; [ "$bn" = "$SLOT" ] && echo "$s"; done) )
+journalctl -b -u h700-boot-ok --no-pager -o cat 2>/dev/null | tail -3 | sed 's/^/   boot-ok: /'
+echo "== slot: ${SLOT:-none} ${st:-unknown} BOOT_${SLOT}_LEFT=$(fw_printenv -n "BOOT_${SLOT}_LEFT" 2>/dev/null)"
 echo "== release: $(grep -E '^(IMAGE_ID|LAYOUT)=' /etc/reduxos-release | paste -sd' ')"
 if [ "$BOOT" = 1 ]; then
 	echo probe > /etc/reduxos-ro-probe; echo probe > /var/lib/reduxos/ro-probe; echo probe > /home/player/.ro-probe

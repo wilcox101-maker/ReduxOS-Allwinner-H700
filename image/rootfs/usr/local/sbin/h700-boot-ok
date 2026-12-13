@@ -5,6 +5,16 @@
 # so the next reboot doesn't try the failed kernel again; the next kernel install starts a new trial.
 # (Later the frontend's own readiness should be the signal, not just multi-user.target.)
 set -eu
+# A/B read-only image (docs/ro-root.md): u-boot's RAUC bootmeth took one of this slot's tries (BOOT_<slot>_LEFT);
+# reaching multi-user marks the slot good, which restores its tries. A slot that never gets here 3 times in a row
+# is skipped by u-boot (rollback). The kernel trial below is for the classic one-root card only.
+if grep -qx 'LAYOUT=ab-erofs' /etc/reduxos-release 2>/dev/null; then
+	SLOT=$(sed -n 's/.*rauc\.slot=\([A-Za-z0-9]*\).*/\1/p' /proc/cmdline)
+	[ -n "$SLOT" ] || { echo "h700-boot-ok: no rauc.slot= on the kernel line; not marking"; exit 1; }
+	rauc status mark-good
+	echo "h700-boot-ok: slot $SLOT marked good ($(fw_printenv BOOT_ORDER 2>/dev/null), $(fw_printenv "BOOT_${SLOT}_LEFT" 2>/dev/null))"
+	exit 0
+fi
 [ -f /boot/uboot.env ] || exit 0
 get() { fw_printenv -n "$1" 2>/dev/null || echo 0; }
 if [ "$(get fallback_used)" = 1 ]; then

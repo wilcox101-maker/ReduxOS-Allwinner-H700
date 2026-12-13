@@ -187,6 +187,16 @@ locally (DTBs schema-checked, u-boot built, kernel config checked); not run on a
 - README banner: the turning gear's frames no longer cover the last letter of "YOU ALREADY OWN THE HARDWARE"
   (`docs/assets/ReduxOS-banner-turn.svg`, clip only).
 
+## A/B updates, phase 1, 2026-12-13
+- Updates with rollback for the read-only A/B image ([ro-root.md](ro-root.md)), desk / QEMU only: u-boot's own
+  RAUC bootmeth picks the slot from `BOOT_ORDER` / `BOOT_<slot>_LEFT` (3 tries) and boots the kernel from inside
+  the erofs slot; redundant environment (`uboot.env` + `uboot-redund.env`); `rauc` + `rauc-service` in the image,
+  `/etc/rauc/system.conf` only on A/B; `h700-boot-ok` marks the slot good; signed verity bundles
+  (`image/ro-root/build-bundle.sh`, throwaway development key unless a release key is given). `uboot/build-uboot.sh
+  --layout ab` for the device (config checked in CI, not booted). CI boots the A/B image through u-boot from an
+  emulated SD card and runs `image/qemu/ab-update-test.sh`: update into B, broken update into A, automatic
+  rollback to B after 3 tries, wrong-device and wrong-signer bundles refused, a corrupted environment copy.
+
 ## Bench build, 2026-12-10
 - `bench-bt` counts only a real discovery event as seen (#59). Desk only; needs a new bench build.
 
