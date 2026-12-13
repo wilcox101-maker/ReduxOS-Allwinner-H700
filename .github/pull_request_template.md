@@ -3,6 +3,10 @@
 ## What this changes
 <!-- A short description. Link any related issue. -->
 
+## Source basis
+<!-- Source first (maintainer, 2026-12-13): the stock decomp / BSP / datasheet / mainline code this rests on (file:line
+     or section), and how another H700/H616 project handles it. "none (docs/CI only)" where it doesn't apply. -->
+
 ## Evidence
 - [ ] Desk / QEMU only — **nothing run on a physical device** (default), OR
 - [ ] Validated on hardware (`[V]`) — model + DRAM: `____`
