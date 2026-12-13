@@ -18,6 +18,12 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 - TF2: card detect on PE22 with pull-up next to `broken-cd` (an empty slot is polled by pin, with no bus commands),
   and `regulator-boot-on` on `vcc-tf2` so PE4 is requested high with no power dip at probe
   ([hardware/tf-slots.md](hardware/tf-slots.md) T2, T4, T5).
+- H616 UART described to Linux (`kernel/patches/0015`-`0017`): the CPR register reads 0, so 8250_dw treated every
+  port as a 16-byte 16550A with no auto flow control. New `allwinner,sun50i-h616-uart` compatible with
+  `cpr_value` = 256-byte FIFO + AFCE (H616 manual 9.2.1), so Bluetooth's 1.5 Mbaud H5 link gets hardware RTS/CTS
+  ([hardware/uarts.md](hardware/uarts.md) U5). The BT `Out-of-order packet` lines are the chip resending
+  startup events at 115200 after a ~400 ms stall (duplicates, no data lost); the bench 10 trace row decides between
+  the host UART path (fixed by this) and the H5 CRC flag (project file reduxos-fixes/bt-h5-out-of-order.md).
 - Kept, with sources: patch 0013 (TF2 `update clk timeout`, 0 on bench 8), patches 0010-0012 (H616 PLL notifier
   order and gating, 0 PLL warnings on every bench 9 boot), and the 32 kHz fan-out parent (#72), which makes the rate
   ours on every boot but is not the Bluetooth cold-boot cause. DTB built and schema-checked (`CHECK_DTBS=y`).
