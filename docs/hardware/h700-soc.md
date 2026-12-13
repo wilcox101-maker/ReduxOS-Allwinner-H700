@@ -14,8 +14,10 @@
 - DRAM: owner's unit is 2 GiB LPDDR4 @ 672 MHz [V] [14]. V1.0.6 boot0 picks DRAM params from straps PH6/PH7/PH8/PH10 [D] [7].
 - Thermal: four sensors (GPU, VE, CPU, DDR) [D] [19] 3.10. Stock CPU critical trip is **115 C** and must never change;
   ReduxOS restores it [D] [3][17], and the GPU/VE/DDR zones run without trips on the device [V] [14].
-- Top unknown: 0x6C00 or 0x7C00. With 0x6C00 (mainline `speed5`) mainline's table runs **below stock voltage** at
-  1008/1104/1200/1416 MHz [I from [V] + [D]].
+- **Settled: the owner's chip is grade `speed5` (fuse 0x6C00)** [V]. ROCKNIX on this unit (bench 8b) listed
+  `480000 720000 1008000 1104000 1200000 1320000 1416000`: no 936 MHz, which every other grade that has 1008 MHz offers
+  (`opp-supported-hw = <0x0d>`, speed0/2/3). So mainline and ReduxOS run this chip **below stock voltage at 1008, 1104,
+  1200 and 1416 MHz** (table below), against the rule "never undervolt relative to stock". No code is changed by this page.
 
 ## Datasheets and primary sources
 - **Allwinner H616 User Manual V1.0** (official, 831 pages), read from the mirror at scs.stanford.edu [19]. Sections cited:
@@ -158,7 +160,7 @@ so they are presumably generic defaults [I].
   SPL `DRAM: 2048 MiB`, BL31 v2.14.0 [V] [14].
 
 ### CPU voltages on the owner's chip: stock b1 vs mainline (mV)
-| MHz | Stock b1 [V]+[D] | Mainline speed5 (fuse 0x6C00) | Mainline speed2 (fuse 0x7C00, rev 2) |
+| MHz | Stock b1 [V]+[D] | Mainline speed5 (fuse 0x6C00): **this unit** [V] | Mainline speed2 (fuse 0x7C00, rev 2): ruled out |
 |---|---|---|---|
 | 936 | 900 | not offered | 900 |
 | 1008 | 950 | **900** | 950 |
@@ -176,7 +178,7 @@ relative to stock"; the cpu-opp dtsi already says 1416 must be raised to the ven
 
 | Unknown | Why it matters | How to settle it (sources only) |
 |---|---|---|
-| Owner's fuse: 0x6C00 or 0x7C00 | Decides if 1008-1200 MHz also run below stock under mainline | **Narrowed** to two values (b1 step list [12], revision 2 [14]). Exhausted: stock DT, decoder RE [5][6], all Redux hw-result notes, KR/Claudius repos, bench files on disk, the bench 1 UART log (no `vf versions` line, no cpufreq warning). Open: ROCKNIX's full `scaling_available_frequencies` from bench 8 (936 present = `speed2`, absent = `speed5`) is in the owner's bench 7/8 diagnostic bundle on his PC, not on disk. Otherwise needs a device check (only after the source avenues above are reported exhausted) |
+| Owner's fuse | Decides if 1008-1200 MHz also run below stock under mainline | **Closed** [V]: ROCKNIX `scaling_available_frequencies` on this unit (owner's saved bench 8b UART log, 2026-12-11) has no 936 MHz, so grade `speed5`, fuse 0x6C00 (upstream `sun50i-h616-cpu-opp.dtsi` at the pin: 936 is `0x0d`, speed0/2/3 only) |
 | DCDC2 value under stock | Basis for the 648 MHz decision and our fixed rail | **Closed from source** (boot0 disassembly, [28]): 940 mV for the owner's fuse range. Left: stock u-boot binary (not on disk) for any later DCDC2 write; [5] already found no `dcdc2_vol` key |
 | Rail feeding bank PC (CLDO3 or ALDO1) and bank PL | Wrong I/O bias mode if a bank is really at 1.8 V | Exhausted: H616 manual (no board info), upstream review thread [29], stock DT [3]. Open: H616 datasheet pin/power tables (all hosts down), a teardown or schematic of any RG35XX-family board (none found in a web search) |
 | H700 vs H616 package | Mainline treats H700 as H616 | **Mostly closed**: same chip ID [V] [14], H700 brings out PA/PD/PE [D]. Open: an official H700 datasheet (none found; only the brief [8]) |
