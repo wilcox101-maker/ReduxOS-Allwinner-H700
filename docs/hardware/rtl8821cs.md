@@ -160,7 +160,7 @@ Root cause (source-proven path; hardware confirmation is bench 10 row X1):
   SET_PWR_MODE fails, 100 ms leave-check gap, then the coex H2Cs (bench6 serial log L229-306). It fits all four
   observations: starts at BT connect, none if BT connected before rtw88 loaded, none with `disable_lps_deep=y`,
   paused while a game kept Wi-Fi out of LPS.
-- Fix: kernel patch 0015 leaves deep PS on those four paths and refuses deep PS while an H2C box is still busy
+- Fix: kernel patch 0018 leaves deep PS on those four paths and refuses deep PS while an H2C box is still busy
   (REG_HMETFR). `disable_lps_deep=y` is removed. Other projects only mask it: Batocera and Knulli set
   `disable_lps_deep=y` for every board, ROCKNIX for RK3566; upstream adds per-laptop quirks (ab468ac0156f, Dell,
   the same flood).
@@ -210,9 +210,10 @@ Root cause (source-proven path; hardware confirmation is bench 10 row X1):
 | Unknown | Why it matters | Source avenues |
 |---|---|---|
 | Which BT precondition is real: BT_DIS# low during the ramp, or Wi-Fi first power-on | Decides whether S1 step 4 is needed | Exhausted: datasheet Rev 0.2, halmac 8821c headers, vendor 5.5.1 driver, rtw88, Realtek hciattach. Realtek's BT power-on note is not public. Needs a device check (only after the source avenues above are reported exhausted) |
+| What stalls each H5 startup command ~400 ms (the `Out-of-order packet` lines) | The 5 lines per boot are chip resends of events the host already took (seq `n != n+1`, printed after a good header checksum, hci_h5.c L480-494), all at 115200 before the speed switch, none in the 147 firmware chunks; each costs ~400 ms (raw bench 1 log; a mainline RTL8822CS reference shows ~30 ms) | Two source-backed candidates: (A) host UART path, 8250_dw without FIFO/AFE knowledge (fixed by patches 0015-0017, [uarts.md](uarts.md) U5); (B) mainline clears its TX `H5_CRC` flag in `h5_reset_rx()` after every received packet (L581) while Realtek's own host keeps the negotiated CRC (hciattach_rtk.c L463, L749). Exhausted at source; one trace boot decides (project file reduxos-fixes/bt-h5-out-of-order.md) |
 | Whether the AXP717 e-fuse turns CLDO4 on at power-on | Sets whether the first ramp is before any software | See [axp717-pmic.md](axp717-pmic.md): stock boot0 decode left |
 | How the board ties CHIP_EN, PG18, PG15 and BT_DIS# (pulls, module) | Pad defaults at power-up | Open: board photos, FCC filings; halmac has `BIT_BT_PDN_PULL_EN` (0x68 bit 15) with no default |
-| Whether patch 0015 alone ends the flood at 32768 Hz | S3 fix | Sources read (rtw88, vendor 5.5.1 btcoex, Realtek commits, distros); bench 10 X0/X1 |
+| Whether patch 0018 alone ends the flood at 32768 Hz | S3 fix | Sources read (rtw88, vendor 5.5.1 btcoex, Realtek commits, distros); bench 10 X0/X1 |
 | Antenna mode and page-time starvation; who sends the 7 s connects | S5 | Sources read; bench 10 Y1/Y2 (coex_info, btmon) |
 | HCI status of the failed first connect | S6 | Bench 10 Z1/Z2 (btmon) |
 
