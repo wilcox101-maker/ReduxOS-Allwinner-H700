@@ -103,8 +103,14 @@ kbd
 console-setup
 tmux
 
+# --- one pad: buttons (gpio-keys-gamepad) + both sticks (adc-joystick) merged into "ReduxOS Gamepad" by udevmon
+#     (R34, carried over from the H700 research image, bench 3 [V]; Ubuntu universe, GPL-3.0) ---
+interception-tools
+
 # --- fly-out on-screen keyboard for non-RetroArch keyboard apps (cage kiosk + wvkbd + foot) ---
 cage
+# seat for cage as the unprivileged player (no polkitd; see etc/systemd/system/seatd.service.d)
+seatd
 wvkbd
 foot
 mc

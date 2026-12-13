@@ -23,6 +23,24 @@ locally (DTBs schema-checked, u-boot built, kernel config checked); not run on a
 - Serial SysRq off (`# CONFIG_MAGIC_SYSRQ_SERIAL is not set`): noise on the debug RX wire can no longer run SysRq
   commands ([uarts.md](hardware/uarts.md) U2).
 
+## PortMaster platform settings and the OSK shell seat, 2026-12-13
+- PortMaster: `mod_Ubuntu.txt` added to `/opt/tools/PortMaster` (PortMaster's `device_info.txt` reads
+  `CFW_NAME=Ubuntu` from os-release; every port sources `mod_${CFW_NAME}.txt`): Godot ports run full screen at the
+  panel mode, `PM_CAN_MOUNT=N`. `/etc/default/reduxos-portmaster` sets `LIBGL_DRMCARD` to the DRM card with a
+  connector, because gl4es otherwise opens `card0`, which can be the render-only Panfrost GPU. Contract and open
+  items: [portmaster.md](portmaster.md). Desk test `tests/test-portmaster-env.sh`; not run on a device.
+- OSK shell (`redux-shell`, cage): failed on every bench with libseat "Could not activate session: Permission
+  denied". Cause, from source: libseat's logind backend calls `Session.Activate`; logind checks it with polkit
+  (`org.freedesktop.login1.chvt`), and systemd's `bus-polkit.c` treats "polkit not on the bus" as access denied.
+  ReduxOS ships no polkitd. Fix: Ubuntu's `seatd` daemon (`seatd -g video`, as Debian's own unit) and
+  `LIBSEAT_BACKEND=seatd` in `redux-kbapp`. No polkit added. Not run on a device.
+
+## One gamepad, DraStic, 2026-12-13
+- One **ReduxOS Gamepad** (buttons + both sticks) via `interception-tools`, carried over from the H700 research
+  image's R34 (bench 3 [V]); RetroArch player 1 prefers it. Ports and gptokeyb now see the sticks.
+- NDS: `app:drastic`. DraStic (closed source, as ROCKNIX packages it; in every build for now, the maintainer 2026-12-13) when injected,
+  else RetroArch desmume. See [portmaster.md](portmaster.md). Desk and VM tests only; not run on a device.
+
 ## Cores for every system, 2026-12-13
 - Every core in [`tools/cores.tsv`](../tools/cores.tsv) now goes into the CI and device images, not just PS1/N64/PSP:
   [`lr-cores.yml`](../.github/workflows/lr-cores.yml) builds them in four parallel groups
