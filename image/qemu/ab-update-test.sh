@@ -35,7 +35,12 @@ cat > "$W/bad/usr/lib/reduxos/ro-init" <<'BAD'
 #!/bin/sh
 # ab-update-test.sh: a deliberately broken system that never reaches multi-user
 mountpoint -q /proc || mount -t proc proc /proc
+# sysrq b restarts at once without draining the serial port's transmit buffer (kernel
+# Documentation/admin-guide/sysrq.rst), so the marker can be lost (CI run 49158371704, boot 3).
+# Write it to the kernel log too, and give the UART time to send it before the reset.
+echo "REDUXOS-AB-TEST: bad slot is resetting before it is marked good" > /dev/kmsg 2>/dev/null
 echo "REDUXOS-AB-TEST: bad slot is resetting before it is marked good" > /dev/console
+sleep 2
 echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger
 BAD
 chmod 0755 "$W/bad/usr/lib/reduxos/ro-init"
