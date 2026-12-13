@@ -23,7 +23,7 @@ gw	https://github.com/libretro/gw-libretro	91d599b951e7bfe7e040347f58667cba20074
 handy	https://github.com/libretro/libretro-handy	bc55d462f0b2d6b073ea93dc552ebd73cec60fd1	make	.	Makefile	platform=unix	handy_libretro.so	Zlib	LYNX
 race	https://github.com/libretro/RACE	c660d9ab5aafb47aefff90182ca90d319ad9b077	make	.	Makefile	platform=unix	race_libretro.so	GPL-2.0	NGP
 pokemini	https://github.com/libretro/PokeMini	132111b76343559860532a1ccc094f93f1ed5650	make	.	Makefile	platform=unix	pokemini_libretro.so	GPL-3.0	POKE
-vecx	https://github.com/libretro/libretro-vecx	dccff5402a16d1ea7c112095a8e42632bf149506	make	.	Makefile	platform=unix	vecx_libretro.so	GPL-3.0	VARCADE
+vecx	https://github.com/libretro/libretro-vecx	dccff5402a16d1ea7c112095a8e42632bf149506	make	.	Makefile	platform=unix	vecx_libretro.so	GPL-3.0	VECTREX
 bluemsx	https://github.com/libretro/blueMSX-libretro	e3086eb5d36d77fa11704cf53dc176686e70127d	make	.	Makefile	platform=unix	bluemsx_libretro.so	nc (blueMSX)	MSX
 neocd	https://github.com/libretro/neocd_libretro	b1e04c738cb48a1dae0574b8877f6a116d270ca1	make	.	Makefile	platform=unix	neocd_libretro.so	LGPL-3.0	NEOCD
 fake08	https://github.com/jtothebell/fake-08	814991a2571ad3970e386cef48f3b148aa1c27b9	make	platform/libretro	Makefile	platform=unix	platform/libretro/fake08_libretro.so	MIT	PICO
@@ -39,3 +39,11 @@ yabasanshiro	https://github.com/libretro/yabause	10f50efbbfed745757ce20d34ced7c8
 freej2me	https://github.com/hex007/freej2me	eb4ac87e9a0b212ba701691eb67ee4892b2b1173	make	src/libretro	Makefile	platform=unix	src/libretro/freej2me_libretro.so	GPL-3.0	JAVA
 easyrpg	https://github.com/EasyRPG/Player	f7dc476f919752f01b6e80424e09d012e8ea844b	cmake	.	-	-DPLAYER_TARGET_PLATFORM=libretro -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=@LCF@ -DPLAYER_WITH_FREETYPE=OFF -DPLAYER_WITH_HARFBUZZ=OFF -DPLAYER_WITH_LHASA=OFF -DPLAYER_WITH_NLOHMANN_JSON=OFF -DPLAYER_WITH_LIBSNDFILE=OFF -DPLAYER_WITH_OPUS=OFF -DPLAYER_WITH_WILDMIDI=OFF -DPLAYER_WITH_FLUIDSYNTH=OFF -DPLAYER_WITH_FLUIDLITE=OFF -DPLAYER_WITH_XMP=OFF -DPLAYER_WITH_SAMPLERATE=OFF	easyrpg_libretro.so	GPL-3.0	EASYRPG
 onsyuri	https://github.com/YuriSizuku/OnscripterYuri	c8d053c1af1e80900974ee184d645b1bdf03bc74	cmake	src/onsyuri_libretro	-	-DCMAKE_BUILD_TYPE=Release	onsyuri_libretro.so	GPL-2.0-or-later	ONS
+gearsystem	https://github.com/drhelius/Gearsystem	47358b152319dcf26c2f9c43c75d5d78d64e130b	make	platforms/libretro	Makefile	platform=unix	platforms/libretro/gearsystem_libretro.so	GPL-3.0	SMS;GG
+snes9x	https://github.com/libretro/snes9x	fae2fea08f74180759ef540ee94259213f503480	make	libretro	Makefile	platform=unix	libretro/snes9x_libretro.so	nc (Snes9x)	SFC
+gearcoleco	https://github.com/drhelius/Gearcoleco	c1ad731ee2211a5477a1a05cd84684de430169b3	make	platforms/libretro	Makefile	platform=unix	platforms/libretro/gearcoleco_libretro.so	GPL-3.0	COLECO
+tyrquake	https://github.com/libretro/tyrquake	67db338ff4d27fdbcead61d4e54938d758ae62cb	make	.	Makefile	platform=unix	tyrquake_libretro.so	GPL-2.0	PORTS (Quake)
+ecwolf	https://github.com/libretro/ecwolf	0cccd9a85d7ffa33fb695691a8a5db246606518c	make	src/libretro	Makefile	platform=unix	src/libretro/ecwolf_libretro.so	nc (ECWolf/id)	PORTS (Wolf3D)
+nxengine	https://github.com/libretro/nxengine-libretro	1f371e51c7a19049e00f4364cbe9c68ca08b303a	make	.	Makefile	platform=unix	nxengine_libretro.so	GPL-3.0	PORTS (Cave Story)
+xrick	https://github.com/libretro/xrick-libretro	58e544ee8de08ca8421e97c064d52ef6cdd73bd2	make	.	Makefile.libretro	platform=unix	xrick_libretro.so	nc (xrick: GPL in spirit only, bundles Rick Dangerous data)	PORTS (Rick Dangerous)
+dinothawr	https://github.com/libretro/Dinothawr	33fb82a8df4e440f96d19bba38668beaa1b414fc	make	.	Makefile	platform=unix	dinothawr_libretro.so	nc (Dinothawr)	PORTS (Dinothawr)
