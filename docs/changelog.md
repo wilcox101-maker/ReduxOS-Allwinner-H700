@@ -26,6 +26,7 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   open the sound devices or the backlight, so the volume keys could not act outside RetroArch (found from source, not
   seen on a bench). Desk-tested (`tests/test-brightness.sh`); not run on a device. Plan for the rest of ROCKNIX's
   settings: project gap table (rocknix-settings).
+
 ## Open bench bugs: pin bias, TF slots, panel orientation, 2026-12-13
 - Panel orientation WARN (every boot since bench 4): new `kernel/patches/0014` makes `sun4i_rgb` set the connector's
   orientation from the panel right after `drm_connector_init()`, before `drm_dev_register()`, as `drm_panel_bridge`
