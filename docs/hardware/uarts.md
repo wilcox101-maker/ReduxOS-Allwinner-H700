@@ -1,107 +1,110 @@
 # UARTs: RG34XX-SP hardware reference
-> Last checked 2026-12-13 (round 2). Tags: [D] source, [V] device, [I] inference.
+> Last checked 2026-12-13 (round 3, primary sources only). Tags: [D] source, [V] device (raw log), [I] inference.
 
 ## Summary
-- Two of the H700's six UARTs are used: **UART0** (PH0/PH1) is the debug console at 115200, and **UART1** (PG6-PG9 with RTS/CTS) is the RTL8821CS Bluetooth H5 link [D] [1][4]. The console runs at 115200 8N1, 3.3 V, on the owner's unit [V] [19].
-- UART2 to UART5 exist in the stock DT but are `disabled`; their pins serve other jobs (TWI3, DRAM straps, rumble PWM) [D] [1].
-- The IP is a 16550-compatible DesignWare block with **256-byte** TX and RX FIFOs, at 0x05000000 + n × 0x400 [D] [2] §9.2.1, §9.2.5.
-- After the Bluetooth firmware loads, UART1 runs at **1,500,000 baud with hardware flow control**, set by the chip's config file [D] [9][20][21].
-- ReduxOS adds the stock **pull-ups** on PH0/PH1 and PG6-PG9 [D] [6]. A floating UART0 RX was linked to a bench 6 freeze; with the pull-up, bench 8 U1/U2 and bench 9 U1 passed [V] [10][11][12].
-- Top unknown: where the debug pads are on the SP board and in which order; no public source has it.
+- Two of the six UARTs are used: **UART0** on PH0/PH1 is the debug console, **UART1** on PG6-PG9 (TX, RX, RTS, CTS) is the RTL8821CS Bluetooth link [D] [1][4]. UART2-5 are `disabled` in the stock DT [D] [1].
+- The IP is a 16550-compatible block: 256-byte FIFOs, hardware flow control (MCR AFCE), 1.5 Mbit/s at a 24 MHz APB2 clock [D] [2] §9.2.1, p612. The ReduxOS u-boot sets APB2 to OSC24M/1 and Linux keeps it [D] [21][22].
+- UART1 runs on the PG bank, which both stock and mainline put in 1.8 V mode; the RTL8821CS UART follows its VIO_HOST level (1.8-3.3 V) [D] [3] §7.5.1, [12][13][14].
+- PH1 already had a pull-up before ReduxOS PR #66: u-boot SPL sets it and Linux leaves bias alone when the DT gives none [D] [20][15]. So the "floating RX" story for the bench 6 freeze is not supported by source.
+- The only source path by which RX garbage runs kernel code is serial **SysRq** on the console port (ttyS0), which is on in the ReduxOS kernel [D] [6][7][8].
+- Top open item: the bench 6 stall text exists only in a project letter; no raw log of it is staged.
 
 ## Datasheets and primary sources
-- **H616 User Manual V1.0** (Allwinner, official) [2]. linux-sunxi.org still returned HTTP 521 on 2026-12-13; the same document was read from the Stanford mirror (831 pages, "H616 User Manual (Revision 1.0)"). UART: §9.2 (p594-604). CCU: §3.3.5.49 APB2 (p84), §3.3.5.81 UART bus gating (0x090C). Memory map: p31.
-- Mainline `sun50i-h616.dtsi` at the ReduxOS pin [4]; `8250_dw.c`, `8250_port.c` [5]; `hci_h5.c` [9]; `btrtl.c` [20].
-- Patch series 1199446 v6 (third party, not merged): *serial: 8250_dw: describe the Allwinner H616 and A523 UART configurations* [3].
-- Stock vendor DT, firmware 202505 [1]; stock `env.txt` and `kernel.config` [7].
+- **H616 User Manual V1.0** (Allwinner, official) [2], read from the Stanford mirror. UART §9.2 (p594-616), GPIO pull and power-mode registers §9.6 (p694-758).
+- **RTL8821CS datasheet Rev 0.2** (Realtek, official, "confidential" marking) [3]: §5.4 pins, §5.10 BT_DIS#, §7.4.7 BT on/off timing, §7.5 UART.
+- Mainline Linux at the ReduxOS pin 97d73c8 [4]-[11]; u-boot v2026.10, the tag ReduxOS builds [20]-[22].
+- Allwinner sun50iw9 BSP (Linux 4.9, Orange Pi branch): `sunxi-uart.c`, `pinctrl-sunxi.c` [12][13]. Same SoC family; Anbernic's own BSP source is not public.
+- Stock vendor DT, firmware 202505 [1]. Raw bench logs [16]-[19].
 
 ## Wiring and pins
-| Signal | SoC pin | Stock DT | Mainline / ReduxOS DT | Evidence |
+| Signal | SoC pin | Stock DT (default / sleep) | Mainline + ReduxOS DT | Evidence |
 |---|---|---|---|---|
-| UART0 TX | PH0 | `uart0@0` mux 2, pull 1 (up); sleep state mux 7 (pins off), pull off | `uart0_ph_pins`; ReduxOS adds `bias-pull-up` | [D] [1] L2082-2091, L1195-1202; [4] L429; [6] L213 |
-| UART0 RX | PH1 | same group | same | as above |
-| UART1 TX / RX | PG6 / PG7 | `uart1@0` mux 2, drive 1, pull 1; sleep `io_disabled` | `uart1_pins`; ReduxOS adds `bias-pull-up` | [D] [1] L1203-1221; [4] L435; [6] L217 |
-| UART1 RTS / CTS | PG8 / PG9 | same group (pnames `uart1_rts`, `uart1_cts`) | `uart1_rts_cts_pins` + `uart-has-rtscts`; ReduxOS adds `bias-pull-up` | [D] [1]; [4] L441; [8] L41-44; [6] L221 |
-| UART2 TX/RX/RTS/CTS | PH5-PH8 | `uart2@0` group defined, node `disabled` | `uart2` `disabled`, no pins | [D] [1] L1222-1240, L2294 |
-| UART5 TX/RX | PH2/PH3 | `uart5@0` group (pnames say `uart3_*`), node `disabled` | `uart5` `disabled` | [D] [1] L1280-1288, L2339 |
-| UART3, UART4 | none | nodes `disabled`, empty `pinctrl-0` | `disabled` | [D] [1] L2309, L2324 |
+| UART0 TX / RX | PH0 / PH1 | `uart0@0` mux 2, pull 1 (up) / `uart0@1` mux 7, no pull | `uart0_ph_pins`, no bias upstream; ReduxOS adds `bias-pull-up` | [D] [1] L2089-2097, L1195, L2264-2277; [4] L429; [5] L213 |
+| UART1 TX / RX | PG6 / PG7 | `uart1@0` mux 2, drive 1, pull 1 / `uart1@1` mux 7, no pull | `uart1_pins` + ReduxOS `bias-pull-up` | [D] [1] L1204-1221, L2279-2292; [4] L435; [5] L217 |
+| UART1 RTS / CTS | PG8 / PG9 | same group, pnames `uart1_rts`, `uart1_cts` | `uart1_rts_cts_pins`, `uart-has-rtscts` + ReduxOS `bias-pull-up` | [D] [1] L1206; [9] L41-53; [5] L221 |
+| BT enable (BT_DIS#) | PG19 | `bt_rst_n` output | `enable-gpios` | [D] [1] L4357; [9] L50 |
+| BT wake / host wake | PG17 / PG16 | `btlpm` `bt_wake`, `bt_hostwake` (eint) | `device-wake-gpios`, `host-wake-gpios` | [D] [1] L4362-4366; [9] L49-51 |
 
-Pin conflicts if a spare UART were ever enabled [D] [1][13]: PH5 is TWI3 (enabled on stock, no children), PH6/PH7/PH8 are boot0 DRAM-select straps, PH2 is the rumble PWM2, PH0/PH1 are also the bootloader's `uart_para` debug pins.
+Reset state [D] [2]: PG_CFG0 defaults to 0x7777_7777 (all pins I/O-disabled, p706); PG_PULL0 defaults to 0x0554 (pull-up on PG1-PG5 only, so PG6-PG9 have none, p711); PH_PULL0 defaults to 0x0050 (PH2, PH3 only, p717). The manual names 4.7 k, 15 k and 100 k as pull values without saying which a pin gets (p694).
 
-Debug pads: retail units have bare pads, no connector [D] [6] (comment at L200). The owner reaches them with wires through a case opening (bench 6 photo) [V] [10]; the console works at 115200 8N1 3.3 V [V] [19] (K3). Pad positions are not recorded anywhere. Closest public lead, another model (RG35XX SP, Chris Morgan, 2024-05-20): "4 pinholes on the bottom right corner" under the back cover; pins 1 and 4 read 0 V and 0 ohm to ground, pins 2 and 3 read 3.2 V (TX/RX, order not stated) [D, third party] [14].
+Bank voltage [D]: the power-mode register PIO_POW_MOD_SEL (0x0340) has bits only for PC (2), PG (6), PI (8) and the VCC-IO group with PH and PF (12); 1 = 1.8 V mode [2] p757. Stock sets PG to 1.8 V: the SDIO node has `sdio-used-1v8` [1] L3392, which makes the BSP call `sunxi_sel_pio_mode(..., 1.8 V)` and set bit 6 [12] `sunxi-mmc.c` L2366-2369, [13] L1718-1770 (enabled for sun50iw9 in `pinctrl-sunxi.h` L36-39). Mainline does the same from `vcc-pg-supply = <&reg_aldo4>` (1.8 V) [10] L225, L291-295, via `sunxi_pinctrl_set_io_bias_cfg()` [15] L725-800. PH (UART0) sits in the VCC-IO group, which neither driver switches, so it stays in its reset 3.3 V mode [I from [2] p757 default 0 and [15]].
 
-### Register map and IP
-| UART | Base | GIC SPI (ID) | DMA DRQ | Wires |
-|---|---|---|---|---|
-| UART0 | 0x05000000 | 0 (32) | 14 | 2 |
-| UART1 | 0x05000400 | 1 (33) | 15 | 4 |
-| UART2 | 0x05000800 | 2 (34) | 16 | 4 |
-| UART3 | 0x05000c00 | 3 (35) | 17 | 4 |
-| UART4 | 0x05001000 | 4 (36) | 18 | 4 |
-| UART5 | 0x05001400 | 5 (37) | 19 | 2 |
-Sources: bases [D] [2] p31 and §9.2.5 p604, and [4] L552-628; IDs [D] [2] p159; wire count [D] [2] §9.2.1 ("UART0, UART5: 2-wire; UART1, UART2, UART3, UART4: 4-wire"); DMA [D] [4]. Each window is 0x400 with 32-bit registers (`reg-shift = <2>`, `reg-io-width = <4>`). The stock DT has the same bases and IRQs [D] [1] L2264-2350.
+Debug pads: retail units have bare pads; position and order are not in any primary source read.
 
-Manual feature list [D] [2] §9.2.1 p594: compatible with 16550; **256-byte TX and RX FIFOs**; up to 4 Mbit/s with a 64 MHz APB clock and **1.5 Mbit/s with a 24 MHz APB clock**; even/odd/no parity; DMA; hardware flow control; IrDA; RS-485. Registers beyond 16550 include `UART_USR` 0x7C, `UART_TFL` 0x80, `UART_RFL` 0x84, `UART_HSK` 0x88, `UART_HALT` 0xA4, `UART_DBG_DLL/DLH` 0xB0/0xB4 [D] [2] §9.2.5.
-
-Clock: the UART bus clocks hang off APB2 [D] [22] L462-467. APB2 resets to OSC24M/1 [D] [2] §3.3.5.49, and mainline u-boot's `clock_init_uart()` sets it to OSC24M, N=1, M=1 [D] [23] L77-85. So the UART input clock is 24 MHz [I, the ReduxOS u-boot build's clock code was not read at its own pin]. 1.5 Mbaud is then the manual's limit and divides exactly (24 MHz / 16 / 1) [I].
-
-FIFO in Linux: the DW CPR register reads zero on H616, so the 7.4 kernel treats the port as a 16-byte 16550A [D, third party] [3]. Bench 8 shows `uart:16550A MMIO32:0x0000000005000400` for ttyS1 [V] [11]. Series 1199446 would use the full 256 bytes.
+### Register map
+UART n is at 0x05000000 + n × 0x400, GIC SPI n (ID 32+n), 32-bit registers [D] [2] p31, §9.2.5; [4] L552-628. UART0 and UART5 are 2-wire, UART1-4 4-wire [D] [2] §9.2.1. The manual's register list has no CPR (0xF4) register [D] [2] p604-605.
 
 ## How the stock firmware drives it
-- Driver: Allwinner BSP `CONFIG_SERIAL_SUNXI=y` with console, DMA off, no sunxi earlycon [D] [7] (kernel.config L1803-1806). Compatible `allwinner,sun50i-uart`; `uart0_type = 2`, `uart1_type = 4` [D] [1] L2264-2292.
-- Console: DT `bootargs` = `earlyprintk=sunxi-uart,0x05000000 loglevel=8 initcall_debug=1 console=ttyS0 init=/init` (u-boot replaces it) [D] [1] L5066. u-boot env: `console=ttyS0,115200`, `loglevel=4` [D] [7]. Aliases `serial0..5` map to the six nodes [D] [1] L5029.
-- A `serial-getty@ttyS0` is created by systemd from `console=ttyS0` [I, systemd-getty-generator behaviour] [13].
-- Bluetooth: `dmenu` calls `setBluetooth.sh`, which runs `rtk_hciattach -n -s 115200 ttyS1 rtk_h5` [D] [13]. Chip side: [rtl8821cs.md](rtl8821cs.md).
+- Driver `sunxi-uart` (BSP). Console `console=ttyS0`, `earlyprintk=sunxi-uart,0x05000000` in the DT bootargs [D] [1] L5066.
+- With `CRTSCTS` the BSP sets MCR AFE, so flow control is done by the UART hardware; RX trigger is half FIFO above 9600 baud; baud and LCR are changed through UART_HALT `FORCECFG` and `LCRUP`, which the manual provides for "configure at busy" [D] [12] `sunxi-uart.c` L1155-1200, L373-388; [2] §9.2.3.5.4 p599. The BSP FIFO size for this SoC family is 256 [D] [12] `sunxi-uart.h` L264.
+- The stock DT has a `bt` node (`bt_rst_n` = PG19 output) and a `btlpm` node bound to `uart_index = 1` [D] [1] L4352-4366. How stock user space attaches H5 (earlier pages: `rtk_hciattach` at 115200) is unverified (project note only).
 
 ## How other projects handle it
-| Project | UART0 console | UART1 Bluetooth | Source |
-|---|---|---|---|
-| Mainline (pin 97d73c8) | `serial0 = &uart0`, `stdout-path = "serial0:115200n8"`, `uart0_ph_pins`, no bias | `uart1` + RTS/CTS, `realtek,rtl8821cs-bt` child, enable PG19, wake PG17, host-wake PG16 | [D] [8] |
-| ROCKNIX (19d2594, 2026-12-11) | `console=ttyS0,115200 console=tty0 systemd.debug_shell=ttyS0` (a passwordless root shell on UART); no UART bias patch found | upstream node | [D] [15] `options` L31 |
-| Knulli (ab3a680) | stock 4.9 kernel and stock DT | `rtk_hciattach -n -s 115200 ttyS1 rtk_h5` | [D] [16] `S32bluetooth` L49 |
-| muOS (internal, main, read 2026-12-13) | stock kernel | `rtk_hciattach -n -s 115200 /dev/ttyS1 rtk_h5` | [D] [17] |
-| Batocera (d40424c) | mainline + ROCKNIX patch set; no UART patch | upstream node | [D] [18] |
+- **Mainline** (pin 97d73c8): `snps,dw-apb-uart` with 8250_dw; no bias on the UART groups; BT child `realtek,rtl8821cs-bt`, `realtek,rtl8723bs-bt` [D] [4][9]. `hci_h5` matches the second string, so the chip gets the 8723BS data with `H5_INFO_WAKEUP_DISABLE` [D] [11] L1119-1150.
+- **ROCKNIX**, **Knulli**, **muOS**, **Batocera**: not re-read this round (leads only). The raw ROCKNIX bench 8b log shows ttyS1 with `brk:1` to `brk:5` and once `pe:1` [V] [19] L110-321.
 
 ## ReduxOS today
-- DT: `kernel/dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts` adds `bias-pull-up` to `uart0_ph_pins`, `uart1_pins` and `uart1_rts_cts_pins` (PR #66) [D] [6] L200-223. Its comment records that bench 6 froze with an RCU stall on CPU 0 when the UART0 RX wire came loose [V] [6]; bench7-next: "a loose RX froze the device in bench 6" [V] [10].
-- Bench evidence for the pull-up: bench 8 U1 PASS (no cable, `tx:525 rx:0`, no fe/brk over 60 s), U2 PASS (RX wire wiggled 60 s, 0 RCU stalls, no freeze) [V] [11]; bench 9 U1 PASS (`tx:1716 rx:44`, unchanged over 69 s) [V] [12]. Bench 9 U2 not run [12].
-- Command line: default `ro rootwait console=ttyS0,115200 panic=10 quiet` (`image/rootfs/etc/default/u-boot` L11); the debug entry adds `earlycon=uart8250,mmio32,0x05000000 loglevel=8 ignore_loglevel` (`image/rootfs/usr/local/sbin/h700-kernel-fallback` L14) [D]. On 7.4 the port stats file is `/proc/tty/driver/serial_8250` [V] [11].
-- UART1 H5 [D]: `h5_btrtl_open()` starts at 115200, even parity, no flow control [9] L999-1002. After firmware load, `btrtl_get_uart_settings()` reads config entry offset 0x000C: the first 4 bytes are the chip's baud code, bit 2 of byte 12 is flow control [20] L1474-1487; the host then switches [9] L969-970. ReduxOS ships `linux-firmware-realtek` (`image/packages.txt` L30); Ubuntu noble-updates 20240318.git3b128b60-0ubuntu3.1 links `rtl8821cs_config.bin` to `rtl8761b_config.bin` [21], as upstream linux-firmware does (WHENCE). That 25-byte file has one entry, 0x000C, with code `0x04928002` (1,500,000 baud, [20] L1418-1420) and byte 12 = 0x5F (flow control on). Bench 8 shows ttyS1 with `RTS|CTS` [V] [11], which fits.
-- Config: `BT_HCIUART_SERDEV`, `_3WIRE`, `_RTL` (`kernel/config/rg34xxsp.config` L55-58); `MAGIC_SYSRQ=y` from arm64 defconfig, so `MAGIC_SYSRQ_SERIAL` defaults to y [D] [24].
+- DT adds `bias-pull-up` to `uart0_ph_pins`, `uart1_pins`, `uart1_rts_cts_pins` [D] [5] L200-223. Kernel: 8250_dw; config fragment sets nothing for SysRq, so arm64 defconfig `MAGIC_SYSRQ=y` and the Kconfig defaults `MAGIC_SYSRQ_SERIAL=y`, `MAGIC_SYSRQ_DEFAULT_ENABLE=0x1` apply [D] [7] L684-711, [23].
+- Rootfs: Ubuntu noble procps ships `/etc/sysctl.d/10-magic-sysrq.conf` with `kernel.sysrq = 176` and `10-console-messages.conf` with `kernel.printk = 4 4 1 7` [D] [24]. noble systemd ships no SysRq setting [D] [24].
+- Linux sees the DW port as a 16-byte 16550A because CPR reads 0, and so enables neither the 256-byte FIFO nor AFE [D] [6] `8250_dwlib.c` L229-256, `8250_port.c` L66-73, L2722-2734. Raw logs show `uart:16550A MMIO32:0x0000000005000400 ... RTS|CTS|DTR` for ttyS1 [V] [17] L60.
+- Raw counters [V]: bench 8 ttyS0 `tx:525 rx:0` with no fe/brk through the wire-wiggle window 15:44:32-15:45:28 and `rcu=0` [17] L1416-1427; ttyS1 `brk:2` on ReduxOS with the pull-ups [17] L60, [18] L2260.
+- UART1 bring-up in `hci_h5` [D] [11]: probe takes the enable GPIO low (L893); `h5_btrtl_open()` sets no flow control, even parity, 115200 (L999-1002), holds enable low 100 ms, then high and waits 500 ms (L1013-1020); `h5_btrtl_setup()` sends vendor command 0xfc17, waits 10-20 ms, then switches host baud and flow control (L956-977). ReduxOS patch 0014 makes the 100/500 ms values module parameters, defaults unchanged.
 
-### Bench 6 stall: what the source says [I]
-Not settled, but the source narrows it. Under the DW driver, each UART IRQ runs with the port lock held and local IRQs off (`uart_port_lock_check_sysrq_irqsave`), and one IRQ reads up to 256 characters or breaks [D] [5] `8250_dw.c` L397-470, `8250_port.c` L1692-1702. A floating RX line produces breaks and junk. On ttyS0 a break arms the serial SysRq check (`uart_handle_break`, `8250_port.c` L1647-1656), and Kconfig itself warns that "a disconnected TTL level serial ... can generate some garbage that can lead to spurious false sysrq detects" [D] [24]. Candidates, none proven: an IRQ storm pinning CPU 0, or a spurious SysRq whose console output at 115200 holds CPU 0. The pull-up removes the trigger in both cases. Whether a SysRq was logged in bench 6 is not in the bench file.
+### Bench 6 freeze: what the primary sources say
+- The staged raw bench 6 serial log starts at 15:22 (row 4) and has **no** stall line; its one reboot (log L80) shows no kernel message before U-Boot, and the 60-minute soak boot logged 0 stall/oops lines [V] [16] L7-17, L80, L385-416. The stall text ("rcu_preempt detected stalls ... ->cpu=0" at 78 s) is quoted only in a project letter: unverified (project note only).
+- Noise cannot make a fast IRQ storm. The UART receives at most one character per frame, a held-low line yields "one and only one" zero character, and each IRQ drains at most 256 characters [D] [2] p614; [6] `8250_port.c` L1692-1705. At 115200 8N1 that is at most about 11,500 characters per second [I, arithmetic].
+- RX noise can run kernel code only through SysRq: a break arms `port->sysrq` for 5 s on the console port, and the next non-zero character is handled by `handle_sysrq()` from the IRQ path on the CPU that takes ttyS0's IRQ [D] [8] `serial_core.h` L1200-1260, L1314-1333; [6] `8250_port.c` L1647-1683, L3242. With mask 176 only sync, remount-read-only and reboot/power-off keys act; others print a line [D] [7] `sysrq.c` L583-638; [24].
+
+## Solutions
+| # | Problem | Design (what ReduxOS does to the hardware) | Primary source | How verified |
+|---|---|---|---|---|
+| U1 | RX idle level owned by the bootloader | Keep `bias-pull-up` on PH1 (and PH0) in our DT, so Linux sets the pull itself; matches stock pull 1 and the SPL value | [1] L2096; [20] L136-139; [15] L278-306 | Decompile the built DTB (`dtc -I dtb`) and check the property; register PH_PULL0 bits 2-3 = 01 needs a device check (only after the source avenues are reported exhausted) |
+| U2 | RX garbage can trigger SysRq on ttyS0 | Set `CONFIG_MAGIC_SYSRQ_SERIAL=n` in `kernel/config/rg34xxsp.config` (keyboard and `/proc/sysrq-trigger` SysRq stay). Kconfig names this case: "a disconnected TTL level serial ... spurious false sysrq detects" | [7] L693-701; [8] L1314-1333 | Built `.config` shows `# CONFIG_MAGIC_SYSRQ_SERIAL is not set`; `uart_handle_break()` then compiles without the SysRq branch [8] L1321 |
+| U3 | UART1 lines float while BT_DIS# is low | Keep `bias-pull-up` on PG6-PG9: reset default has no pull there, and BT_DIS# low "also disables" the chip UART. With CTS pulled high the host reads "not clear" when the chip is off | [2] p706, p711; [3] §5.10; [1] L1204-1212 | DTB check as U1. Breaks still seen on ttyS1 with pull-ups ([17] L60), so the chip drives its TX low at some point; harmless, ttyS1 is not a console [D] [8] L1322 |
+| U4 | Chip timing (§7.4.7, §7.5) | BT_DIS# low ≥ 100 ms (TOFF_BT), high ≥ 100 ms (TON_BT); first command at 115200 even parity; after the chip's Tnon_rdy (1-10 ms) its RTS (our CTS, PG9) can be read as "ready". Design: after enable goes high, poll CTS until asserted, bounded by today's 500 ms, before H5 SYNC | [3] §7.4.7 Table 20, §7.5 Table 24, §7.5.2; [11] L999-1020 | Source: hci_h5 timing meets TOFF_BT (100 ms). The CTS-ready step needs a device check (only after the source avenues are reported exhausted). Cold-boot BT detail: [rtl8821cs.md](rtl8821cs.md) |
+| U5 | 1.5 Mbaud with software flow control | Describe the H616 UART to 8250_dw with our own platform data for an H616 compatible: FIFO 256, AFCE present. Linux then sets MCR AFE for `CRTSCTS` and uses the full FIFO, as the hardware offers | [2] §9.2.1, p612; [6] `8250_dwlib.c` L238-246, `8250_port.c` L2722-2734 | Source review; `/proc/tty/driver/serial_8250` shows the port type, needs a device check for `oe:` counts |
+| U6 | Baud accuracy | APB2 = 24 MHz: 1.5 Mbaud divides exactly (divisor 1); 115200 uses divisor 13 = 115,385 baud (+0.16 %). Chip side 1.5 Mbaud error -0.31 % | [22] L77-85; [3] Table 22 | Arithmetic [I]; both within normal UART tolerance |
+
+Not determined by sources: why bench 6 stalled. Missing: the raw console capture of the stall (stack of the stalled CPU). Without it the source cannot tie the stall to the UART at all.
+
+## Assumptions removed
+- "A floating UART0 RX froze bench 6" and "the pull-up fixed it": PH1 was already pulled up by u-boot SPL, and no raw log of the stall is staged.
+- "Bench 6 stalled with an RCU stall on CPU 0" as a [V] fact: now unverified (project note only).
+- "The internal pull is about 100 kOhm": the manual gives three values and no per-pin value.
+- "The console is 3.3 V on the owner's unit" as [V]: no raw log measures it; now [I] from the VCC-IO group default.
+- Bench 8 U2 "proves" the pull-up: the electrical state of PH1 was the same before PR #66, so it cannot discriminate.
+- Other distros' UART handling: not re-read; leads only.
 
 ## Unknowns
-| Unknown | Why it matters | How to settle it |
+| Unknown | Why it matters | How to settle it (source avenues) |
 |---|---|---|
-| Debug pad positions and pin order on the SP board | Safe wiring for others | **Exhausted:** web search for RG34XX-SP teardowns, board photos and UART notes (none found); Redux `hardware-map.md`, H700 research notes (only the RG35XX SP lead [14] and RG35XX H header, other boards); the bench 6 photo shows only wires entering the case. Needs a device check (only after the source avenues above are reported exhausted) |
-| Root cause of the bench 6 RCU stall | Whether the pull-up fixes or masks it | Source read (above). Open: the bench 6 kernel log, if kept on the owner's PC (`reduxos-bench6-serial.log`), for `sysrq:` or `rcu_sched` stack lines; lore search for DW 8250 floating-RX IRQ storms (not yet found) |
-| UART clock rate in the ReduxOS u-boot build | Confirms 24 MHz and the 1.5 Mbaud limit | Read `clock_init_uart()` at the ReduxOS u-boot pin (master read [23]) |
-| Whether UART2-5 pads reach any test point | Spare console options | **Exhausted:** stock DT (all `disabled`), web search (nothing) |
+| Cause of the bench 6 stall | Whether any UART change is needed beyond U1/U2 | Raw console capture of that boot (owner's PC, if kept). **Exhausted:** staged raw logs [16]-[19], 8250/serial core/SysRq source |
+| Debug pad position and order | Safe wiring | **Exhausted:** stock DT, board-photo searches (round 2). Needs a device check (only after the source avenues above are reported exhausted) |
+| What the chip drives on its TX while BT_DIS# is low | Source of ttyS1 breaks | Datasheet says only "UART interface will be also disabled" [3] §5.10. **Exhausted** for Rev 0.2 |
+| Which pull value (4.7 k/15 k/100 k) PH1 and PG7 get | Noise margin with a dangling wire | Not in the H616 manual [2] p694; next: H616 datasheet electrical tables (linux-sunxi copy unreachable) |
 
 ## Sources
-1. Stock vendor DT, rg34xxsp 202505: https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/reference/stock-202505/board.dts
-2. H616 User Manual V1.0 (Allwinner, 2019): read from https://www.scs.stanford.edu/~zyedidia/docs/allwinner/h616.pdf (linux-sunxi copy https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf returned HTTP 521 on 2026-12-13)
-3. Patch series 1199446 v6, James Hilliard, 2026-11-02: https://patchwork.kernel.org/series/1199446/
+1. Stock DT rg34xxsp 202505: https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/reference/stock-202505/board.dts
+2. H616 User Manual V1.0: https://www.scs.stanford.edu/~zyedidia/docs/allwinner/h616.pdf (§9.2 p594-616; §9.6.3.3 p694; p696-717; p757-758)
+3. RTL8821CS datasheet Rev 0.2: https://datasheet4u.com/pdf/1546701/RTL8821CS.pdf
 4. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi#L429
-5. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/tty/serial/8250/8250_dw.c#L397 and https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/tty/serial/8250/8250_port.c#L1692
-6. ReduxOS `kernel/dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts` (this repo)
-7. https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/reference/stock-202505/env.txt and `kernel.config` in the same folder
-8. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts#L21 and `sun50i-h700-anbernic-rg35xx-plus.dts#L41`
-9. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/bluetooth/hci_h5.c#L969
-10. Bench 6: `reduxos-bench/bench6-results.md`, `bench6-uart-wiring.jpg`, `bench7-next.md` L8 (owner's project files)
-11. Bench 8: `reduxos-bench/bench8-results.md` rows U1, U2 and L38 (owner's project files)
-12. Bench 9: `reduxos-bench/bench9-results.md` row U1 (owner's project files)
-13. H700 research: https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/ghidra-w3-3-dt-diff.md (tables 1-3, 12) and `docs/stock-re-boot-and-userspace.md` (L543, L633, L721)
-14. Chris Morgan, "Development Information for Anbernic RG35XXSP", 2024-05: https://macromorgan.blogspot.com/2024/05/anbernic35xxspinfoextract.html (summarised in H700 research `docs/rg35xxh-codeasm-lessons.md` L17)
-15. ROCKNIX `projects/ROCKNIX/devices/H700/options`, commit 19d2594: https://github.com/ROCKNIX/distribution
-16. Knulli `board/batocera/allwinner/h700/fsoverlay/etc/init.d/S32bluetooth`, commit ab3a680: https://github.com/knulli-cfw/distribution
-17. muOS `device/rg34xx-sp/config/bluetooth/attach`: https://github.com/MustardOS/internal
-18. Batocera `board/batocera/allwinner/h700/`, commit d40424c: https://github.com/batocera-linux/batocera.linux
-19. H700 research `docs/master-task-list.md` row K3 (bench 1, 2026-11-30): https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/master-task-list.md
-20. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/bluetooth/btrtl.c#L1406
-21. Ubuntu noble-updates `linux-firmware-realtek_20240318.git3b128b60-0ubuntu3.1_all.deb` (http://ports.ubuntu.com/ubuntu-ports/pool/main/l/linux-firmware-realtek/), file `lib/firmware/rtl_bt/rtl8761b_config.bin.zst`; upstream https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/tree/WHENCE
-22. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/clk/sunxi-ng/ccu-sun50i-h616.c#L462
-23. https://github.com/u-boot/u-boot/blob/master/arch/arm/mach-sunxi/clock_sun50i_h6.c#L77 (read 2026-12-13)
-24. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/lib/Kconfig.debug#L693 and `arch/arm64/configs/defconfig` L1862
+5. ReduxOS `kernel/dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts` (this repo)
+6. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/tty/serial/8250/8250_port.c#L1624, `8250_dw.c#L397`, `8250_dwlib.c#L229`
+7. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/lib/Kconfig.debug#L684 and `drivers/tty/sysrq.c#L583`
+8. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/include/linux/serial_core.h#L1200
+9. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-plus.dts#L41
+10. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts#L220
+11. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/bluetooth/hci_h5.c#L936
+12. Allwinner BSP Linux 4.9 (Orange Pi branch `orange-pi-4.9-sun50iw9`): https://github.com/orangepi-xunlong/linux-orangepi/blob/orange-pi-4.9-sun50iw9/drivers/tty/serial/sunxi-uart.c and `drivers/mmc/host/sunxi-mmc.c`
+13. Same BSP, `drivers/pinctrl/sunxi/pinctrl-sunxi.c#L1718` and `pinctrl-sunxi.h#L36`
+14. Mainline `drivers/pinctrl/sunxi/pinctrl-sunxi.h#L106` (POW_MOD offsets) at the pin
+15. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/pinctrl/sunxi/pinctrl-sunxi.c#L278
+16. Raw bench 6 serial log `reduxos-bench6-serial.log` (owner's bench uploads)
+17. Raw bench 8 SSH log `reduxos-bench8-ssh.log` (UTF-16 original, owner's bench uploads)
+18. Raw bench 8 UART log `reduxos-bench8-uart.log`
+19. Raw ROCKNIX bench 8b UART log `rocknix-bench8b-uart.log`
+20. u-boot v2026.10 `arch/arm/mach-sunxi/board.c#L136`: https://github.com/u-boot/u-boot/blob/v2026.10/arch/arm/mach-sunxi/board.c#L136 (tag from ReduxOS `uboot/build-uboot.sh` L39)
+21. Mainline `drivers/clk/sunxi-ng/ccu-sun50i-h616.c#L281` and `#L462` at the pin (APB2 mux, UART gates; no `assigned-clocks` in the dtsi)
+22. u-boot v2026.10 `arch/arm/mach-sunxi/clock_sun50i_h6.c#L77`
+23. ReduxOS `kernel/build-kernel.sh` L8, L79-87 and `kernel/config/rg34xxsp.config`
+24. Ubuntu noble arm64 packages `procps_4.0.4-4ubuntu3` and `systemd_255.4-1ubuntu8` (http://ports.ubuntu.com/ubuntu-ports/pool/main/), file lists and sysctl.d contents

@@ -1,109 +1,112 @@
 # Audio: RG34XX-SP hardware reference
-> Last checked 2026-12-13 (round 2). Tags: [D] source, [V] device, [I] inference.
+> Last checked 2026-12-13 (round 3: primary sources only). Tags: [D] source, [V] device, [I] inference.
+> "Project note only" marks a claim that rests on a project note or bench summary and was not re-checked here.
 
 ## Summary
-- The H700's internal H616-family audio codec is a 2-channel DAC with one output, LINEOUT (no capture). Its registers sit at 0x05096000; the manual gives a 4 KB window, and the DTs use 0x31C bytes. [D] [3] §8.4, [1][5]
-- LINEOUT feeds both the speaker and the headphone jack through a passive analog mux (74HC4052D). The speaker amp is enabled on PI5, and headphones are detected on PI3. [D] [1][6][18]
-- Supplies: the codec's analog supply AVCC is PMIC ALDO4 at 1.8 V. The speaker amp runs from CLDO1 at 3.3 V. The stock driver switches CLDO1; mainline keeps it always on. [D] [1][2][6]
-- ReduxOS uses mainline `sun4i-codec` (card id `Codec`) with our patches 0001/0002, so the amp delay is 100 ms. Playback goes through dmix and a softvol `PCM` control that the volume keys drive. Speaker and stereo headphones pass on the device. [V] [10][11]
-- ReduxOS has no HDMI audio and no codec suspend handling. ROCKNIX carries both (0204, 0163), but has shipped its HDMI audio driver patch (0203) disabled since 2026-03. [D] [13][14][19]
-- Top unknown: no text source names the speaker amplifier chip. [D]
+- The audio output is the H616-family internal codec: a stereo DAC with one LINEOUT (L/R single-ended or P/N differential). Registers at 0x05096000. [D] [1] §8.4
+- LINEOUT goes to both the speaker amplifier and the headphone jack. The amp enable is PI5 (active high), headphone detect is PI3 (high = headphones in). No other GPIO touches audio. [D] [2][3]
+- Supplies: codec AVCC = AXP717 ALDO4 at 1.8 V (always-on in stock). Speaker amp = CLDO1 at 3.3 V, enabled once at codec probe and never switched in normal use. [D] [2][3]
+- Stock keeps the amp on whenever no headphones are in, and hides pops with the codec's ramp DAC (60 µs steps, about 126 ms waits). Mainline toggles the amp per stream, waits after enabling it, and never uses the ramp DAC. [D] [3][4]
+- ReduxOS: mainline `sun4i-codec` plus our patch 0002 (100 ms post-enable wait), dmix and a softvol `PCM` control. No codec PM, no HDMI audio. [D] [6][7]
+- Top unknown: the speaker amplifier chip (turn-on time, enable-pin input type, standby current). [D]
 
 ## Datasheets and primary sources
-- H616 User Manual V1.0, §8.4 Audio Codec, pages 539-567 (official Allwinner) [3]. linux-sunxi.org still returned HTTP 521 on 2026-12-13, so this was read from the Stanford mirror. Its memory map on page 31 lists "Audio Codec 0x0509 6000---0x0509 6FFF, 4K". [D]
-- H616 User Manual §8.1 Audio HUB (pages 463 on): a crossbar joining I2S/PCM0-3, two digital audio mixers (DAM) and the APB DMA interface; I2S/PCM1 is wired to HDMI. [D] [3]
-- Mainline driver `sound/soc/sunxi/sun4i-codec.c` and `sun50i-h616.dtsi` at the ReduxOS kernel pin [4][5] (upstream, GPL). On the mailing list: the H616 support series [18] and the commit that added the 700 ms wait [20].
-- Stock vendor DT, firmware 202505 [1] (vendor, decompiled), plus the KR desk RE of the stock 4.9.170 kernel [2] and stock userspace [7] (third-party analysis).
-- AXP717 datasheet V1.2 [12] for ALDO4/CLDO1 (official X-Powers). Rail details are in the PMIC entry.
-- No speaker-amplifier datasheet: the chip is not identified (see Unknowns).
+- H616 User Manual V1.0 (Allwinner, official) [1]: §8.4 Audio Codec pp. 539-567, §8.1 Audio HUB pp. 463-, §9.6 GPIO (PI_CFG0 p. 718).
+- AXP717 datasheet V1.2 (X-Powers, official) [5]: REG 91 (LDO on/off), REG 9B (CLDO1 voltage).
+- Stock firmware: vendor DT 202505 [2], and the stock boot partition kernel (Linux 4.9.170, built 2025-04-12), disassembled here with `vmlinux-to-elf` and `llvm-objdump` using its kallsyms [3]. Its audio driver is the BSP `sunxi_v2`-style internal codec (`CONFIG_SND_SOC_SUNXI_SUN50IW9_CODEC=y`, built in) [2b].
+- Upstream Linux at the ReduxOS pin 97d73c8 [4]: `sun4i-codec.c`, `soc-dapm.c`, `soc-jack.c`, `sun50i-h616.dtsi`, `sun50i-h700-anbernic-rg35xx-2024.dts`.
+- No amplifier datasheet: the part is not named in any source.
 
 ## Wiring and pins
-| Signal | SoC pin / rail | Stock DT | Mainline / ReduxOS DT | Evidence |
+| Signal | SoC pin / rail | Stock (DT + kernel) | Mainline / ReduxOS | Evidence |
 |---|---|---|---|---|
-| Codec block | 0x05096000 (4 KB window; registers to 0x31C) | `codec@0x05096000`, `allwinner,sunxi-snd-codec`, size 0x31C | `codec@5096000`, `allwinner,sun50i-h616-codec`, DMA ch 6 TX only | [D] [3] p.31, [1] L2994, [5] L806 |
-| Output | LINEOUTL/R (single-ended) or LINEOUTP/N (differential mono) | routing LINEOUT and SPK both from LINEOUTL/R_PIN | `"Speaker","LINEOUT","Headphone","LINEOUT"`; comment names a 74HC4052D analog mux | [D] [3] §8.4.3.1.1, [1], [6] L186 |
-| Amp enable (PA) | PI5, active high | `pa-pin-0` PI5, level 1, `pa-pin-msleep-0 = 100` | `allwinner,pa-gpios` PI5; ReduxOS `allwinner,pa-delay-ms = <100>` | [D] [1] L3009-3011, [6], [9] |
-| Headphone detect | PI3 | `hp-det-gpio` PI3, both edges, 200 ms debounce | `hp-det-gpios` PI3 active high, 150 ms debounce | [D] [1] L3012, [2], [4] L1597 |
-| Codec analog supply | ALDO4, 1.8 V (AVCC pin) | `avcc-external`, `avcc-supply` = aldo4, `avcc-vol = 1800000` | `reg_aldo4` "avcc" 1.8 V. The H616 codec driver takes no supply; ALDO4 stays up as the pin controller's `vcc-pg-supply` | [D] [3] §8.4.3.1.3, [1], [6] L225, L291; [I] because [4] makes no `regulator` call |
-| Speaker amp supply | CLDO1, 3.3 V | `allen_amp_power = "axp2202-cldo1"`, set to 3.3 V and enabled at codec probe | `reg_cldo1` "vcc-spkr-amp", `regulator-always-on` | [D] [1] L3000, [2], [6] L316 |
-| HDMI audio | Audio HUB at 0x05097000, I2S/PCM1 to HDMI | `ahub_dam_plat@0x05097000`, `hdmi_codec`, card `ahubhdmi` okay | none in the pinned mainline H616 DT | [D] [3] §8.1, [1] L3047-3170, [5] |
+| Codec | 0x05096000, 4 KB window | `codec@0x05096000`, reg size 0x31C | `codec@5096000`, size 0x31C, DMA ch 6 TX | [D] [1] p.31, [2] L2994, [4a] L806 |
+| Output | LINEOUTL/R | routes LINEOUT and SPK from LINEOUTL/R | `"Speaker","LINEOUT","Headphone","LINEOUT"` | [D] [2], [4b] L186 |
+| Amp enable | PI5 out, high = on | `pa-pin-0` PI5, level 1, `pa-pin-msleep-0 = 100` | `allwinner,pa-gpios` PI5 high | [D] [2] L3009-3011, [4b] L190 |
+| Headphone detect | PI3 (PI_EINT3) | `hp-det-gpio` PI3, IRQ both edges, 200 ms | `hp-det-gpios` PI3 high, 150 ms | [D] [1] p.718, [3], [4] L1597 |
+| Codec AVCC | ALDO4 1.8 V | `avcc-supply` = aldo4 (always-on, boot-on), 1.8 V | `reg_aldo4` "avcc"; held as `vcc-pg-supply` | [D] [2] L2658-2666, L3002, [4b] L225, L291 |
+| Amp supply | CLDO1 3.3 V | `allen_amp_power = "axp2202-cldo1"`, set 3.3 V and enabled at probe | `reg_cldo1` "vcc-spkr-amp", always-on | [D] [2] L2702, L3000, [3], [4b] L316 |
+| Speaker/jack mux | none in software | no mux GPIO in DT or driver | upstream DT comment names a 74HC4052D | [D] [2][3]; [4b] L187 (comment only) |
+| HDMI audio | AHUB 0x05097000, I2S1 TXDIF = HDMI | `ahub1_mach` card `ahubhdmi`, `hdmi_codec` | no AHUB driver, no H616 HDMI node at the pin | [D] [1] p.31, §8.1.7; [2] L3047-3170; [4a] |
 
-## Codec registers that matter here (H616 manual §8.4.6) [D] [3]
-| Register | Field | Meaning | Who sets it |
-|---|---|---|---|
-| 0x000 AC_DAC_DPC | bit 31 EN_DA | DAC digital part enable | mainline DAPM "DAC Enable"; stock playback event |
-| 0x000 | bits 17:12 DVOL | attenuation = DVOL × -1.16 dB, 64 steps | mainline `DAC Playback Volume`; stock `digital volume` |
-| 0x000 | bit 0 HUB_EN | "Audio Hub Enable" | stock only: `tx-hub-en` [I], control `tx hub mode` [17] |
-| 0x310 DAC_REG | bits 15/14, 13/11, 12/10 | DAC L/R enable, LINEOUT L/R enable, mixer-to-LINEOUT unmute | both |
-| 0x310 | bit 8 RAMPEN, bit 9 RSWITCH | ramp DAC enable; output = ramp DAC or VRA1 | stock `ramp-en`; mainline defines but never writes it [4] |
-| 0x310 | bits 4:0 | LINEOUT volume: 0x1F = 0 dB down to 0x02 = -43.5 dB, 1.5 dB/step; 0 and 1 = mute | mainline TLV matches (2 → -43.5 dB) [4] L1087 |
-| 0x31C RAMP_REG | bits 6:4 RS | ramp step: 3, 6, 12, 24, 48, 60, 96, 120 µs | stock `ramp-time-*` = 5 (60 µs if the value is RS) [I]; mainline leaves the reset value 0 (3 µs) |
-| 0x31C | bit 0 RDEN | ramp digital enable | mainline DAPM "Line Out Ramp Controller" |
-Correction to the KR decomp [2]: `lineout volume` 31 is 0 dB, not +1.5 dB. The manual and the mainline TLV agree on this.
+Before any driver runs, PI5 is "IO Disable" with no pull (PI_CFG0 reset 0x7777_7777, PI_PULL0 reset 0). So the amp enable floats from power-on until a driver claims it. [D] [1] §9.6.5.26, §9.6.5.32
 
-## How the stock firmware drives it
-**Kernel (4.9.170 BSP, KR Ghidra) [2]**
-- Card `audiocodec`, playback only, with pin switches `LINEOUT` and `SPK`. [D] [1]
-- Mixer: `digital volume` 0-63 (DVOL, inverted), `lineout volume` 0-31 (DT default 31 = 0 dB), and DAC-to-output mixer switches in reg 0x314. [D] [2][3]
-- Amp enable: wait 100 ms, then drive PI5 high. Disable drives it low at once. The `SPK` DAPM event does nothing. The amp follows the jack logic instead. [D] [2]
-- Jack: an IRQ on PI3 runs work that sleeps 200 ms and re-reads the pin, then calls `allen_spk_ctrl`. That turns the amp off while headphones are in. PI3 high means headphones in. State is in `axp2202-battery/spk_state`. [D] [2]
-- Ramp: `ramp-en` with up/down time 5. `tx-hub-en` sets HUB_EN [I], which lets the Audio HUB/DAM feed the codec DAC. That is how stock mixes streams in hardware. [D] [1][3]
-- PM: `sunxi_internal_codec_suspend`/`resume` and jack suspend/resume exist. [D] [2]
+## Codec registers used (H616 manual §8.4.6) [D] [1]
+| Register | Field | Meaning |
+|---|---|---|
+| 0x000 AC_DAC_DPC | bit 31 EN_DA; bits 17:12 DVOL; bit 0 HUB_EN | DAC digital enable; attenuation DVOL × 1.16 dB (0 = 0 dB); Audio HUB enable |
+| 0x0F0 AC_DAC_DAP_CTRL | all | DAP/DRC control |
+| 0x310 DAC_REG (reset 0x0015_0000) | 15/14 DACL/R EN; 13/11 LINEOUTL/R EN; 12/10 LMUTE/RMUTE (1 = not muted); 9 RSWITCH (0 = ramp DAC output, 1 = VRA1); 8 RAMPEN; 4:0 LINEOUT vol (0x1F = 0 dB, -1.5 dB/step to 0x02 = -43.5 dB; 0, 1 = mute) | p. 564-565 |
+| 0x314 MIXER_REG | 21/20, 17/16 DAC to mixer; 11/10 LMIXEN/RMIXEN | p. 566 |
+| 0x31C RAMP_REG | 6:4 RS step 3/6/12/24/48/60/96/120 µs; 3/2/1 manual ramp bits; 0 RDEN | p. 566-567 |
+If AVCC power-cycles, AVCC_POR resets the codec's analog part. [D] [1] §8.4.3.3.2
 
-**Userspace [7]**
-- `/etc/asound.conf`: the default PCM is a `hooks` PCM on `hw:audiocodec`. It locks `LINEOUT Switch`=1, `SPK Switch`=1, `OutputL Mixer DACL Switch`=1, `OutputR Mixer DACR Switch`=1 and `digital volume`=63. `playback_hdmi` goes to card `ahubhdmi`. [D] [7] L617, L872
-- The launcher (dmenu) embeds tinyalsa and addresses controls by numeric id. `tinymixer`/`tinyplay` ship in appfs/bin. [D] [7] L646, L945, L959
-- Volume keys: VOL+/VOL- step a level 0-10. In the launcher this only scales dmenu's own PCM by a software gain table. In games, `portsCtrl.dge`/`ndsCtrl.dge` write the `lineout volume` control (0-31) with the curve `0,5,10,16,19,21,23,25,27,29,31`. Some emulators apply a tinyalsa soft volume instead. The level persists in `axp2202-battery/openbor_volume`. MENU+VOL changes brightness. [D] [7] L243, L311, L323, L1026
-- Speaker vs headphone: dmenu reads `/sys/module/snd_soc_sunxi_component_jack/parameters/jack_state`. With HDMI active, launches prepend `AUDIODEV=hw:2,0`. [D] [7] L403-404, L518
+## How the stock firmware drives it (disassembly [3])
+- **Probe:** gets AVCC (`avcc`, 1.8 V) and enables it; reads `allen_amp_power`, sets it to 3,300,000 µV and enables it. Reads `lineout-vol`, `ramp-en`, `ramp-time-up/down` (clamped to 7), `tx-hub-en`. `tx-hub-en` only adds a `tx hub mode` mixer control; probe does not set HUB_EN.
+- **Init (probe and resume):** 0x0F0 = 0; DVOL = 0 (0 dB); LINEOUT vol = `lineout-vol` (31 = 0 dB); LMUTE = RMUTE = 1 (mixer to LINEOUT not muted).
+- **DAPM widgets:** DACL/DACR (0x310 bits 15/14) with a playback event: EN_DA set after power-up, cleared after power-down once both DACs are off. Mixers on 0x314 bits 11/10. A `LINEOUT` line widget with an event, and an `SPK` widget whose event does nothing.
+- **LINEOUT power-up (POST_PMU), with `ramp-en`:** RSWITCH = 0, RAMPEN = 1; RS = 5 (60 µs); RDEN = 1; sleep 126 ms (PLL 49.152 MHz) or 138 ms (45.1584 MHz); then LINEOUTL/R EN = 1. **Power-down (PRE_PMD):** RS = 5, RDEN = 0, same sleep, then LINEOUT EN = 0. Without `ramp-en` it sets RSWITCH = 1, RAMPEN = 0. Full sleep table: 8, 15, 28, 56, 110, 138, 218, 273 ms (44.1 kHz family) and 8, 14, 26, 51, 101, 126, 202, 252 ms (48 kHz family) for RS 0-7.
+- **Amp (PI5):** driven only by `allen_spk_ctrl`, called only from the jack work. Enable = sleep 100 ms, then drive PI5 high. Disable = drive low at once. Probe drives it low first.
+- **Jack (PI3):** IRQ on both edges queues work that sleeps a fixed 200 ms, reads PI3, stores the state, then amp off if PI3 is high (headphones), on if low. A scan also runs at probe and after resume. The DT polarity cell is 0, so there is no inversion.
+- **Suspend:** save registers, amp off, `regulator_disable(avcc)` (no effect, since ALDO4 is always-on), gate codec clocks. CLDO1 is not touched. Jack IRQ is disabled. **Resume:** clocks on, AVCC enable, init, restore registers, jack IRQ on and a rescan.
+- **Stock userspace** (volume curve, `digital volume` 63 lock, HDMI `AUDIODEV`): project note only [8]. The stock rootfs binaries are not on disk here.
 
 ## How other projects handle it
-| Project | Audio on H700 | Evidence |
+| Project | What it does | Evidence |
 |---|---|---|
-| Mainline (pin 97d73c8) | `sun4i-codec` H616 variant, added from the H616 datasheet in 2024 [18]. Controls: `DAC Playback Volume`, `Line Out Playback Volume`, `Line Out Playback Switch`, mixer switches, `Line Out Source Playback Route`, a `Speaker` pin switch. The 2025 follow-up added the `Speaker`/`Headphone` widgets for the Anbernic "passive external mux". The spk event sleeps a fixed 700 ms: commit 1f2675f6 (2019) added it for an older sunxi board whose first sound was chopped, calling it "the best compromise". The codec has `use_pmdown_time`, so the path stays up for the ASoC power-down delay after a stream closes, and the wait is paid only on a cold start [I]. No PM ops. CLDO1 always on. | [D] [4] L1662, L1887-1960, L1997; [6]; [18][20] |
-| ROCKNIX (next, 19d2594, 2026-12-11) | 0163 (Kailash, added 2026-09-18 in fca6ac514 "H700: firmware deep sleep") adds codec suspend/resume. It saves config registers and drops the codec clocks and PLL_AUDIO0. It also makes CLDO1 the codec's `allwinner,pa-supply`, switched with the speaker path with a 100 ms settle on both edges (the 700 ms stays). Its message says CLDO1 "stayed powered through sleep" and gives register readings measured on an RG34XX-SP. 0204 adds AHUB DAM/AHUB1 and an `HDMI` card in the DT. The driver patch 0203 (vendor `sunxi_v2` AHUB port) was renamed `.disabled` in 1ef561038 "h700: bump linux to 6.19.5" (2026-03-05), with no reason given, so nothing binds the 0204 nodes [I]. On the owner's unit ROCKNIX 20261202 passed speaker, headphones and volume keys. | [D] [13][14][19]; [V] [11] bench8 Part B row 8 |
-| Batocera (master, d40424c, 2026-12-11) | Same patches 0163 and 0204, and 0203 **enabled**: `SND_SOC_SUNXI_MACH`, `_AHUB_DAM`, `_AHUB` built as modules. `S20-audio-volume` sets `amixer -c 0 set 'DAC' 63` at boot. | [D] [15] |
-| Knulli (knulli-main, ab3a680, 2026-06-16) | Runs the stock 4.9.170 BSP kernel. Uses PipeWire (`S06audio`) and a `volume-button` script (`batocera-audio setSystemVolume ±5`). `hdmi_audio_switch.sh` picks the `ahub1_mach` card2 sink when HDMI is in, else `codec_mach` card0. | [D] [16] |
-| muOS (internal, f2665cd, 2026-12-13) | Runs the stock BSP. Its `rg34xx-sp` config sets the volume control to `digital volume` and outputs to `LINEOUT SPK`. `asound.state` has `tx hub mode` On, `lineout volume` 31, `digital volume` 24, and the LINEOUT/SPK switches on. Uses WirePlumber. | [D] [17] |
+| Mainline (pin) | `Speaker` widget event: PI5 high, then `msleep(700)`; PI5 low on PRE_PMD. DAPM order puts out_drv before spk on power-up and spk before out_drv on power-down. `Line Out Ramp Controller` toggles RDEN only. LINEOUT EN is the user switch `Line Out Playback Switch`. Jack pins: `Headphone` only, 150 ms. `REGCACHE_NONE`, no `.pm` on the platform driver. | [D] [4] L1590-1680, L1887-1960, L2125-2131, L2417; [4c] L77-157 |
+| ROCKNIX `next` | Patch 0163 adds codec PM and makes CLDO1 the codec's `allwinner,pa-supply`, switched with the speaker path with 100 ms settle; the 700 ms wait stays. HDMI audio driver 0203 shipped `.disabled`. | [D] [9] |
+| Batocera / Knulli / muOS | Batocera builds the vendor AHUB port as modules. Knulli and muOS run the stock BSP kernel. | project note only [8] |
 
 ## ReduxOS today
-- Kernel: `CONFIG_SND_SUN4I_CODEC=m` ([kernel/config/rg34xxsp.config](../../kernel/config/rg34xxsp.config)). [D]
-- Patches: [0001](../../kernel/patches/0001-ASoC-dt-bindings-allwinner-sun4i-a10-codec-add-allwi.patch) documents `allwinner,pa-delay-ms` (default 700, max 2000). [0002](../../kernel/patches/0002-ASoC-sun4i-codec-make-the-speaker-amplifier-delay-co.patch) reads it in the spk event; its message says it is compile-tested only. [D] [9]
-- DT: [sun50i-h700-anbernic-rg34xx-sp-redux.dts](../../kernel/dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts) sets `&codec { allwinner,pa-delay-ms = <100>; }`. Everything else is inherited from `rg35xx-2024.dts`. [D]
-- Rootfs: [asound.conf](../../image/rootfs/etc/asound.conf) chains the default PCM as plug, then softvol `PCM` (-51..0 dB), then dmix on `hw:Codec,0` at 48 kHz for group `audio`. [reduxos-audio-init.sh](../../image/rootfs/usr/local/sbin/reduxos-audio-init.sh) sets a one-time baseline: `Line Out` 80%, `DAC` 80%, `Speaker` unmute, `Line Out Source` Stereo, `PCM` 100%. Volume keys go through triggerhappy ([reduxos-volume.conf](../../image/rootfs/etc/triggerhappy/triggers.d/reduxos-volume.conf)) to [reduxos-vol.sh](../../image/rootfs/usr/local/sbin/reduxos-vol.sh) (`PCM` ±5%). RetroArch uses ALSA `default`. [D]
-- Volume keys while RetroArch runs (source check): the pinned RetroArch v1.22.2 (69a4f0e) never calls `EVIOCGRAB` in its udev input or joypad drivers, so it does not take the key device away from triggerhappy. Its volume-up/down hotkeys are unbound by default, and our `retroarch.cfg` binds none. Only the triggerhappy/`PCM` path acts. [D] [21]
-- Device results: card `Codec` and the headphone jack input are present (bench 4 row 6). Speaker L/R passed (B3-7). Stereo headphones passed (bench 4 row 11). Shared dmix as two users passed (L5). A sine played on headphones passed (bench 8 A5). [V] [10][11]
-- Not on ReduxOS: HDMI audio, codec suspend handling, CLDO1 switching, and the ramp DAC (RAMPEN). [D] [8]
+- Kernel: `CONFIG_SND_SUN4I_CODEC=m` ([rg34xxsp.config](../../kernel/config/rg34xxsp.config)). [D]
+- [Patch 0002](../../kernel/patches/0002-ASoC-sun4i-codec-make-the-speaker-amplifier-delay-co.patch) makes the post-enable wait a DT value; [our DT](../../kernel/dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts) L161-162 sets 100 ms. The wait still comes after PI5 goes high. [D]
+- [asound.conf](../../image/rootfs/etc/asound.conf): plug, softvol `PCM` (-51..0 dB), dmix `hw:Codec,0` 48 kHz. [reduxos-audio-init.sh](../../image/rootfs/usr/local/sbin/reduxos-audio-init.sh) sets `Line Out` 80% (raw 25 = -9.0 dB) and `DAC` 80% (raw 50 = -15.1 dB), so the hardware sits about 24 dB below stock's 0 dB/0 dB. Volume keys step `PCM` by 5% ([reduxos-vol.sh](../../image/rootfs/usr/local/sbin/reduxos-vol.sh)). [D] [4] L1083-1090, [1] p. 548, 565
+- Device logs show `sun4i_codec` loaded on ReduxOS (bench 6 serial log, bench 9 C2 diag). [V] [10]. Speaker and headphone listening passes are project note only ([status.md](../status.md) B3-7).
+
+## Solutions (designs only, our own mainline code; nothing changed)
+**S1. Amp timing and pops.** Problem: mainline raises PI5 before any settle and never ramps the output reference. RSWITCH = 0 with RAMPEN = 0 (the reset state) is a mode stock never uses, and the manual does not describe it. [D] [1][3][4]
+1. At H616 codec init, write DAC_REG RSWITCH = 0, RAMPEN = 1, and RAMP_REG RS = 5 (60 µs). Make RS a DT value with default 5. Source: [3] ramp event, [2] `ramp-time-*`, [1] p. 565-567.
+2. Replace the static LINEOUT EN user switch with a DAPM event on the line-out widget. POST_PMU: RDEN = 1, wait, then LINEOUTL/R EN = 1. PRE_PMD: RDEN = 0, wait, then LINEOUT EN = 0. Keep a user mute on LMUTE/RMUTE (bits 12/10). Source: [3] lineout event.
+3. Waits: use stock's table (126 ms in the 48 kHz family, 138 ms in the 44.1 kHz family, for RS = 5). Source: [3] table.
+4. Keep PI5 in the `Speaker` event. DAPM order then raises PI5 only after the ramp finishes and drops it before the ramp-down ([4c] L77-157). Drop the post-enable sleep to 0, because stock never waits after PI5 high ([3]).
+5. Put PI5 into a pinctrl default state (output low, or pull-down) so it does not float from reset until probe. Source: [1] PI_CFG0/PI_PULL0 reset values.
+- Verify: register dump of 0x310/0x31C after open/close (devmem, read only), then a listening test of first-sound clipping and pops.
+- Not determined: the amp's turn-on time after EN rises; which clock times the ramp (stock keys the wait on a 49.152/45.1584 MHz PLL rate, mainline runs the codec module clock at 24.576/22.5792 MHz [4] L507-517). Needs the amp datasheet, else a device check (only after the source avenues above are reported exhausted).
+
+**S2. CLDO1.** Stock enables CLDO1 at probe and never switches it, even in suspend; it only drives PI5 low ([3]). Mainline `regulator-always-on` gives the same runtime behaviour, so no change is needed for parity. If sleep current is ever a goal: give the codec a CLDO1 supply and switch it only in system suspend. Order: PI5 low, then CLDO1 off (AXP717 REG 91 bit 0). On resume: CLDO1 on at REG 9B = 0x1C (3.3 V), wait the 1 ms enable ramp ([2] L2706), then set PI5 from the jack state. Source: [5] REG 91, REG 9B. Not determined: amp standby current and whether its EN pin tolerates high while unpowered (amp datasheet).
+
+**S3. Headphone detect and the speaker/jack mux.** Stock turns the amp off while headphones are in; mainline leaves `Speaker` powered, so PI5 stays high during headphone playback ([3], [4] L1590). Design: add a second jack pin `{ .pin = "Speaker", .mask = SND_JACK_HEADPHONE, .invert = 1 }` (supported by `soc-jack.c` [4d] L55), selected by a DT flag for this board. Debounce 200 ms to match stock. Jack rescan after resume is already done by the core's PM notifier ([4d] L257-264). The mux has no software control in stock or mainline; it is switched in hardware [I] from the absence of any mux GPIO in [2][3]. Verify: PI5 level read from `/sys/kernel/debug/gpio` with and without a plug.
+
+**S4. Volume path.** Stock fixes DVOL at 0 dB and LINEOUT at 0 dB in the kernel ([3]). Design: keep DVOL at 0 dB (both DVOL and softvol are digital, so DVOL cuts only add a second digital loss). Use softvol `PCM` for user steps, and set `Line Out` as a fixed analog ceiling. Not determined: the ceiling value. It depends on the amp gain, which no source gives.
+
+**S5. Codec suspend.** Mainline has no `.pm` on the codec, so `snd_soc_suspend` never runs and clocks stay on ([4] L2417). Design: add `.pm` that calls `snd_soc_suspend`/`snd_soc_resume` (DAPM powers down: PI5 low, ramp down), then saves 0x000, 0x010, 0x310, 0x314, 0x31C (or a register cache with FIFO/status registers volatile), gates `codec` and `apb` clocks and asserts reset. Resume reverses it. Keep ALDO4 on: an AVCC cycle resets the analog part ([1] §8.4.3.3.2). Source: [3] suspend/resume. Verify: register dump before and after s2idle.
+
+**S6. HDMI audio.** Blocked before audio: the pinned mainline has no H616 HDMI node and no AHUB driver ([4a]). After HDMI video exists, the design is a new mainline AHUB driver: PLL_AUDIO at 24.576/22.5792 MHz, AHUB clock and bus gates, APBIF TX DMA, I2S1 TXDIF to HDMI, following [1] §8.1.4 steps 1-5. Not determined: the HDMI controller's audio input side, which is outside this page.
+
+## Assumptions removed
+- "Stock switches CLDO1 with the jack/speaker path." False: only probe enables it; nothing disables it except driver remove. [3]
+- "Stock and mainline use the same 100 ms amp delay." False: stock waits before PI5 goes high, mainline/ReduxOS wait after. [3][4]
+- "`tx-hub-en` sets HUB_EN." False: it only adds a mixer control; HUB_EN is set when userspace writes it. [3]
+- "Stock `ramp-time` 5 means a 5-unit ramp." Corrected: RS = 5 is 60 µs per step plus a 126/138 ms wait. [1][3]
+- "Speaker and stereo headphones pass on the device", stock userspace volume details, other distros' settings: now project note only.
 
 ## Unknowns
-| Unknown | Why it matters | Status and next source |
+| Unknown | Why it matters | Source avenues |
 |---|---|---|
-| Speaker amplifier chip (part, gain, standby current) | Pop behaviour, the right PA delay, and CLDO1 idle draw | **Open.** Exhausted: stock DT and decomp [1][2], the mainline DT and mailing list (they name only the passive 74HC4052D mux) [6][18], web searches for teardowns, chip IDs and FCC filings, and the iFixit RG35XXSP Motherboard and Speaker guide text and photos [22] (sibling board; markings not legible at web resolution). Next: a high-resolution RG34XX-SP board photo (Anbernic product images, reviewer teardowns). If none exists, it needs a device check, but only once the source avenues above are reported exhausted. |
-| Is 100 ms enough without pops on mainline? | Patch 0002 is compile-tested only | **Partly closed.** 700 ms is a 2019 compromise for another board [20]. The stock vendor value is 100 ms [1], and ROCKNIX also uses 100 ms of settle [13]. Mainline never sets RAMPEN or the ramp step, which stock does [3][4]. No source measures pops at 100 ms on mainline. That needs a device check, but only once the source avenues above are reported exhausted. |
-| CLDO1 always on vs switched | Idle and sleep current | **Exhausted from sources:** stock switches it [2]. ROCKNIX 0163 switches it for deep sleep [13]. The AXP717 datasheet gives no per-LDO quiescent figure [12] §5. The amp's own standby current depends on the unknown chip. |
-| What `tx-hub-en` does | Whether ReduxOS loses anything without it | **Closed [I]:** it sets AC_DAC_DPC bit 0 HUB_EN ("Audio Hub Enable") [3] §8.4.6.1, exposed as `tx hub mode` [17]. That lets the Audio HUB/DAM feed the DAC. ReduxOS mixes in software (dmix), so it needs no HUB. The property-to-bit link is inferred from the name and the stock control, not traced in the decomp. |
-| Why ROCKNIX disabled 0203 | Decides whether HDMI audio can be ported | **Exhausted:** the commit that disabled it (1ef561038) states no reason [19]. Batocera still builds it as modules [15]. Next: ask ROCKNIX by letter only if HDMI is ever in scope. |
-| Stock ALSA numeric ids | KR [7] maps id1 to `digital volume`, but the muOS `asound.state` lists `tx hub mode` as control 1 | **Open, low priority:** reconcile [7] L945 with [17]. This only matters for stock tools. |
+| Amplifier part, turn-on time, EN input, standby current | S1 step 4, S2, S4 | Exhausted: stock DT and kernel disassembly [2][3], mainline DT and code [4], AXP717 datasheet [5]. Earlier round: teardown and FCC searches, iFixit sibling-board photos (project note). Next: a readable board photo of the amp marking. Then needs a device check (only after the source avenues above are reported exhausted). |
+| What RDEN does with RAMPEN = 0, RSWITCH = 0 | Whether mainline today ramps at all | Exhausted: manual §8.4.6.54/56 gives names only [1]; stock never uses that mode [3]. Next: Allwinner BSP `sun50iw9` codec source on GitHub. |
+| Ramp clock source | S1 step 3 wait length | Manual Fig. 8-20 [1] and stock [3] read. Next: BSP CCU source for the stock codec clock id. |
+| Mux select wiring | S3 completeness | Exhausted: [2][3][4]. Next: board photo or schematic. |
 
 ## Sources
-1. Stock DT 202505: https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/reference/stock-202505/board.dts (L2994-3170)
-2. KR G5/G6 stock audio RE: https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/ghidra-g5-g6-audio-rumble.md ; DT diff table 6: https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/ghidra-w3-3-dt-diff.md
-3. H616 User Manual V1.0 (Allwinner, 2019): read at https://www.scs.stanford.edu/~zyedidia/docs/allwinner/h616.pdf (831 pages); canonical https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf (HTTP 521 on 2026-12-13). §8.4 pp. 539-567 (DAC_REG p. 564-565, RAMP_REG p. 566-567), §8.1 p. 463, memory map p. 31
-4. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/sound/soc/sunxi/sun4i-codec.c#L1662 (also L1087, L1597, L1887, L1997)
-5. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi#L806
-6. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts#L186 (also L225, L291, L316)
-7. Stock userspace RE: https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/stock-re-boot-and-userspace.md
-8. [kernel/CREDITS.md](../../kernel/CREDITS.md) (ROCKNIX 0163, 0204 not ported)
-9. ReduxOS patches 0001, 0002, 0004 and DT, linked above
-10. [docs/status.md](../status.md) (B3-7) and [docs/bench4-readout-2026-12-08.md](../bench4-readout-2026-12-08.md)
-11. Bench files (owner's device): `reduxos-bench/bench4-2026-12-08.md` rows 6, 11, 14; `bench8-results.md` Part A A5, Part B row 8
-12. AXP717 datasheet V1.2: https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf (§5 electrical characteristics)
-13. ROCKNIX 0163: https://github.com/ROCKNIX/distribution/blob/next/projects/ROCKNIX/devices/H700/patches/linux/0163-asoc-sun4i-codec-suspend-the-codec-and-switch-the-amplifier-supply.patch (read at 19d2594)
-14. ROCKNIX 0204 and 0203: https://github.com/ROCKNIX/distribution/tree/next/projects/ROCKNIX/devices/H700/patches/linux
-15. Batocera: https://github.com/batocera-linux/batocera.linux/tree/master/board/batocera/allwinner/h700 (`fsoverlay/etc/init.d/S20-audio-volume`, `linux_patches/`, `linux-sun50i-h700.config` L4863-4879; read at d40424c)
-16. Knulli: https://github.com/knulli-cfw/distribution/tree/knulli-main/board/batocera/allwinner/h700/fsoverlay (read at ab3a680)
-17. muOS: https://github.com/MustardOS/internal/tree/main/device/rg34xx-sp (`config/audio/*`, `control/asound.state`; read at f2665cd)
-18. H616 codec on the mailing list: https://lists.infradead.org/pipermail/linux-arm-kernel/2024-October/972364.html and https://lists.infradead.org/pipermail/linux-arm-kernel/2025-February/1001220.html
-19. ROCKNIX history (blobless clone of `next`): fad6d7d27 (2026-03-27), 1ef561038 (2026-03-05, 0203 renamed `.disabled`), fca6ac514 (2026-09-18, 0163 added)
-20. Commit 1f2675f6 "ASoC: sun4i-codec: fix first delay on Speaker": https://lkml.indiana.edu/hypermail/linux/kernel/1906.3/03111.html
-21. RetroArch v1.22.2 (69a4f0e): https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/input/drivers/udev_input.c , `input/drivers_joypad/udev_joypad.c`, `config.def.keybinds.h` L373; ReduxOS pin in `tools/build-retroarch.sh` L24
-22. iFixit RG35XXSP guides: https://www.ifixit.com/Guide/Anbernic+RG35XXSP+Motherboard+Replacement/184865 and https://www.ifixit.com/Guide/Anbernic+RG35XXSP+Speaker+Replacement/184448
+1. H616 User Manual V1.0 (Allwinner): https://www.scs.stanford.edu/~zyedidia/docs/allwinner/h616.pdf (canonical https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf).
+2. Stock DT 202505: https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/reference/stock-202505/board.dts ; 2b: `kernel.config` in the same folder.
+3. Stock kernel, `boot-2025-p4.img` (local copy, not in any repo): `snd_sunxi_pa_pin_enable/disable`, `sunxi_ramp_event`, `sunxi_lineout_event`, `sunxi_codec_playback_event`, `sunxi_internal_codec_init/dev_probe/suspend/resume`, `sunxi_set_tx_hub_mode`, `allen_spk_ctrl`, `sunxi_jack_det_work/irq_work`, `snd_sunxi_jack_gpio_init`, widget table at 0xffffff8008a73bf8.
+4. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/sound/soc/sunxi/sun4i-codec.c ; 4a: `arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi`; 4b: `arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts`; 4c: `sound/soc/soc-dapm.c`; 4d: `sound/soc/soc-jack.c` (same commit).
+5. AXP717 datasheet V1.2: https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf §6.15.2.75, §6.15.2.84 (p. 62-64).
+6. ReduxOS kernel patches and DT, linked above; [kernel/CREDITS.md](../../kernel/CREDITS.md).
+7. ReduxOS rootfs audio files, linked above.
+8. Project notes (leads only): https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/ghidra-g5-g6-audio-rumble.md , https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/stock-re-boot-and-userspace.md
+9. ROCKNIX 0163: https://github.com/ROCKNIX/distribution/blob/next/projects/ROCKNIX/devices/H700/patches/linux/0163-asoc-sun4i-codec-suspend-the-codec-and-switch-the-amplifier-supply.patch (read 2026-12-13).
+10. Raw bench logs (owner's device): `reduxos-bench6-serial.log` L44, `bench9-C2-cold2-diag.txt` L20.

@@ -1,223 +1,183 @@
 # Allwinner H700 SoC: RG34XX-SP hardware reference
 
-> Last checked 2026-12-13 (round 2). Tags: [D] source, [V] device, [I] inference.
+> Last checked 2026-12-13 (round 3: primary sources only). Tags: [D] source, [V] device, [I] inference.
 
 ## Summary
-- The H700 is an H616-family SoC: 4x Cortex-A53, Mali-G31, 32-bit DRAM bus. It reports the same chip ID as the H616
-  (0x1823) [V] [14]. Stock calls it `sun50iw9` / `sun50iw9p1`; mainline boards say `allwinner,sun50i-h700` and include
-  `sun50i-h616.dtsi` [D] [1][2][3].
-- CPU: one rail (AXP717 DCDC1), per-chip OPPs picked by a 16-bit speed fuse (SID + 0x200). The owner's unit runs stock bin
-  **b1** (9 steps, 480-1512 MHz) [V] [12], so its fuse is 0x6C00 or 0x7C00; SoC revision is 2 [V] [14].
-- GPU: Panfrost on DCDC2, a rail shared with the system logic. Stock boot0 sets DCDC2 to **940 mV** on fuses 0x5000, 0x6C00,
-  0x7400, 0x7C00 (the owner's chip is one of them) and 960 mV on all others; the stock kernel never changes it [D] [28][5].
-  ReduxOS runs 420-600 MHz at a fixed 0.94 V [D] [17].
-- DRAM: owner's unit is 2 GiB LPDDR4 @ 672 MHz [V] [14]. V1.0.6 boot0 picks DRAM params from straps PH6/PH7/PH8/PH10 [D] [7].
-- Thermal: four sensors (GPU, VE, CPU, DDR) [D] [19] 3.10. Stock CPU critical trip is **115 C** and must never change;
-  ReduxOS restores it [D] [3][17], and the GPU/VE/DDR zones run without trips on the device [V] [14].
-- **Settled: the owner's chip is grade `speed5` (fuse 0x6C00)** [V]. ROCKNIX on this unit (bench 8b) listed
-  `480000 720000 1008000 1104000 1200000 1320000 1416000`: no 936 MHz, which every other grade that has 1008 MHz offers
-  (`opp-supported-hw = <0x0d>`, speed0/2/3). So mainline and ReduxOS run this chip **below stock voltage at 1008, 1104,
-  1200 and 1416 MHz** (table below), against the rule "never undervolt relative to stock". No code is changed by this page.
+- H616-family SoC: 4x Cortex-A53, "ARM G31 MP2" GPU, 32-bit DDR4/DDR3/DDR3L/LPDDR3/LPDDR4, TFBGA-421 [D] [2]. TF-A and
+  the kernel see chip ID 0x1823, revision 2 [V] [13].
+- **CPU grade settled: speed fuse 0x6C00** [V]+[D]. ROCKNIX on this unit listed `480000 720000 1008000 1104000 1200000
+  1320000 1416000` [V] [12]. With ROCKNIX's OPP patch on the upstream table, only grade `speed5` gives that list, and
+  the upstream driver maps only fuse 0x6C00 to `speed5` [D] [8][9][11].
+- **Stock runs this fuse as bin `b1`** (disassembly of the stock V1.0.6 kernel, [5]). Mainline `speed5` runs **1008,
+  1104, 1200 and 1416 MHz below the b1 voltages** and has no 936 MHz. The fix is five DT overrides (Solutions, S1).
+- GPU: stock boot0 sets DCDC2 to **940 mV** for this fuse; the stock kernel has no GPU supply, so DCDC2 stays there [D] [6][4]
+  [I]. ReduxOS's fixed 0.94 V matches; 648 MHz can return at 940 mV (S2).
+- Thermal: stock throttles CPU **and GPU** at 70 C with the power allocator; ReduxOS throttles only the CPU (S3).
+- Clocks: the three H616 PLL fixes in ReduxOS follow manual 3.3.3; the ROCKNIX PLL lock warning came from a build without
+  them (S4). Top open item: the H616 datasheet (voltage limits) is still unreachable.
 
 ## Datasheets and primary sources
-- **Allwinner H616 User Manual V1.0** (official, 831 pages), read from the mirror at scs.stanford.edu [19]. Sections cited:
-  2.2.1-2.2.3 (features), 3.3.3.6 (PLL gating), 3.4 (BROM, FEL), 3.5.4.1 (VER_REG), 3.10 (THS), 9.6 (Port Controller),
-  9.6.5.61-63 (PIO power mode).
-- Allwinner H616 Datasheet V1.0 (official, pinout, power pins): **not read.** linux-sunxi.org (both image paths),
-  dl.linux-sunxi.org and the Wayback Machine all failed on 2026-12-13 (HTTP 521 / connection reset).
-- Allwinner H700 product brief (official, no version), as summarised in [8].
-- Stock firmware: vendor DT and kernel config of firmware `rg34xxsp-fw-sd_202505` [3][4]; stock boot0 binaries (2025 and
-  V1.0.6), disassembled for this page [28]; desk RE by the H700 research repo [5][6][7][10][11].
-- Mainline Linux at the ReduxOS pin `97d73c8` [1][2][9][15][16]; TF-A v2.14.0 [20]; AXP717 datasheet V1.2 (official) [21].
+- **Allwinner H616 User Manual V1.0** (official), mirror [1]: 3.3.3.1-3.3.3.6 (PLL programming, p51-52), 3.3.5.6 (PLL_GPU0,
+  p62), 2.2.6.7 and 3.10 (THS, p193). **H616 Datasheet V1.0** (official): not read; every host tried in rounds 1-3 failed.
+- **Allwinner H700 product brief** (official, 4 pages), downloaded 2026-12-13 [2].
+- **AXP717 Datasheet V1.2** (official, X-Powers) [3]: 6.6 (DVM), 6.15.2.69-70 (REG 82, REG 83).
+- **Stock firmware**: vendor DT of `rg34xxsp-fw-sd_202505` [4]; stock kernel `4.9.170 #9` (2026-05-26, V1.0.6), the copy
+  muOS ships for this device, disassembled for this page [5]; stock boot0 V1.0.6, disassembled for this page [6].
+- **Upstream** at the ReduxOS pin `97d73c8` [8]-[10]; Jernej Skrabec's cooling-map patch [17]; TF-A v2.14.0 [16].
+- **Raw device logs**: ROCKNIX bench 8b UART log [12]; ReduxOS bench 1 UART log [13]; ReduxOS bench 9 SSH log [14].
 
 ## Wiring and pins
 
-| Signal / rail | SoC side | Stock | Mainline / ReduxOS DT | Evidence |
-|---|---|---|---|---|
-| vdd-cpu | CPU cluster | DCDC1, `cpu-supply` on cpu@0, 0.50-1.54 V; boot0 sets **1100 mV** | DCDC1 "vdd-cpu" 0.90-1.16 V, `cpu-supply` on cpu0 | [D] [3][11][28][2] |
-| vdd-gpu-sys | GPU + system logic | DCDC2, no consumer in the kernel DT; boot0 sets **940 or 960 mV** by fuse | DCDC2 "vdd-gpu-sys" fixed 0.94 V, `mali-supply` | [D] [5][28][2] |
-| vdd-dram | DRAM | DCDC3, ramped by boot0 in 50 mV steps (`DRAM_VCC set to %d mv`) | DCDC3 "vdd-dram" fixed 1.10 V | [D] [28][2] |
-| vcc-pll | PLLs | BLDO2 1.8 V (`power_sply`) | BLDO2 "vcc-pll" 1.8 V | [D] [11][2] |
-| vdd-cpus | R-domain | CPUSLDO always-on | CPUSLDO 0.90 V always-on | [D] [11][2] |
-| vcc-pa/pc/pe/pf/ph/pi | GPIO banks A, C, E, F, H, I | no `vcc-pX-supply` in stock pinctrl | CLDO3 "vcc-io" 3.3 V | [D] [3][2] |
-| vcc-pg | GPIO bank G (Wi-Fi SDIO, BT UART) | none | ALDO4 "avcc" 1.8 V | [D] [2] |
-| vcc-pd | GPIO bank D (LCD) | none | **not set**: "supply vcc-pd not found, using dummy regulator" | [V] [14] |
-| vcc-pl | R_PIO bank L (R_I2C to the PMIC) | named only on the disabled `s_cir` node (3.3 V) | **not set**: "supply vcc-pl not found, using dummy regulator" | [D] [3] [V] [14] |
-| Speed fuse | SID 0x03006000 + 0x200, 16 bit | `speed@00` cell; also read by boot0 | `cpu_speed_grade` cell | [D] [3][1][28] |
-| THS calibration | SID + 0x214, 8 bytes | `calib@14` | `ths_calibration` | [D] [3][1] |
-| DRAM straps | PH6, PH7, PH8, PH10 (pull-up inputs) | read by V1.0.6 boot0 | not used (one SPL per DRAM type) | [D] [7] |
+| Rail / signal | Stock | Mainline / ReduxOS | Evidence |
+|---|---|---|---|
+| vdd-cpu (DCDC1) | `cpu-supply` on cpu@0, 0.50-1.54 V, ramp-delay 250; boot0 sets 1100 mV | `cpu-supply`, 0.90-1.16 V; driver ramp_delay 640 uV/us | [D] [4] L2582, [6], [10] L196, [9] axp20x L790 |
+| vdd-gpu-sys (DCDC2) | no consumer in DT; boot0 sets 940 mV (fuse 0x5000/0x6C00/0x7400/0x7C00) else 960 mV | `mali-supply`, fixed 0.94 V | [D] [4] L2593, [6], [10] L203-270 |
+| Speed fuse | SID 0x03006200, 16 bit, cell `speed` | `cpu_speed_grade` | [D] [4] L5145, [6] |
+| THS calibration | `calibration` nvmem cell | `ths_calibration` | [D] [4] L4069 |
+| GPIO bank supplies | none named | PA, PC, PE, PF, PH, PI = CLDO3; PG = ALDO4 | [D] [10] L221-227 |
 
-**Bank power modes.** The H616 manual lists only four power-mode bits in `PIO_POW_MOD_SEL` (0x0340): bit 2 PC, bit 6 PG,
-bit 8 PI, and bit 12 for "VCC-IO & PH & PF" together (0 = 3.3 V, 1 = 1.8 V) [D] [19] 9.6.5.61. Mainline sets `BIT(bank)`
-per regulator, so for PF (bit 5) and PH (bit 7) it writes reserved bits and never touches bit 12 [D] [15]. With all of
-those banks at 3.3 V the value is 0 either way, so this is harmless on this board [I]. PG at 1.8 V sets bit 6, as the manual
-wants [D].
-
-**Bank set.** The H616 manual names six ports (PC, PF, PG, PH, PI, PL) [D] [19] 9.6.1. Mainline notes PA is "internally
-connected to the AC200 part in the H616" [D] [15]. The RG34XX-SP uses PA (face buttons), PD (LCD) and PE (keys, lid, TF2)
-[D] [11]. So the H700 package brings out more banks than the H616 package [I]. The H700 brief gives TFBGA-421 [D] [8].
-
-**PC bank and ALDO1.** Upstream review (Andre Przywara, 2024-04-14) suggested ALDO1 feeds `vcc-pc-supply`, since TF2 sits on
-PC pins with `vqmmc` = ALDO1; the series kept CLDO3 for PC [D] [29]. Stock also gives TF2 `vqmmc` = ALDO1 [D] [11]. So which
-rail powers bank PC is still open.
+DCDC1/2/3 step 10 mV from 0.5 to 1.2 V, then 20 mV to 1.54 V. DVM (on by default, REG 83 bit 7) moves one step per
+15.625 us (REG 82 bit 0 = 0) or 31.25 us [D] [3] 6.6, 6.15.2.69-70. 10 mV per 15.625 us is 640 uV/us, the value the
+mainline driver uses [D] [9]. A search of boot0's PMIC code for a REG 82 write found none [D] [6] (partial search).
 
 ## How the stock firmware drives it
 
-**Identity.** Root `model = "sun50iw9"`, `compatible = "allwinner,h616", "arm,sun50iw9p1"` [D] [3] (lines 11-12). TF-A
-prints "Detected Allwinner H616 SoC (1823)"; mainline logs `SMCCC: SOC_ID: ID = jep106:091e:1823 Revision = 0x00000002`
-[V] [14]. The manual documents VER_REG (syscon + 0x24) bits 7:0 as reserved [D] [19] 3.5.4.1; TF-A returns those 8 bits as
-the revision [D] [20], and stock's decoder reads the low 3 bits of the same register [D] [5].
+**CPU bin decode** (stock V1.0.6 kernel, file offsets 0x5f4a90-0x5f4bb8 [5]). It reads cell `speed`, then:
+0x2400/0x5000/0x5400/0x7400 give mask 0x1; 0x2C00 mask 0x2; 0x2000/0x2800 name `a1`; **0x6C00/0x7C00 name `b0` if the low 3
+revision bits are 0, else `b1`**; 0x5C00 `c0`/`c1`/`c2`; anything else mask 0x8 [D]. The name is built with `"%s%d"` from
+the strings `"b"` and 0 or 1 [D]. The owner's revision is 2 [V] [13], so `b1` [I].
 
-**CPU.** Four `arm,cortex-a53` nodes share `opp_l_table` (`allwinner,sun50i-operating-points`, nvmem cell `speed`) [D] [3]
-(line 5145), 38 entries for every bin [D] [11]. The BSP decoder turns the fuse into a mask (0x1, 0x2, 0x8) or a voltage
-suffix (a1, b0/b1, c0/c1/c2) [D] [5][6]. Default governor `performance` [D] [4]; stock userspace switches to
-`interactive` before each game [D] [10]. One PSCI idle state [D] [11]. Thermal default governor: power allocator [D] [4].
+**Stock b1 table** (`opp_l_table`, `-ab` nodes, [4] L5296-5393): 480, 720, 936 @ 900; 1008 @ 950; 1104 @ 1000; 1200 @ 1050;
+1320 @ 1100; 1416 @ 1150; 1512 @ 1160 mV [D]. Among all stock bins only b1 has both 936 and 1512 MHz [D] [4]. The stock
+unit listed exactly these nine steps (the owner's paste, Redux hw-result 2026-11-16 row 1; no raw log on disk) [V] [15].
+Clock latency 244144 ns, same as upstream [D]. Default governor `performance` [D] [7] L572.
 
-| Bin | Steps (MHz @ mV) [D] [5] |
-|---|---|
-| b1 (fuse 0x6C00 or 0x7C00, rev != 0) | 480, 720, 936 @ 900; 1008 @ 950; 1104 @ 1000; 1200 @ 1050; 1320 @ 1100; 1416 @ 1150; 1512 @ 1160 |
-| mask 0x8 (fallback) | 480, 600 @ 900; 792 @ 940; 1008 @ 1020; 1200 @ 1100; 1296 @ 1120 |
-| a1 / 0x1 / 0x2 / c0-c2 | see [5] section 2 |
+**DCDC1/DCDC2 in boot0** [6]: it reads 0x03006200 (literal at 0x222c4), sets DCDC1 to 0x44c = 1100 mV, then DCDC2 to
+0x3ac = 940 mV for fuses 0x6C00, 0x5000, 0x7400, 0x7C00, else 0x3ac + 0x14 = 960 mV (code 0x22266-0x222ae). The DCDC2
+setter at 0x2a580 names `"dcdc2"` (string at 0x2d69d) [D]. The stock DT gives DCDC2 a 0.5-3.4 V range, no fixed value and
+no consumer except a `virtual-dcdc2` test node; `power_sply` has no `dcdc2_vol` [D] [4] L2593, L2765, L4407. No stock DT
+regulator is named for the GPU, and the stock kernel image has no `gpu-supply`/`mali-supply`/`vdd-gpu` string [D] [4][5].
+So DCDC2 most likely stays at 940 mV on this chip [I]. The Mali module itself is not on disk.
 
-On stock the owner's unit lists exactly the b1 steps [V] [12] (Redux `hardware-map.md` says the same). Revision 2 [V] [14]
-fits b1 (rev != 0) [I].
+**GPU**: `arm,mali-midgard`, v1 `operating-points` 648 @ 960 mV, 600/552/504/456/420 @ 900 mV, `#cooling-cells`, IPA
+`ipa_dvfs` simple power model [D] [4] L5602-5627. On the stock unit devfreq offered 420-648 MHz [V] [15].
 
-**boot0 voltages** (desk disassembly of both stock boot0s for this page) [D] [28]:
-- boot0 probes PMICs on R_I2C; AXP2202 (= AXP717) is found at address 0x34 when register 0x0E reads 2, and prints
-  `PMU: AXP2202`.
-- It then reads the speed fuse at 0x03006200 and calls two setters: **DCDC1 = 1100 mV**, and **DCDC2 = 940 mV** if the fuse is
-  0x5000, 0x6C00, 0x7400 or 0x7C00, else 960 mV. The 2025 boot0 has the same code without 0x7C00 (so 960 mV there), matching
-  the 2025 kernel's different 0x7C00 decode [D] [5].
-- DCDC3 is ramped in 50 mV steps to the DRAM voltage.
-- u-boot's `power_sply` sets no DCDC2 voltage, and the kernel DT gives DCDC2 no consumer [D] [5]. The AXP717 resets DCDC2 to
-  a factory (eFuse) value [D] [21] 6.15.2.71. So on stock DCDC2 most likely stays at boot0's value [I]: **940 mV on the owner's
-  chip**, whichever of the two fuses it has. Stock's 648 MHz GPU OPP says 960 mV, but on this chip it then runs at 940 mV [I].
-
-**GPU.** `gpu@0x01800000`, `arm,mali-midgard`, blob `mali_kbase` r20p0; v1 `operating-points` 648 @ 960 mV, 600/552/504/456/420
-@ 900 mV; `dvfs_status = 1`; no supply [D] [3][5]. The manual says only "G31" (GLES 3.2, Vulkan 1.1, OpenCL 2.0) [D] [19]
-2.2.2. Panfrost on the device: `mali-g31 id 0x7093`, `shader_present=0x1`, probe clock 432 MHz [V] [14]. So it reports one
-shader core, while the H700 brief says MP2 [D] [8] (the mismatch is not explained by any source read).
-
-**DRAM.** The H616 supports 32-bit DDR4/DDR3/DDR3L/LPDDR3/LPDDR4, up to 4 GB [D] [19] 2.2.3.2. The reference DT is from
-firmware 202505 [D] [3]. Its `/dram` says `dram_type = 8` (LPDDR4), 672 MHz, `tpr11/12 = 0` (line 5455). Its
-`dram_select_para` has `select_mode = 0` and only `select_gpio2` = PH9 (line 4502). That matches the 2025 boot0, which has
-selection off [D] [7]. V1.0.6 changes it to mode 1 with PH6, PH7, PH8, PH10 [D] [30]. In V1.0.6 boot0, PH6 is bit 0, PH7 bit 1,
-PH8 bit 2 and PH10 bit 3. Index 15 = LPDDR4 @ 672, 14 = LPDDR3 @ 672, 0 = built-in LPDDR3 block, 1-13 = DDR3 placeholders
-[D] [7]. The 2025 values (PH9, mode 0) are left over from Allwinner's SDK [I]. Orange Pi's H616 SDK `sys_config` has the same
-section, with mode 0 [D] [31].
-
-**Thermal.** `thermal_sensor` at 0x05070400 [D] [3] (line 4069); sensor 0 GPU, 1 VE, 2 CPU, 3 DDR; accuracy +-3 C from
-0 to 100 C [D] [19] 3.10.1. CPU zone: passive 60 and 70 C, **critical 115 C**, IPA `sustainable-power 1000`, cooling maps on
-CPU and GPU at 70 C. GPU zone: no trips. VE and DDR: no trips, no polling [D] [3][11]. Stock heat run on the owner's unit:
-CPU zone 53.5 -> 64.9 C in 10 min under 4 busy loops [V] [12].
-
-**Clocks.** The bootloader-only `clock` node sets pll4 300, pll6 600, pll8 360, pll9 297 and pll10 264 MHz [D] [3]. These are
-byte-for-byte the Orange Pi Zero 2 H616 SDK values [D] [31], so they are SDK defaults. Allwinner's BSP u-boot names
-pll4 = VE (0x058), pll6 = PERIPH0 (0x020), pll9 = "hsic" (0x070) and pll10 = DE (0x060) [D] [32]. It has no `pll8`.
+**Thermal** [4] L4069-4139: sensors 0 GPU, 1 VE, 2 CPU, 3 DDR [D] [1] 3.10; accuracy +-3 C from 0 to 100 C [D] [1] 2.2.6.7.
+CPU zone: passive 60 C and 70 C, **critical 115 C**, `sustainable-power` 1000, `k_po` 20, `k_pu` 40, `k_i` 0; cooling maps at
+the 70 C trip on **cpu@0 and the GPU**, contribution 1024 each. GPU zone polls with `sustainable-power` 1100 and no trips;
+VE and DDR have no trips [D]. Governor: power allocator [D] [7] L2163. cpu@0 has `dynamic-power-coefficient = <100>` [D] [4].
 
 ## How other projects handle it
 
 | Project | CPU | GPU | Thermal / clocks |
 |---|---|---|---|
-| Mainline (pin `97d73c8`) | `sun50i-h616-cpu-opp.dtsi`, grades `speed0`-`speed5`; H616 xlate: 0x2000/0x5D00/unknown -> 0; 0x2400/0x7400/0x2C00/0x7C00 -> 1 if rev <= 1, else 2; 0x5000/0x5400/0x6000 -> 3; 0x5C00 -> 4; 0x6C00 -> 5 [D] [9][16] | Panfrost, no OPP table; DCDC2 fixed 0.94 V, chosen in v3 of the RG35XX series when DCDC2 was "identified as the GPU supply" [D] [1][2][29] | trips 60/70/**110** CPU, 110 on GPU/VE/DDR; no cooling maps [D] [1] |
-| ROCKNIX (`next` 19d2594, 2026-12-11) | `0200`: drop 1032, 1320 also for speed5, 1512 `turbo-mode`; `0210`: 480 is the suspend OPP [D] [22] | `0007`: stock table 420-600 @ 900, 648 @ 960 mV; DCDC2 range 0.90-0.96 V [D] [22] | carries the same three H616 clock fixes as ReduxOS (`0164`-`0166`) [D] [22] |
-| ROCKNIX on the owner's unit | CPU steps 480-1416 listed; `vdd-cpu` 1.1 V idle [V] [13] | `vdd-gpu-sys` 0.9 V; GPU PLL lock warning each boot from `panfrost_devfreq_target` [V] [13] | trips 110/110/60/70/110/110 C [V] [13] |
-| Batocera (`master` d40424c, 2026-12-11) | same `0200`/`0210`; default governor `performance` [D] [23] | same `0007` (identical diff) [D] [23] | same `0164`-`0166` [D] [23] |
-| Knulli (`knulli-main` ab3a680, 2026-06-16) | vendor 4.9.170 kernel, so stock bins; `S02overclock` only caps `scaling_max_freq` (default 1512000) [D] [24] | Mali blob [D] [24] | stock BSP |
-| muOS (`internal` f2665cd, 2026-12-13) | ships Anbernic's V1.0.6 kernel for the RG34XX-SP (`package/kernel.bin`: 4.9.170 #9, 2026-05-26), so stock bins; default governor `schedutil`; `max_freq_default` 1800000, `min_freq_default` 288000 [D] [33] | blob Mali; `gpu/max_default` 648000000 (stock top step), `max_freq_default` 816000000 [D] [33] | stock BSP |
+| Mainline (pin) | `speed0`-`speed5`; 0x6C00 -> 5; 0x2400/0x7400/0x2C00/0x7C00 -> 1 if rev <= 1 else 2 [D] [8] L82-125 | Panfrost, DCDC2 fixed 0.94 V, no OPP table [D] [10] | trips 60/70/110 C; GPU/VE/DDR 110 C; no cooling maps [D] [9] h616.dtsi L1084-1150 |
+| ROCKNIX `next` 19d2594 | `0200`: drop 1032, 1320 to speed5, 1512 `turbo-mode` [D] [11] | `0007`: 648 @ 960, others @ 900, DCDC2 0.90-0.96 V [D] [11] | `0164`-`0166` = our 0010-0012 [D] [11] |
+| ROCKNIX on this unit | as above, `vdd-cpu` 1.1 V idle [V] [12] | `vdd-gpu-sys` **0.90 V**, below stock's 0.94 V [V] [12] | trips 110/110/60/70/110/110; GPU PLL lock WARN [V] [12] |
 
-muOS's 1.8 GHz, 288 MHz and 816 MHz values are not in any stock table; cpufreq and the Mali DVFS clamp requests to the table,
-so they are presumably generic defaults [I].
+Knulli and muOS run the stock 4.9 kernel, so stock bins (round 2; not re-read this round).
 
 ## ReduxOS today
-- DT chain: `sun50i-h700-anbernic-rg34xx-sp-redux.dts` includes upstream `rg35xx-sp` (-> `plus` -> `2024` -> `sun50i-h616.dtsi`
-  + `sun50i-h616-cpu-opp.dtsi`), then the three Redux dtsi files [D] [17].
-- CPU: [`sun50i-h700-redux-cpu-opp.dtsi`](../../kernel/dts/sun50i-h700-redux-cpu-opp.dtsi) applies ROCKNIX's changes as
-  overrides: delete 1032, `opp-supported-hw 0x3d` on 1320, `turbo-mode` on 1512 (boost stays off until userspace enables
-  `/sys/devices/system/cpu/cpufreq/boost`), `opp-suspend` on 480 [D]. Patch
-  [0005](../../kernel/patches/0005-dt-bindings-opp-sun50i-allow-turbo-mode-and-opp-susp.patch) lets the binding accept both.
-- GPU: [`sun50i-h700-redux-gpu-opp.dtsi`](../../kernel/dts/sun50i-h700-redux-gpu-opp.dtsi): 420/456/504/552/600 MHz at 940 mV,
-  DCDC2 fixed 0.94 V, 648 MHz left out [D]. Panfrost GLES confirmed on device [V] [18]. Its condition for 648 MHz ("measure
-  DCDC2 under the vendor firmware") is answered from source by the boot0 finding above: stock runs this chip's DCDC2 at 940 mV
-  [I from [28]].
-- Thermal: [`sun50i-h700-redux-thermal.dtsi`](../../kernel/dts/sun50i-h700-redux-thermal.dtsi) sets `cpu_critical` to 115000
-  and deletes the GPU/VE/DDR trips [D]. On the device: "No trip points found" for sensors 0, 1 and 3 [V] [14]. The base layer
-  adds Jernej Skrabec's CPU cooling map (patchwork 1202209), so the 60/70 C trips throttle [D] [25].
-- Clocks: patches [0010](../../kernel/patches/0010-clk-sunxi-ng-h616-register-CPU-PLL-notifier-before-m.patch) (CPU PLL
-  notifier before mux notifier; fixes hangs on frequent cpufreq changes),
-  [0011](../../kernel/patches/0011-clk-sunxi-ng-h616-Gate-the-PLLs-with-their-output-en.patch) (gate PLLs with output-enable
-  bit 27, not enable bit 31) and
-  [0012](../../kernel/patches/0012-clk-sunxi-ng-h616-Register-GPU-PLL-notifier-before-m.patch) (same order fix for the GPU PLL).
-  All three were accepted upstream by the sunxi maintainer [D]. 0011 follows the manual: "it is recommended to turn off PLL by
-  configuring the PLL_OUTPUT_EN bit ... instead of writing 0 to the enable bit" [D] [19] 3.3.3.6. Bench 8 row A5: no PLL/clk
-  errors [V] [13].
-- Boot chain: TF-A v2.14.0 BL31 (`PLAT=sun50i_h616`) plus u-boot v2026.10 SPL, one binary per DRAM type, from
-  `anbernic_rg35xx_h700_defconfig` (LPDDR4 @ 672 MHz, DCDC3 1.10 V) and
-  [`uboot/config/rg34xxsp.config`](../../uboot/config/rg34xxsp.config), plus
-  [`lpddr3.config`](../../uboot/config/lpddr3.config) for LPDDR3 [D]. Build: [build.md](../build.md). The BROM boots from SD/eMMC,
-  NAND or SPI by GPIO or eFuse select, and enters USB FEL when the FEL pin is low or no media boots [D] [19] 3.4, 3.5.4.1.
-  ReduxOS loads its SPL from card slot 1 at 8 KiB; first runs were by FEL, in RAM only [D] [26][27]. On the owner's unit:
-  SPL `DRAM: 2048 MiB`, BL31 v2.14.0 [V] [14].
+- CPU: [`sun50i-h700-redux-cpu-opp.dtsi`](../../kernel/dts/sun50i-h700-redux-cpu-opp.dtsi): delete 1032, 1320 for speed5,
+  1512 turbo, 480 suspend [D]. Voltages are upstream's, so below stock b1 (table in S1).
+- GPU: [`sun50i-h700-redux-gpu-opp.dtsi`](../../kernel/dts/sun50i-h700-redux-gpu-opp.dtsi): 420-600 MHz at 940 mV, DCDC2
+  fixed 0.94 V, no 648 MHz [D].
+- Thermal: [`sun50i-h700-redux-thermal.dtsi`](../../kernel/dts/sun50i-h700-redux-thermal.dtsi): CPU critical 115 C; GPU/VE/DDR
+  trips deleted [D]; on the device "No trip points found" for sensors 0, 1, 3 [V] [13] L258-260. Base layer adds the CPU
+  cooling map at 70 C [D] [17]. Default thermal governor is `step_wise` (Kconfig default, not set by defconfig or our
+  fragment) [D] [9] thermal/Kconfig L97.
+- Clocks: patches [0010](../../kernel/patches/0010-clk-sunxi-ng-h616-register-CPU-PLL-notifier-before-m.patch),
+  [0011](../../kernel/patches/0011-clk-sunxi-ng-h616-Gate-the-PLLs-with-their-output-en.patch),
+  [0012](../../kernel/patches/0012-clk-sunxi-ng-h616-Register-GPU-PLL-notifier-before-m.patch), each with the sunxi
+  maintainer's sign-off and `Link:` [D]. Bench 9: `ccu_helper_wait_for_lock` count 0 on every boot [V] [14].
 
-### CPU voltages on the owner's chip: stock b1 vs mainline (mV)
-| MHz | Stock b1 [V]+[D] | Mainline speed5 (fuse 0x6C00): **this unit** [V] | Mainline speed2 (fuse 0x7C00, rev 2): ruled out |
-|---|---|---|---|
-| 936 | 900 | not offered | 900 |
-| 1008 | 950 | **900** | 950 |
-| 1104 | 1000 | **950** | 1000 |
-| 1200 | 1050 | **1020** | 1050 |
-| 1320 | 1100 | 1100 | 1100 |
-| 1416 | 1150 | **1100** | **1100** |
-| 1512 | 1160 | 1160 (boost) | not offered |
+## Solutions
+Designs only. No code is changed by this page.
 
-Bold = below stock [D] [5][9]. Revision 2 sends 0x7C00 to `speed2`, not `speed1` [D] [16] + [V] [14]. ROCKNIX listing 1416 as
-a non-boost step on this unit agrees with both remaining grades [I from [V] [13]]. The H700 research rule is "never undervolt
-relative to stock"; the cpu-opp dtsi already says 1416 must be raised to the vendor voltage unless a stress test passes [D] [17].
+**S1. CPU voltages for fuse 0x6C00 (speed5) = stock b1.** Override in our cpu-opp dtsi:
+
+| MHz | Stock b1 [4] | Upstream speed5 [8] | Design | Change |
+|---|---|---|---|---|
+| 480, 720 | 900 | 900 | 900 | none |
+| 936 | 900 | not offered (`0x0d`) | 900 | `opp-supported-hw = <0x2d>` |
+| 1008 | 950 | **900** | 950 | `opp-microvolt-speed5 = <950000>` |
+| 1032 | none | 900 | none | already deleted |
+| 1104 | 1000 | **950** | 1000 | `opp-microvolt-speed5 = <1000000>` |
+| 1200 | 1050 | **1020** | 1050 | `opp-microvolt-speed5 = <1050000>` |
+| 1320 | 1100 | (0x3d) 1100 | 1100 | none |
+| 1416 | 1150 | **1100** | 1150 | add `opp-microvolt-speed5 = <1150000>` |
+| 1512 | 1160 | 1160, turbo | 1160 | none |
+
+Why this works: the driver sets `prop_name = "speed5"` and `supported_hw = BIT(5)` [D] [8] L261-268; the OPP core reads
+`opp-microvolt-speed5` before `opp-microvolt` [D] [9] opp/of.c L564-577. So speed0/2/3 keep their values. All values are
+exact DCDC1 steps and within the 0.90-1.16 V constraint [D] [3][10]. Ramps: the driver waits at 640 uV/us, which equals DVM's
+default slope [D] [3][9]. Verify on the desk: `dtc` of the built DTB shows the five properties; the kernel's own check:
+`/sys/kernel/debug/opp` lists 9 OPPs with these voltages. Other fuses need the same exercise: stock and mainline map most
+fuses to different tables (decode above), so this design is for 0x6C00 only.
+
+**S2. GPU 648 MHz and DCDC2.** Keep DCDC2 fixed at 940 mV (stock boot0's value for this fuse, [6]) and add `opp-648000000` at
+940000 uV to our GPU table. This reproduces what stock does on this chip: 648 MHz with DCDC2 at 940 mV, because stock's
+960 mV entry has no regulator to act on [I from [4][5][6]]. Do not use ROCKNIX's range: it drops the shared system rail
+to 0.90 V [V] [12]. Per-fuse DCDC2 (960 mV on other fuses) belongs in our SPL, as stock does it in boot0; Panfrost's
+`speed-bin` cell takes the raw fuse as a bitmask [D] [9] panfrost_devfreq L99-116, which cannot express stock's fuse list.
+Missing to close fully: the stock Mali module (to rule out a name-based regulator lookup).
+
+**S3. Thermal and cooling.** Keep CPU critical 115 C and the 60/70 C passive trips (stock) [D] [4]. Add the GPU to the 70 C
+trip like stock: `#cooling-cells = <2>` on `&gpu` and a second map in `cpu-thermal` with `&gpu THERMAL_NO_LIMIT
+THERMAL_NO_LIMIT`. Panfrost registers its devfreq cooling device on the GPU's DT node [D] [9] panfrost_devfreq L217,
+devfreq_cooling.c L540, so `step_wise` can throttle it. Stock's power allocator needs an energy model: the CPU side can use
+stock's `dynamic-power-coefficient = <100>` [D] [4]; the GPU side needs a mainline `dynamic-power-coefficient` for the GPU
+node [D] [9] opp/of.c L1491, and stock's `ipa_dvfs` model uses other parameters with no stated units. So `step_wise` is the
+source-backed choice; IPA stays open. GPU/VE/DDR without trips matches stock; mainline's 110 C critical trips on those zones
+are extra protection that stock never had, and keeping or deleting them is the owner's decision.
+
+**S4. H616 PLLs.** Manual: CPU PLL change = switch CPU to PERI0, change N/P, write Lock Enable (bit 29) 0 then 1, wait Lock
+(bit 28), switch back [D] [1] 3.3.3.1. General PLL: not used while changing, toggle bit 29, wait bit 28 [D] [1] 3.3.3.4. Gate
+with PLL_OUTPUT_EN (bit 27), not the enable bit (bit 31) [D] [1] 3.3.3.6. Mainline does the toggle in `ccu_pll_notifier_cb`
+and the bypass in the mux notifier, but registers the mux notifier first, so the CPU/GPU return to the PLL before it relocks
+[D] [9] ccu-sun50i-h616.c L1238-1250, ccu_common.c L82-101. ReduxOS 0010/0012 reorder them and 0011 gates with bit 27 and
+powers the PLLs once at probe [D]. The device warning (`ccu_helper_wait_for_lock` from `panfrost_devfreq_target`, 70 ms
+timeout) was on ROCKNIX `VERSION="20261201"` [V] [12]; tag 20261202 has no `0164`-`0166` (HTTP 404), tag 20261208 has them
+[D] [11]. So that build lacked the fixes [I]. Why the lock timed out: with bit 31 gating, a runtime-suspended GPU has its PLL
+powered down, and the notifier then waits for a lock that cannot come [I from [1] 3.3.5.6 and [9]]. ReduxOS: keep all three.
+Gap: PLLs without a notifier (video, VE, DE, audio) wait for bit 28 in `set_rate` but never toggle bit 29 [D] [9] ccu_nm.c
+L226, ccu_nkmp.c L220, which manual 3.3.3.4 asks for; whether that matters is open.
+
+## Assumptions removed
+- The KR decoder doc as the source for the bin map: replaced by our own disassembly of the stock V1.0.6 kernel [5]. Its
+  2025-kernel claim (0x7C00 -> mask 0x2) is unverified (project note only; that kernel is not on disk); it does not affect 0x6C00.
+- "ROCKNIX carries the clock fixes, yet the warning appears": the device build predates them (S4).
+- "1416 MHz stays at 1.10 V unless a stress test passes" (DT comment): replaced by the stock b1 value 1150 mV (S1).
+- DCDC2 940 mV as a fact: now an inference with its sources and one missing binary (S2).
+- Removed DRAM straps, `pll8`, bank power-mode and muOS/Knulli details: project notes or not needed for these problems;
+  see round 2 in git history.
 
 ## Unknowns
 
 | Unknown | Why it matters | How to settle it (sources only) |
 |---|---|---|
-| Owner's fuse | Decides if 1008-1200 MHz also run below stock under mainline | **Closed** [V]: ROCKNIX `scaling_available_frequencies` on this unit (owner's saved bench 8b UART log, 2026-12-11) has no 936 MHz, so grade `speed5`, fuse 0x6C00 (upstream `sun50i-h616-cpu-opp.dtsi` at the pin: 936 is `0x0d`, speed0/2/3 only) |
-| DCDC2 value under stock | Basis for the 648 MHz decision and our fixed rail | **Closed from source** (boot0 disassembly, [28]): 940 mV for the owner's fuse range. Left: stock u-boot binary (not on disk) for any later DCDC2 write; [5] already found no `dcdc2_vol` key |
-| Rail feeding bank PC (CLDO3 or ALDO1) and bank PL | Wrong I/O bias mode if a bank is really at 1.8 V | Exhausted: H616 manual (no board info), upstream review thread [29], stock DT [3]. Open: H616 datasheet pin/power tables (all hosts down), a teardown or schematic of any RG35XX-family board (none found in a web search) |
-| H700 vs H616 package | Mainline treats H700 as H616 | **Mostly closed**: same chip ID [V] [14], H700 brings out PA/PD/PE [D]. Open: an official H700 datasheet (none found; only the brief [8]) |
-| GPU core count (`shader_present=0x1` vs "MP2") | Performance expectations | Exhausted: H616 manual (says only "G31") [19]. Open: Panfrost/Mesa notes on H616 (lore.kernel.org panfrost H616 enablement thread) |
-| `pll8` (360 MHz) | Completes the stock clock map | Exhausted: BSP u-boot CCM header [32], Orange Pi sys_config [31]. Open: the BSP kernel clk driver (`orangepi-xunlong` `orange-pi-4.9-sun50iw9` kernel, `drivers/clk/sunxi`) |
-| `dram_select_para` difference | Which copy the firmware trusts | **Closed**: two firmware versions; 202505 = mode 0 (PH9 is an SDK leftover), V1.0.6 = mode 1 (PH6/7/8/10) [3][30][7] |
-| muOS CPU/GPU handling | Completeness | **Closed** (row above, [33]) |
+| H616/H700 electrical limits for VDD-CPUX and VDD-SYS | Upper bound for S1/S2 | H616 Datasheet V1.0: linux-sunxi.org, dl.linux-sunxi.org, Wayback, other mirrors exhausted (rounds 1-3). Next: an Allwinner BSP tree that vendors the PDF |
+| Does stock Mali change DCDC2 by name | Would change S2 | Stock `mali_kbase.ko` r20p0 from the stock rootfs (not on disk); DT and kernel strings exhausted [4][5] |
+| GPU energy model for IPA | Needed only for stock-like IPA (S3) | Exhausted: stock DT [4]. Next: lore.kernel.org Panfrost H616 threads for a measured coefficient |
+| Bit 29 toggle for PLLs without notifier | Manual 3.3.3.4 vs mainline | Next: lore.kernel.org sunxi-ng threads on H616 PLL locking |
+| GPU cores: brief "MP2" vs `shader_present=0x1` [2][13] | Performance only | Exhausted: manual (says "G31"), brief. Next: Panfrost/Mesa H616 notes |
+| Other fuses (not this unit) | Images for other RG34XX-SP units | Decode table above [5] vs [8]; same method as S1, per fuse |
 
 ## Sources
-1. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi (gpu L153, sid L254, ths L768, thermal-zones L1084, cpu_critical L1102)
-2. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts (cpu0 L195, gpu L203, pio L220, dcdc1-3 L258-276)
-3. `/home/user/Anbernic_RG34XXSP_Redux/reference/stock-202505/board.dts` (stock DT of firmware `rg34xxsp-fw-sd_202505`, decompiled)
-4. `/home/user/Anbernic_RG34XXSP_Redux/reference/stock-202505/kernel.config` (L572, L594, L2163)
-5. https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/stock-cpu-bin-decoder-and-dcdc2.md
-6. https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/ghidra-g2-cpu-grades.md
-7. https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/r3-v106-boot0-dram-sets.md
-8. https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/h700-brief-and-mainline-boot-2024.md (H700 brief: https://www.allwinnertech.com/uploads/pdf/2021070513595227.pdf)
-9. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h616-cpu-opp.dtsi
-10. https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/stock-re-boot-and-userspace.md (`cpu_setting.sh`)
-11. https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/ghidra-w3-3-dt-diff.md (tables 1-4, 10-12)
-12. https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/notes/2026-11-16-owner-hw-result-f5-steps-1-2.md (row 1, heat run); also `docs/hardware-map.md` L13-15
-13. Bench 8 results, parts A and B (ROCKNIX on the owner's unit), `reduxos-bench/bench8-results.md`, 2026-12-11; summary in [status.md](../status.md)
-14. Bench 1 UART log of ReduxOS R33 on the owner's unit, 2026-11-30 (`redux-work/Claude Files/bench1-uart-r33.log`: SPL/BL31 lines 3-16, SOC_ID line 228, `vcc-pl` line 245, thermal lines 258-260, `vcc-pd` line 458, Panfrost lines 476-481); bench 2 in [status.md](../status.md); 2 GB LPDDR4 per the owner (H700 research Q10/Q11, [26])
-15. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/pinctrl/sunxi/pinctrl-sunxi.c#L928 (supply name), L774 (POW_MODE_CTL); `pinctrl-sun50i-h616.c` L18 (PA/AC200), L879
-16. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/cpufreq/sun50i-cpufreq-nvmem.c#L82 (rev test L95)
-17. ReduxOS `kernel/dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts` and the `sun50i-h700-redux-{cpu-opp,gpu-opp,thermal}.dtsi` files
-18. [status.md](../status.md), Milestones (Panfrost GLES confirmed, bench 3)
-19. Allwinner H616 User Manual V1.0, mirror https://www.scs.stanford.edu/~zyedidia/docs/allwinner/h616.pdf (original https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf, unreachable 2026-12-13): 2.2.1-2.2.3 p12-13, 3.3.3.6 p52, 3.4 p125, 3.5.4.1 p134, 3.10 p193, 9.6 p689, 9.6.5.61-63 p757-758
-20. https://github.com/ARM-software/arm-trusted-firmware/blob/v2.14.0/plat/allwinner/common/sunxi_common.c#L182 and `include/sunxi_def.h` L23
-21. AXP717 Datasheet V1.2, https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf, Table 6-2 and section 6.15.2.71 (REG 84)
-22. https://github.com/ROCKNIX/distribution/tree/19d2594377f2a5bc529918278f33d40edf2c2c62/projects/ROCKNIX/devices/H700/patches/linux (`0007-rg35xx-add-GPU-opp.patch`, `0200-h700-update-opps.patch`, `0210-...`, `0164`-`0166`)
-23. https://github.com/batocera-linux/batocera.linux/tree/d40424cb744e618d03e890284c3802feeca4823f/board/batocera/allwinner/h700 (`linux_patches/`, `linux-sun50i-h700.config`)
-24. https://github.com/knulli-cfw/distribution/tree/ab3a6809286b3cff1648fb8c96a0200bc869beb6/board/batocera/allwinner/h700 (`linux-sunxi64-legacy.config`, `fsoverlay/etc/init.d/S02overclock`)
-25. ReduxOS `kernel/upstream/base-layer.txt` (series 1202209)
-26. https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/r1-boot-chain.md
-27. https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research/blob/main/docs/r2-fel-test-kit.md
-28. Stock boot0 binaries (V1.0.6 at 8 KiB and 2025 at 8 KiB, extracted read-only for R3), `redux-work/Claude Files/h700-ubuntu-research/r3-raw/`; Thumb disassembly (capstone 5.0.7, load address 0x20000) for this page. V1.0.6: fuse/voltage code 0x22266-0x222ae (`movw r0, #0x44c` then `0x3ac + 0x14`); dispatchers 0x2a118 and 0x2a144; AXP2202 setters 0x2a570 (`dcdc1`) and 0x2a580 (`dcdc2`); probe 0x2a5b4; DCDC3 ramp 0x2a804. 2025: same code at 0x2224e-0x22288
-29. Upstream RG35XX series review, https://lore.kernel.org/all/20240414083347.131724-2-ryan@testtoast.com/T/ (v1, 2024-04-14) and https://lore.kernel.org/all/2190536.Icojqenx9y@jernej-laptop/T/ (v5 changelog)
-30. https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/notes/2026-11-12-claude-message-stock-v106-diff.md (V1.0.6 DTB diff)
-31. https://github.com/orangepi-xunlong/orangepi-build/blob/7f24222b928eab94780f2af03289ce527e07241e/external/packages/pack-uboot/sun50iw9/bin/sys_config/sys_config_orangepizero2.fex (`[clock]` L189, `[dram_select_para]` L209)
-32. https://github.com/orangepi-xunlong/u-boot-orangepi/blob/273096252caa7682773f9be91930c84dc91bf5ed/arch/arm/include/asm/arch-sunxi/clock_sun50iw9.h (L13-33, branch v2018.05-sun50iw9)
-33. https://github.com/MustardOS/internal/tree/f2665cd6a17afcdf50ebae39b600eeb8cb9b4b24/device/rg34xx-sp (`config/cpu/*`, `config/gpu/*`, `package/kernel.bin`); `device/common/config/cpu/default`
+1. Allwinner H616 User Manual V1.0, https://www.scs.stanford.edu/~zyedidia/docs/allwinner/h616.pdf (2.2.6.7; 3.3.3.1-3.3.3.6 p51-52; 3.3.5.6 p62; 3.10 p193)
+2. Allwinner H700 product brief, https://www.allwinnertech.com/uploads/pdf/2021070513595227.pdf (p1-2: G31 MP2, TFBGA 421)
+3. AXP717 Datasheet V1.2, https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf (6.6 p23-24; 6.15.2.69-70 p56-57)
+4. `/home/user/Anbernic_RG34XXSP_Redux/reference/stock-202505/board.dts` (dcdc L2582-2604, virtual-dcdc2 L2765, thermal L4069-4139, power_sply L4407, cpus L5084-5130, opp_l_table L5145-5393, gpu L5602-5627)
+5. Stock kernel `4.9.170 #9` (2026-05-26), https://github.com/MustardOS/internal/tree/f2665cd6a17afcdf50ebae39b600eeb8cb9b4b24/device/rg34xx-sp/package (`kernel.bin`); capstone 5.0.7 arm64, offsets 0x5f4a90-0x5f4bb8; strings at 0xb7f974, 0xbf6d92, 0xc15b0e, 0xb900e0, 0xc1f2cb
+6. Stock boot0 V1.0.6 (8 KiB copy), `redux-work/Claude Files/h700-ubuntu-research/r3-raw/boot0-v106-8k.bin`; Thumb, base 0x20000: 0x22266-0x222ae, literal 0x222c4, dispatcher 0x2a118, `dcdc2` setter 0x2a580
+7. `/home/user/Anbernic_RG34XXSP_Redux/reference/stock-202505/kernel.config` (L572, L2156-2174)
+8. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h616-cpu-opp.dtsi and https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/drivers/cpufreq/sun50i-cpufreq-nvmem.c#L82
+9. Same pin: `drivers/opp/of.c` L555-577 and L1491; `drivers/clk/sunxi-ng/ccu-sun50i-h616.c` L1141-1250; `ccu_common.c` L25-38, L82-101; `ccu_nm.c` L226; `ccu_nkmp.c` L220; `drivers/regulator/axp20x-regulator.c` L789-801; `drivers/gpu/drm/panfrost/panfrost_devfreq.c` L99-116, L217; `drivers/thermal/devfreq_cooling.c` L523-540; `drivers/thermal/Kconfig` L97; `arch/arm64/configs/defconfig`; `sun50i-h616.dtsi` L153, L1084-1150
+10. https://github.com/torvalds/linux/blob/97d73c8251226cf27cc6656b4c542869bb8c69fa/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts (L196, L203-205, L221-227, L258-270)
+11. https://github.com/ROCKNIX/distribution/tree/19d2594377f2a5bc529918278f33d40edf2c2c62/projects/ROCKNIX/devices/H700/patches/linux (`0007`, `0164`-`0166`, `0200`); tags 20261202 (`1f45841`) and 20261208 (`7dfbc53`) checked by raw URL
+12. ROCKNIX bench 8b UART log (staged `rocknix-bench8b-uart.log`, UTF-16): L93 version, L145-176 PLL warning, L840 frequencies, L841-862 regulators and trips
+13. ReduxOS bench 1 UART log, `redux-work/Claude Files/bench1-uart-r33.log` (L4-16, L228 SOC_ID, L258-260, L476-481)
+14. ReduxOS bench 9 SSH log (staged `reduxos-bench9-ssh.log`, `PLL=` counts) and `bench9-bootrows.log`
+15. https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/notes/2026-11-16-owner-hw-result-f5-steps-1-2.md (row 1; step 3 GPU reads)
+16. https://github.com/ARM-software/arm-trusted-firmware/blob/v2.14.0/plat/allwinner/common/sunxi_common.c#L182
+17. https://patchwork.kernel.org/project/linux-arm-kernel/patch/20261104185421.883883-1-jernej.skrabec@gmail.com/ (in ReduxOS `kernel/upstream/base-layer.txt`)
