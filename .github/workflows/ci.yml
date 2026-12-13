@@ -28,6 +28,8 @@ jobs:
         run: bash tests/test-portmaster-mount.sh
       - name: Desk tests (Bluetooth started once, after Wi-Fi)
         run: bash tests/test-bt-start.sh
+      - name: Desk tests (Menu + Vol brightness, hotkeys as player)
+        run: bash tests/test-brightness.sh
 
   # Kernel + bootloader desk checks: pinned Linux with our patches, the base layer by reference and the
   # board DTs (schema-checked, W=1, checkpatch), the kernel config checks (fragment holds, boot path built in,

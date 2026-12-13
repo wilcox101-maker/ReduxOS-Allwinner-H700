@@ -1,0 +1,61 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# redux-brightness: panel backlight level for hotkeys and scripts, on the same 1-20 scale and in the same file as the
+# Redux menu (frontend/src/brightness.c: level 1-20, default 5, raw = 16 + (level-1)*239/19, saved in
+# /var/lib/redux/brightness), so the menu and the Menu + Vol hotkey never disagree.
+# Behaviour (step up/down, keep a minimum, save then apply) follows ROCKNIX's `brightness` script
+# (packages/rocknix/sources/scripts/brightness, GPL-2.0, JELOS/ROCKNIX); see CREDITS.md.
+# Runs as player (group video may write the brightness file: 70-reduxos-backlight.rules). Never writes 0 (panel off).
+#   redux-brightness up | down | set LEVEL | get | restore
+# Environment (tests only): REDUX_BRIGHTNESS_STATE (state file), REDUX_BACKLIGHT (backlight sysfs dir).
+set -u
+STATE=${REDUX_BRIGHTNESS_STATE:-/var/lib/redux/brightness}
+MIN=1 MAX=20 DEF=5 RAW_MIN=16 RAW_MAX=255
+
+bl_dir() {
+	if [ -n "${REDUX_BACKLIGHT:-}" ]; then echo "$REDUX_BACKLIGHT"; return; fi
+	for d in /sys/class/backlight/backlight /sys/class/backlight/*; do
+		[ -w "$d/brightness" ] && { echo "$d"; return; }
+	done
+	return 1
+}
+
+dec() {     # digits -> number without leading zeros (POSIX sh has no 10#); empty stays empty
+	case "$1" in '') ;; *) v=$(printf '%s' "$1" | sed 's/^0*//'); echo "${v:-0}" ;; esac
+}
+
+level() {   # saved level, clamped; default when missing or not a number
+	n=$(head -c 8 "$STATE" 2>/dev/null | tr -cd '0-9')
+	n=$(dec "$n"); [ -n "$n" ] || n=$DEF
+	[ "$n" -lt $MIN ] && n=$MIN; [ "$n" -gt $MAX ] && n=$MAX
+	echo "$n"
+}
+
+apply() {   # $1 = level
+	d=$(bl_dir) || { echo "redux-brightness: no writable backlight" >&2; return 1; }
+	max=$(cat "$d/max_brightness" 2>/dev/null || echo $RAW_MAX)
+	raw=$((RAW_MIN + ($1 - MIN) * (RAW_MAX - RAW_MIN) / (MAX - MIN)))
+	[ "$raw" -gt "$max" ] && raw=$max
+	[ "$raw" -lt 1 ] && raw=1
+	echo "$raw" > "$d/brightness"
+}
+
+save() {    # $1 = level; write a temp file and rename it, so a reader never sees half a number
+	mkdir -p "$(dirname "$STATE")" 2>/dev/null
+	printf '%d\n' "$1" > "$STATE.tmp.$$" && mv -f "$STATE.tmp.$$" "$STATE"
+}
+
+cur=$(level)
+case "${1:-}" in
+	up)      new=$((cur + 1)) ;;
+	down)    new=$((cur - 1)) ;;
+	set)     case "${2:-}" in ''|*[!0-9]*) echo "usage: redux-brightness set 1-20" >&2; exit 2 ;; esac
+	         new=$(dec "$2"); [ ${#new} -gt 3 ] && new=$MAX ;;
+	get)     echo "$cur"; exit 0 ;;
+	restore) apply "$cur"; exit $? ;;
+	*)       echo "usage: redux-brightness up|down|set LEVEL|get|restore" >&2; exit 2 ;;
+esac
+[ "$new" -lt $MIN ] && new=$MIN
+[ "$new" -gt $MAX ] && new=$MAX
+save "$new"
+apply "$new"

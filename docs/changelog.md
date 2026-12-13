@@ -7,6 +7,15 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Device settings from ROCKNIX: hotkeys, 2026-12-13
+- **Menu + Vol** now sets the panel brightness everywhere (menu, games, shell), as on ROCKNIX's H700 builds and stock.
+  `redux-brightness` uses the Redux menu's own scale (levels 1-20, default 5) and its file `/var/lib/redux/brightness`,
+  so the menu and the hotkey show the same level. Plain Vol stays volume.
+- Hotkey commands now run as `player` instead of `nobody`: Ubuntu's triggerhappy unit drops to `nobody`, which can't
+  open the sound devices or the backlight, so the volume keys could not act outside RetroArch (found from source, not
+  seen on a bench). Desk-tested (`tests/test-brightness.sh`); not run on a device. Plan for the rest of ROCKNIX's
+  settings: project gap table (rocknix-settings).
+
 ## PortMaster runtimes, 2026-12-12
 - Ports that need a runtime (Godot, Mono and others ship as `.squashfs` in PortMaster's `libs/`) call `mount`, which
   the unprivileged player can't do. `redux-launch` now puts `/usr/local/libexec/reduxos-pm-bin` first in `PATH`
