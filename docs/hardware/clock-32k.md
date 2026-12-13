@@ -69,7 +69,7 @@
 ## Unknowns
 | Unknown | Why it matters | How to settle it (source avenues) |
 |---|---|---|
-| Rail feeding VCC_PLL/VCC_RTC (BLDO2 or RTCLDO) | Whether power-off resets the RTC | Exhausted: H616 manual, AXP717 datasheet, stock DT (`standby_param vcc-pll = <0>` says nothing about the rail), mainline DT names. Open: board schematic or PCB photos; stock PMIC driver disassembly for REG 10 writes. |
+| Rail feeding VCC_PLL/VCC_RTC (BLDO2 or RTCLDO) | Whether power-off resets the RTC | Round 4 (2026-12-13): H616 manual 3.13.3.4.5 ties VCC_RTC to VCC_PLL in the package; AXP717 §6.5.4 keeps only RTCLDO (VRTC) up in the off state; REG10[2] (off-discharge) is a POR field that stock boot0, BSP u-boot and BSP kernel drivers never write. With bench 8 (RTC state kept through power-off) the sources favour RTCLDO [I]; mainline's BLDO2 "vcc-pll" is a label only. No coin cell is shown in any source; the BACKUP pin charger (REG19[3]) is never enabled. Left: schematic (confidential at the FCC) or a read-only device check (internal RTC `since_epoch` before and after 10 min powered off) |
 | PG10 high level at the RTL8821CS | Whether `SUS_CLK` ever sees a valid clock | Open: module or board schematic (pull-up rail, level shifter), BL-M8821CS1 module spec pin 24 note [7]. Then: needs a device check (only after the source avenues above are reported exhausted). |
 | PCF8563 CLKOUT routing | A spare 32.768 kHz crystal clock | Exhausted: stock and mainline DTs (no consumer), ROCKNIX; mainline clears `CLKO_FE` at probe [20]. |
 
