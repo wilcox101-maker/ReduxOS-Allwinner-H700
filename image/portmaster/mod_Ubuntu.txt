@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# ReduxOS per-CFW settings for PortMaster ports. Installed at image build as
+# /opt/tools/PortMaster/mod_Ubuntu.txt: PortMaster's device_info.txt takes CFW_NAME from /etc/os-release
+# (OS_NAME, then NAME), which on ReduxOS is Ubuntu's own "Ubuntu", and every port runs
+#   [ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
+# after control.txt. PortMaster's self-update extracts its zip over the folder without removing other files
+# (pylibs/harbourmaster/hm_install.py, _install_portmaster), so this file stays.
+# Modelled on PortMaster's own mod_knulli.txt / mod_ROCKNIX.txt (same variables).
+
+# Godot ports: full screen at the panel's mode (device_info.txt fills DISPLAY_WIDTH/HEIGHT).
+GODOT2_OPTS="-r ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT} -f"
+GODOT_OPTS="--resolution ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT} -f"
+
+# The player runs ports without sudo and cannot bind-mount (see /etc/default/reduxos-portmaster).
+export PM_CAN_MOUNT=N

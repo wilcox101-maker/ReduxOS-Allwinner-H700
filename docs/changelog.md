@@ -7,6 +7,18 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## PortMaster platform settings and the OSK shell seat, 2026-12-13
+- PortMaster: `mod_Ubuntu.txt` added to `/opt/tools/PortMaster` (PortMaster's `device_info.txt` reads
+  `CFW_NAME=Ubuntu` from os-release; every port sources `mod_${CFW_NAME}.txt`): Godot ports run full screen at the
+  panel mode, `PM_CAN_MOUNT=N`. `/etc/default/reduxos-portmaster` sets `LIBGL_DRMCARD` to the DRM card with a
+  connector, because gl4es otherwise opens `card0`, which can be the render-only Panfrost GPU. Contract and open
+  items: [portmaster.md](portmaster.md). Desk test `tests/test-portmaster-env.sh`; not run on a device.
+- OSK shell (`redux-shell`, cage): failed on every bench with libseat "Could not activate session: Permission
+  denied". Cause, from source: libseat's logind backend calls `Session.Activate`; logind checks it with polkit
+  (`org.freedesktop.login1.chvt`), and systemd's `bus-polkit.c` treats "polkit not on the bus" as access denied.
+  ReduxOS ships no polkitd. Fix: Ubuntu's `seatd` daemon (`seatd -g video`, as Debian's own unit) and
+  `LIBSEAT_BACKEND=seatd` in `redux-kbapp`. No polkit added. Not run on a device.
+
 ## PortMaster runtimes, 2026-12-12
 - Ports that need a runtime (Godot, Mono and others ship as `.squashfs` in PortMaster's `libs/`) call `mount`, which
   the unprivileged player can't do. `redux-launch` now puts `/usr/local/libexec/reduxos-pm-bin` first in `PATH`

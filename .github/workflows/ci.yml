@@ -26,6 +26,8 @@ jobs:
         run: bash tests/test-redux-run.sh
       - name: Desk tests (PortMaster runtime mounts)
         run: bash tests/test-portmaster-mount.sh
+      - name: Desk tests (PortMaster env: gl4es display card, mod file)
+        run: bash tests/test-portmaster-env.sh
       - name: Desk tests (Bluetooth started once, after Wi-Fi)
         run: bash tests/test-bt-start.sh
 

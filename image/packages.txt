@@ -105,6 +105,8 @@ tmux
 
 # --- fly-out on-screen keyboard for non-RetroArch keyboard apps (cage kiosk + wvkbd + foot) ---
 cage
+# seat for cage as the unprivileged player (no polkitd; see etc/systemd/system/seatd.service.d)
+seatd
 wvkbd
 foot
 mc

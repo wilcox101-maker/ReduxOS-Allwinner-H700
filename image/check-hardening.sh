@@ -78,6 +78,12 @@ t "optional-apps hook present and enabled" bash -c "test -x '$R/usr/local/sbin/r
 t "public image ships no optional package (ReduxDS only in builds allowed to carry it)" bash -c "! ls '$R'/usr/share/reduxos/optional/*.deb >/dev/null 2>&1"
 # uids are compared numerically: the host's user names are not the image's
 t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ "$(stat -c %u "$R/opt/tools/PortMaster")" = "$(awk -F: '"'"'$1=="player"{print $3}'"'"' "$R/etc/passwd")" ]'
+t "PortMaster (if injected) has the ReduxOS mod file" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ -f "$R/opt/tools/PortMaster/mod_Ubuntu.txt" ]'
+t "/etc/os-release is Ubuntu's (PortMaster CFW_NAME = Ubuntu -> mod_Ubuntu.txt)" grep -qx 'NAME="Ubuntu"' "$R/etc/os-release"
+echo "== OSK shell seat (cage as the player, bench 4 B4-7 / bench 6 / bench 8)"
+t "seatd installed and enabled" bash -c "grep -qE '^seatd\s' '$R/root/manifest.tsv' && test -L '$R/etc/systemd/system/multi-user.target.wants/seatd.service'"
+t "seatd seat limited to the video group" grep -qx 'ExecStart=/usr/sbin/seatd -g video' "$R/etc/systemd/system/seatd.service.d/60-reduxos.conf"
+t "redux-kbapp takes the seat from seatd" grep -qx 'export LIBSEAT_BACKEND=seatd' "$R/usr/local/bin/redux-kbapp"
 
 echo "== Bluetooth started once, after Wi-Fi is up (BT cold boot, bench 8/9)"
 t "hci_uart not auto-loaded" grep -qx 'blacklist hci_uart' "$R/etc/modprobe.d/reduxos-bt-start.conf"
