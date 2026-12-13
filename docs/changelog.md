@@ -13,7 +13,7 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   touch the chip, as every mac80211 callback already does; deep power save is not entered while an H2C mailbox is
   still busy. The `disable_lps_deep=y` module option (#68) is removed. Root cause and sources:
   [hardware/rtl8821cs.md S3](hardware/rtl8821cs.md#s3-h2c-flood-with-bluetooth-connected).
-- `CONFIG_RTW88_DEBUGFS=y` so the bench probe can read `coex_info`.
+- `CONFIG_RTW88_DEBUG=y` and `CONFIG_RTW88_DEBUGFS=y` so the bench probe can read `coex_info` and set `debug_mask` (0 by default).
 - Wi-Fi drops while BT pages (S5) and the first-connect failure (S6): sourced hypotheses, bench 10 rows; no change yet.
 
 ## PortMaster runtimes, 2026-12-12
