@@ -9,4 +9,4 @@ original `From:` author line as well.
 
 | What | Taken from | Author | Licence | Here |
 |---|---|---|---|---|
-| Re-bind a driver that failed to probe at boot (wait, re-bind, up to three tries), applied to RTL8821CS Bluetooth | [ROCKNIX](https://github.com/ROCKNIX/distribution) `projects/ROCKNIX/packages/hardware/quirks/platforms/H700/040-wifi_probe_retry` at `b7ef96e` (2026-12-10) | ROCKNIX contributors | GPL-2.0 | `image/rootfs/usr/local/sbin/reduxos-bt-retry`, `reduxos-bt-retry.service` |
+| Start the combo chip's Bluetooth only after its Wi-Fi is up (boot order only, no code taken) | [muOS](https://github.com/MustardOS/internal) `script/init/S75bluetooth.sh` (`shared_wifi`) at `f2665cd` | MustardOS contributors | order only | `image/rootfs/usr/local/sbin/reduxos-bt-start`, `reduxos-bt-start.service` |

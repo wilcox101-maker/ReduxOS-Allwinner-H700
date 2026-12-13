@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Start the RTL8821CS Bluetooth core once, after the Wi-Fi half of the same chip has been brought up.
+#
+# Why (project notes rocknix-port/bt-root-cause-narrowing.md, 2026-12-13): on a cold power-up, a Bluetooth enable
+# edge at ~4.6 s left the BT core silent for good (bench 8/9: 0/17), while an edge at 15 s or later always worked,
+# and warm reboots (chip still powered and set up by the last session) always worked. The two causes the sources
+# leave open both need the same order: the Wi-Fi side must have run its first full power-on (rtw88 rtw_power_on():
+# card enable, MAC table with the chip-wide crystal/regulator fields 0x010/0x024-0x029, coex setup), and the 3.3 V
+# rail must have settled. The vendor bring-up gives the chip that order: BT_DIS# (PG19) held low from early boot,
+# Wi-Fi started, then BT released (stock loadapp.sh: NetworkManager, then rfkill unblock bluetooth; muOS
+# S75bluetooth.sh with shared_wifi=1 does the same).
+#
+# How: hci_uart is not auto-loaded (etc/modprobe.d/reduxos-bt-start.conf), so hci_h5 does not probe, and PG19 stays
+# low as u-boot left it (uboot/config/rg34xxsp.config PREBOOT). This waits until the RTL8821CS Wi-Fi interface is
+# administratively up (IFF_UP is set only after ndo_open, i.e. rtw_core_start() -> rtw_power_on(), has returned 0;
+# net/core/dev.c __dev_open), then loads hci_uart once. hci_h5 probes, drives the enable low 100 ms, high, and runs
+# H5 SYNC (drivers/bluetooth/hci_h5.c h5_btrtl_open()). No retry, no re-bind, no watchdog.
+#
+# If Wi-Fi never comes up (no Wi-Fi driver, or Wi-Fi rfkill-blocked), it brings the interface up once itself, and if
+# that is refused it still starts Bluetooth once and logs why.
+#
+# Environment (tests only): REDUXOS_SYS (sysfs root), REDUXOS_MODPROBE, REDUXOS_IP, REDUXOS_WAIT_S, REDUXOS_SLEEP.
+SYS=${REDUXOS_SYS:-/sys}
+MODPROBE=${REDUXOS_MODPROBE:-modprobe}
+IP=${REDUXOS_IP:-ip}
+WAIT_S=${REDUXOS_WAIT_S:-30}
+SLEEP=${REDUXOS_SLEEP:-sleep}
+log() { echo "reduxos-bt-start: $*"; }
+
+# The Bluetooth node of this board; nothing to do on any other machine.
+bt=
+for d in "$SYS"/bus/serial/devices/*; do
+	grep -q 'rtl8821cs-bt' "$d/of_node/compatible" 2>/dev/null && { bt=$(basename "$d"); break; }
+done
+[ -n "$bt" ] || { log "no RTL8821CS Bluetooth node; nothing to do"; exit 0; }
+
+# The Wi-Fi interface of the same chip: a wireless netdev bound to rtw88_8821cs.
+wlan_if() {
+	for n in "$SYS"/class/net/*; do
+		[ -d "$n/wireless" ] || continue
+		case "$(readlink "$n/device/driver" 2>/dev/null)" in
+		*/rtw88_8821cs) basename "$n"; return 0 ;;
+		esac
+	done
+	return 1
+}
+is_up() { f=$(cat "$SYS/class/net/$1/flags" 2>/dev/null) && [ $(( f & 1 )) -eq 1 ]; }
+
+start_bt() {
+	log "starting Bluetooth on $bt ($1)"
+	"$MODPROBE" hci_uart || { log "modprobe hci_uart failed"; exit 1; }
+	exit 0
+}
+
+i=0
+while [ "$i" -lt "$WAIT_S" ]; do
+	w=$(wlan_if) && is_up "$w" && start_bt "Wi-Fi $w is up"
+	"$SLEEP" 1
+	i=$((i + 1))
+done
+
+w=$(wlan_if) || start_bt "no RTL8821CS Wi-Fi interface after ${WAIT_S} s"
+if "$IP" link set dev "$w" up 2>/dev/null && is_up "$w"; then
+	start_bt "Wi-Fi $w brought up for the chip's power-on"
+fi
+start_bt "Wi-Fi $w could not be brought up (rfkill?); BT may not answer on a cold boot"

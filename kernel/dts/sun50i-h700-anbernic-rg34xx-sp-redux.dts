@@ -238,3 +238,23 @@
 	assigned-clocks = <&rtc CLK_OSC32K_FANOUT>;
 	assigned-clock-parents = <&ccu CLK_PLL_SYSTEM_32K>;
 };
+
+/*
+ * RTL8821CS supplies: on from power-up and never switched off by Linux, as on the stock firmware (ALDO4
+ * always-on; CLDO4 switched on by its u-boot) and on every upstream board with this combo chip
+ * (rk3566-anbernic-rgxx3.dtsi, rk3566-powkiddy-rk2023.dtsi, rk3568-anbernic-rg-ds.dts: vcc_wifi and the
+ * 1.8 V I/O rail are regulator-always-on + regulator-boot-on). Upstream's RG35XX tree hangs both on mmc1
+ * only. ALDO4 also feeds the PG bank (UART1, PG19 BT enable, PG10 32 kHz out), so the pin levels u-boot
+ * sets there hold until the drivers take the pins.
+ * With these, the chip powers up once with the PMIC and the Wi-Fi and Bluetooth halves are started in
+ * order by software (reduxos-bt-start: Bluetooth after Wi-Fi). Desk only.
+ */
+&reg_aldo4 {
+	regulator-always-on;
+	regulator-boot-on;
+};
+
+&reg_cldo4 {
+	regulator-always-on;
+	regulator-boot-on;
+};

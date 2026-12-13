@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# RG34XX-SP: start the RTL8821CS Bluetooth core once, after its Wi-Fi half is up (see the script's header).
+# Type=simple: boot never waits for it.
+[Unit]
+Description=ReduxOS: start Bluetooth after the Wi-Fi side of the RTL8821CS is up
+After=systemd-udev-trigger.service iwd.service
+ConditionPathIsDirectory=/sys/bus/serial
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/reduxos-bt-start
+[Install]
+WantedBy=multi-user.target
