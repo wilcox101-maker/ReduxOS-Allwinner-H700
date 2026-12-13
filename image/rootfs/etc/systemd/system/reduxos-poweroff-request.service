@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Acts on /run/reduxos/request/poweroff (see the .path unit). The request is removed first, so a poweroff that
+# fails does not repeat on the next boot (/run is a tmpfs anyway).
+[Unit]
+Description=ReduxOS poweroff (Redux menu request)
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /run/reduxos/request/poweroff
+ExecStart=/bin/systemctl --no-block poweroff

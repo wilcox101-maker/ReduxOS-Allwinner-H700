@@ -24,6 +24,8 @@ jobs:
         run: bash tests/test-optional-apps.sh
       - name: Desk tests (launch contract, redux-run)
         run: bash tests/test-redux-run.sh
+      - name: Desk tests (player session, menu-first)
+        run: bash tests/test-session-loop.sh
       - name: Desk tests (PortMaster runtime mounts)
         run: bash tests/test-portmaster-mount.sh
       - name: Desk tests (Bluetooth started once, after Wi-Fi)
