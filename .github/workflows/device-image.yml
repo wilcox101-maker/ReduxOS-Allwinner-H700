@@ -136,12 +136,13 @@ jobs:
           { head -1 "$(ls BUILD-SUMMARY.*.tsv | head -1)"; cat BUILD-SUMMARY.*.tsv | grep -v '^#'; } > BUILD-SUMMARY.tsv
           rm BUILD-SUMMARY.*.tsv; sha256sum ./*_libretro.so > SHA256SUMS
           echo "source-built cores: $(ls ./*_libretro.so | wc -l)"
-      - name: Build launcher core + OSK pointer, fetch PortMaster
+      - name: Build launcher core, OSK pointer, Redux menu; fetch PortMaster
         if: steps.want.outputs.go == '1'
         run: |
           ./tools/build-redux-exec-core.sh "$ART/cores"
           cp -a "$ART/lr-cores/." "$ART/cores/"
           ./tools/build-osk-pointer.sh "$ART/osk"
+          ./tools/build-redux-menu.sh "$ART/menu" "$RUNNER_TEMP/menu"
           ./tools/fetch-portmaster.sh "$ART/portmaster"
           # DraStic: closed source; in every device build for now (the maintainer, 2026-12-13)
           ./tools/fetch-drastic.sh "$ART/drastic"
@@ -154,6 +155,7 @@ jobs:
           sudo OUT="$OUT" BENCH="${{ inputs.bench && 1 || 0 }}" SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" KERNEL_DEB="$(readlink -f "$deb")" \
             UBOOT_BIN="$(readlink -f "$ub")" RETROARCH_DEB="$(ls "$ART"/retroarch/reduxos-retroarch_*_arm64.deb)" \
             CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
+            REDUX_MENU_DEB="$(ls "$ART"/menu/reduxos-menu_*_arm64.deb)" \
             PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" ./image/build-image.sh --dram ${{ matrix.dram }}
       - name: Hardening + licence checks
         if: steps.want.outputs.go == '1'
