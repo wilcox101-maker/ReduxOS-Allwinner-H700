@@ -94,7 +94,7 @@ If AVCC power-cycles, AVCC_POR resets the codec's analog part. [D] [1] §8.4.3.3
 ## Unknowns
 | Unknown | Why it matters | Source avenues |
 |---|---|---|
-| Amplifier part, turn-on time, EN input, standby current | S1 step 4, S2, S4 | Exhausted: stock DT and kernel disassembly [2][3], mainline DT and code [4], AXP717 datasheet [5]. Earlier round: teardown and FCC searches, iFixit sibling-board photos (project note). Next: a readable board photo of the amp marking. Then needs a device check (only after the source avenues above are reported exhausted). |
+| Amplifier part, turn-on time, EN input, standby current | S1 step 4, S2, S4 | Exhausted (round 4, 2026-12-13): stock DT and kernel disassembly, mainline DTs for all H700 siblings (no part named), and the FCC internal photos 2AJU8-RG34XXSP exhibit 9400823 (whole-board shots only, no legible marking). Schematic and parts list are confidential at the FCC. Left: a look at the board near the speaker connector (owner, non-destructive) |
 | What RDEN does with RAMPEN = 0, RSWITCH = 0 | Whether mainline today ramps at all | Exhausted: manual §8.4.6.54/56 gives names only [1]; stock never uses that mode [3]. Next: Allwinner BSP `sun50iw9` codec source on GitHub. |
 | Ramp clock source | S1 step 3 wait length | Manual Fig. 8-20 [1] and stock [3] read. Next: BSP CCU source for the stock codec clock id. |
 | Mux select wiring | S3 completeness | Exhausted: [2][3][4]. Next: board photo or schematic. |
