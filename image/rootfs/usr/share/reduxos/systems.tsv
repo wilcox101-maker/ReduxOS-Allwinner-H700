@@ -1,5 +1,6 @@
 # ReduxOS game systems. Folder names follow the common H700 handheld card layout, so an existing
 # library drops in unchanged. core = libretro core basename (redux_exec = ReduxOS launcher core for .sh ports/apps);
+# "a|b" = first installed core wins (a non-commercial core in private builds, else the public one);
 # "via:portmaster" = install it through PortMaster; "todo:<core>" = planned, not built; "unsupported".
 # bios = required BIOS filename(s) in <games>/bios/ ("-" none; "opt:a;b" = any one helps, the core runs without).
 #folder	label	core	bios	exts
@@ -8,13 +9,15 @@ A5200	Atari 5200	a5200	5200.rom	a52;bin;zip
 A7800	Atari 7800	prosystem	7800 BIOS (U).rom	a78;bin;zip
 A800	Atari 800	atari800	ATARIXL.ROM;ATARIOSB.ROM	atr;xex;bin;zip
 AMIGA	Commodore Amiga	puae	kick13.rom;kick31.rom	adf;hdf;lha;zip
-ATARIST	Atari ST	hatarib	-	st;msa;zip
+ATARIST	Atari ST	hatarib	-	st;msa;stx;dim;ipf;m3u;zip
+ATOMISWAVE	Sega Atomiswave	flycast	awbios.zip	zip;bin;dat;lst
 C64	Commodore 64	vice_x64	-	d64;t64;crt;prg;zip
+COLECO	ColecoVision	gearcoleco	colecovision.rom	col;cv;bin;rom;zip
 CPS1	Capcom CPS-1	fbneo	neogeo.zip	zip
 CPS2	Capcom CPS-2	fbneo	neogeo.zip	zip
 CPS3	Capcom CPS-3	fbneo	neogeo.zip	zip
 DOS	MS-DOS	dosbox_pure	-	exe;com;bat;conf;zip
-DREAMCAST	Sega Dreamcast	flycast	dc_boot.bin;dc_flash.bin	cdi;gdi;chd;zip
+DREAMCAST	Sega Dreamcast	flycast	dc_boot.bin;dc_flash.bin	cdi;gdi;chd;zip;m3u
 EASYRPG	RPG Maker 2000/3	easyrpg	-	zip;ldb
 FBNEO	Arcade (FinalBurn Neo)	fbneo	neogeo.zip	zip
 FC	Nintendo NES	nestopia	-	nes;fds;unf;zip
@@ -22,8 +25,9 @@ FDS	Famicom Disk System	nestopia	disksys.rom	fds;zip
 GB	Game Boy	gambatte	-	gb;zip
 GBA	Game Boy Advance	mgba	gba_bios.bin	gba;zip
 GBC	Game Boy Color	gambatte	-	gbc;zip
-GG	Sega Game Gear	picodrive	-	gg;zip
+GG	Sega Game Gear	picodrive|gearsystem	-	gg;zip
 GW	Game & Watch	gw	-	mgw;zip
+HBMAME	Homebrew/hack arcade (partial: FinalBurn Neo or MAME 2003+ sets only)	fbneo|mame2003_plus	-	zip
 LYNX	Atari Lynx	handy	lynxboot.img	lnx;zip
 MAME	Arcade (MAME)	mame2003_plus	-	zip;chd
 MD	Sega Genesis/Mega Drive	picodrive	-	md;gen;bin;smd;zip
@@ -37,8 +41,8 @@ NEOGEO	Neo Geo	fbneo	neogeo.zip	zip
 NGP	Neo Geo Pocket	race	-	ngp;ngc;zip
 ONS	ONScripter	onsyuri	-	txt;dat;___;nt2;nt3;ons
 OPENBOR	OpenBOR	via:portmaster	-	pak
-PCE	PC Engine / TG-16	beetle-pce-fast	-	pce;zip
-PCECD	PC Engine CD	beetle-pce-fast	syscard3.pce	cue;chd;zip
+PCE	PC Engine / TG-16	mednafen_pce_fast	-	pce;zip
+PCECD	PC Engine CD	mednafen_pce_fast	syscard3.pce	cue;chd;zip
 PGM2	Arcade (PGM2; needs current MAME, too heavy)	unsupported	-	zip
 PICO	PICO-8 (fake-08 core; carts user-supplied)	fake08	-	p8;png
 POKE	Pokemon Mini	pokemini	-	min;zip
@@ -48,11 +52,12 @@ PSP	Sony PSP	ppsspp	-	iso;cso;pbp
 SATURN	Sega Saturn	yabasanshiro	-	cue;chd;zip
 SCUMMVM	ScummVM	via:portmaster	-	svm;scummvm
 SEGA32X	Sega 32X	picodrive	-	32x;bin;zip
-SFC	Super Nintendo	bsnes-mercury-performance	-	sfc;smc;zip
-SMS	Sega Master System	picodrive	-	sms;zip
-VARCADE	Vectrex	vecx	-	vec;bin;zip
-VB	Virtual Boy	beetle-vb	-	vb;zip
+SFC	Super Nintendo	snes9x|bsnes_mercury_performance	-	sfc;smc;zip
+SMS	Sega Master System	picodrive|gearsystem	-	sms;zip
+VARCADE	Vertical arcade (FinalBurn Neo; MAME 2003+ fallback)	fbneo|mame2003_plus	-	zip
+VECTREX	Vectrex	vecx	-	vec;bin;zip
+VB	Virtual Boy	mednafen_vb	-	vb;zip
 VIC20	Commodore VIC-20	vice_xvic	-	prg;crt;zip
-WS	WonderSwan	beetle-wswan	-	ws;wsc;zip
+WS	WonderSwan	mednafen_wswan	-	ws;wsc;zip
 APPS	Apps (native)	redux_exec	-	sh;desktop
 JAVA	Java ME	freej2me	-	jar

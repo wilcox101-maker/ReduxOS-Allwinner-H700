@@ -17,3 +17,15 @@ original `From:` author line as well.
 | DraStic packaging: the archive, its pin, the run layout (per-user copy, BIOS links, saves) and the H700 `drastic.cfg` (controls) | [ROCKNIX](https://github.com/ROCKNIX/distribution) `projects/ROCKNIX/packages/emulators/standalone/drastic-sa/` (`package.mk`, `scripts/start_drastic.sh`, `config/H700/drastic.cfg`), branch `next`, read 2026-12-13 | ROCKNIX / JELOS contributors | GPL-2.0-or-later (config copied; script rewritten) | `image/drastic/drastic.cfg`, `image/rootfs/usr/share/reduxos/runners/drastic`, `tools/fetch-drastic.sh` |
 | One merged pad (buttons + sticks) with `interception-tools` | ReduxOS's own H700 research image, task R34 ([Allwinner-H700-Custom-Kernel-Research](https://github.com/wilcox101-maker/Allwinner-H700-Custom-Kernel-Research) `config/rootfs/etc/interception/`, `8c31b53`) | ReduxOS (DR) | GPL-2.0-only | `image/rootfs/etc/interception/`, `tests/r34-*` |
 | Start the combo chip's Bluetooth only after its Wi-Fi is up (boot order only, no code taken) | [muOS](https://github.com/MustardOS/internal) `script/init/S75bluetooth.sh` (`shared_wifi`) at `f2665cd` | MustardOS contributors | order only | `image/rootfs/usr/local/sbin/reduxos-bt-start`, `reduxos-bt-start.service` |
+
+## Emulator cores (2026-12-13)
+Each core's own authors and licence are in [`PROVENANCE.md`](PROVENANCE.md) and ship in `/usr/share/doc/reduxos-cores/<core>/`.
+These rows credit the build recipes and choices taken from other distributions.
+
+| What | Taken from | Author | Licence | Here |
+|---|---|---|---|---|
+| `gearsystem` pin and build (`make -C platforms/libretro`) | [ROCKNIX](https://github.com/ROCKNIX/distribution) `packages/emulators/libretro/gearsystem-lr/package.mk` | ROCKNIX contributors | GPL-2.0 (recipe; pin and flags only) | `tools/cores.tsv` |
+| `snes9x` pin and build (`make -C libretro`) | ROCKNIX `packages/emulators/libretro/snes9x-lr/package.mk` | ROCKNIX contributors | GPL-2.0 (recipe; pin and flags only) | `tools/cores.tsv` |
+| Default cores on H700: snes9x for SNES, picodrive/Genesis Plus GX family for Sega 8-bit, flycast for Atomiswave | [Knulli](https://github.com/knulli-cfw/distribution) `package/batocera/core/batocera-configgen/configs/configgen-defaults.yml` and `configgen-defaults-h700.yml` | Knulli and Batocera contributors | choice only, no code | `image/rootfs/usr/share/reduxos/systems.tsv` |
+| `gearcoleco`, `tyrquake`, `ecwolf` pins and build dirs | ROCKNIX `packages/emulators/libretro/{gearcoleco,tyrquake,ecwolf}-lr/package.mk` | ROCKNIX contributors | GPL-2.0 (recipe; pin and flags only) | `tools/cores.tsv` |
+| `nxengine`, `xrick`, `dinothawr` pins and makefiles | Knulli `package/batocera/emulators/retroarch/libretro/libretro-{nxengine,xrick,dinothawr}/*.mk` | Knulli and Batocera contributors | GPL-2.0 (recipe; pin and flags only) | `tools/cores.tsv` |

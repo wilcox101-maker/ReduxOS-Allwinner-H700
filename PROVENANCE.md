@@ -78,7 +78,7 @@ not be published as a ReduxOS release (`check-licences.sh` fails unless `ALLOW_N
 | `handy` | [libretro/libretro-handy](https://github.com/libretro/libretro-handy) | `bc55d462f0b2d6b073ea93dc552ebd73cec60fd1` | Zlib | public | LYNX |
 | `race` | [libretro/RACE](https://github.com/libretro/RACE) | `c660d9ab5aafb47aefff90182ca90d319ad9b077` | GPL-2.0 | public | NGP |
 | `pokemini` | [libretro/PokeMini](https://github.com/libretro/PokeMini) | `132111b76343559860532a1ccc094f93f1ed5650` | GPL-3.0 | public | POKE |
-| `vecx` | [libretro/libretro-vecx](https://github.com/libretro/libretro-vecx) | `dccff5402a16d1ea7c112095a8e42632bf149506` | GPL-3.0 | public | VARCADE |
+| `vecx` | [libretro/libretro-vecx](https://github.com/libretro/libretro-vecx) | `dccff5402a16d1ea7c112095a8e42632bf149506` | GPL-3.0 | public | VECTREX |
 | `bluemsx` | [libretro/blueMSX-libretro](https://github.com/libretro/blueMSX-libretro) | `e3086eb5d36d77fa11704cf53dc176686e70127d` | nc (blueMSX) | **private only** (`--include-nc`) | MSX |
 | `neocd` | [libretro/neocd_libretro](https://github.com/libretro/neocd_libretro) | `b1e04c738cb48a1dae0574b8877f6a116d270ca1` | LGPL-3.0 | public | NEOCD |
 | `fake08` | [jtothebell/fake-08](https://github.com/jtothebell/fake-08) | `814991a2571ad3970e386cef48f3b148aa1c27b9` | MIT | public | PICO |
@@ -86,7 +86,7 @@ not be published as a ReduxOS release (`check-licences.sh` fails unless `ALLOW_N
 | `mupen64plus_next` | [libretro/mupen64plus-libretro-nx](https://github.com/libretro/mupen64plus-libretro-nx) | `15bada85906593376e8fd697f1b0b3af3a20f512` | GPL-2.0 | public | N64 |
 | `mame2003_plus` | [libretro/mame2003-plus-libretro](https://github.com/libretro/mame2003-plus-libretro) | `2a60eda71ae0fea543a76a43b5d58086a5485256` | nc (MAME) | **private only** (`--include-nc`) | MAME |
 | `fbneo` | [libretro/FBNeo](https://github.com/libretro/FBNeo) | `84b9ef052091b8c0885a479f444ae08bd840bc4c` | nc (FBNeo) | **private only** (`--include-nc`) | FBNEO;CPS1;CPS2;CPS3;NEOGEO |
-| `flycast` | [flyinghead/flycast](https://github.com/flyinghead/flycast) | `6ab783f3be291894b9962523f381dd22b82f52d0` | GPL-2.0 | public | DREAMCAST;NAOMI |
+| `flycast` | [flyinghead/flycast](https://github.com/flyinghead/flycast) | `6ab783f3be291894b9962523f381dd22b82f52d0` | GPL-2.0 | public | DREAMCAST;NAOMI;ATOMISWAVE |
 | `ppsspp` | [hrydgard/ppsspp](https://github.com/hrydgard/ppsspp) | `77106069bf68fd80d4a7a5a519ae9d06b5677c4b` | GPL-2.0 | public | PSP |
 | `pcsx_rearmed` | [libretro/pcsx_rearmed](https://github.com/libretro/pcsx_rearmed) | `7b0e8f8fadfbce3d170d195b9d9eecaabfa08c8e` | GPL-2.0 | public | PS |
 | `hatarib` | [bbbradsmith/hatariB](https://github.com/bbbradsmith/hatariB) (Hatari + EmuTOS + SDL2 + zlib, built in) | `793b4e009125c2549a27b6c63ef43d0d929b6494` | GPL-2.0 | public | ATARIST |
@@ -94,6 +94,14 @@ not be published as a ReduxOS release (`check-licences.sh` fails unless `ALLOW_N
 | `freej2me` | [hex007/freej2me](https://github.com/hex007/freej2me) (libretro core + `freej2me-lr.jar`, which bundles ObjectWeb ASM, BSD-3-Clause) | `eb4ac87e9a0b212ba701691eb67ee4892b2b1173` | GPL-3.0 | public | JAVA |
 | `easyrpg` | [EasyRPG/Player](https://github.com/EasyRPG/Player) (libretro core) with [EasyRPG/liblcf](https://github.com/EasyRPG/liblcf) `6854310c3432e553fd4ae672ce861899c80c3bd0` (MIT, static); links Ubuntu ICU, expat, inih, libpng, fmt, pixman, mpg123, vorbisfile, speexdsp | `f7dc476f919752f01b6e80424e09d012e8ea844b` | GPL-3.0 | public | EASYRPG |
 | `onsyuri` | [YuriSizuku/OnscripterYuri](https://github.com/YuriSizuku/OnscripterYuri) (ONScripter-Yuri libretro core; bundles SDL2, SDL_image, SDL_mixer, SDL_ttf + FreeType, bzip2 and Lua as pinned git submodules, licences shipped beside the core) | `c8d053c1af1e80900974ee184d645b1bdf03bc74` | GPL-2.0-or-later | public | ONS |
+| `gearsystem` | [drhelius/Gearsystem](https://github.com/drhelius/Gearsystem) (libretro core, `platforms/libretro`) | `47358b152319dcf26c2f9c43c75d5d78d64e130b` (ROCKNIX `gearsystem-lr` pin) | GPL-3.0 | public | SMS;GG (public fallback after `picodrive`) |
+| `snes9x` | [libretro/snes9x](https://github.com/libretro/snes9x) (`libretro/`) | `fae2fea08f74180759ef540ee94259213f503480` (ROCKNIX `snes9x-lr` pin) | nc (Snes9x) | **private only** (`--include-nc`) | SFC (first choice; public builds fall back to `bsnes_mercury_performance`) |
+| `gearcoleco` | [drhelius/Gearcoleco](https://github.com/drhelius/Gearcoleco) (`platforms/libretro`) | `c1ad731ee2211a5477a1a05cd84684de430169b3` (ROCKNIX `gearcoleco-lr` pin) | GPL-3.0 | public | COLECO |
+| `tyrquake` | [libretro/tyrquake](https://github.com/libretro/tyrquake) (bundles libvorbis/tremor, BSD-3-Clause) | `67db338ff4d27fdbcead61d4e54938d758ae62cb` (ROCKNIX `tyrquake-lr` pin) | GPL-2.0 | public | Quake (ports; game data user-supplied) |
+| `nxengine` | [libretro/nxengine-libretro](https://github.com/libretro/nxengine-libretro) | `1f371e51c7a19049e00f4364cbe9c68ca08b303a` (Knulli pin) | GPL-3.0 | public | Cave Story (ports) |
+| `ecwolf` | [libretro/ecwolf](https://github.com/libretro/ecwolf) (`src/libretro`) | `0cccd9a85d7ffa33fb695691a8a5db246606518c` (ROCKNIX `ecwolf-lr` pin) | nc (ECWolf: id Software source licence + MAME + GPL parts) | **private only** (`--include-nc`) | Wolf3D, Spear of Destiny, Noah's Ark (ports; data user-supplied) |
+| `xrick` | [libretro/xrick-libretro](https://github.com/libretro/xrick-libretro) (`Makefile.libretro`) | `58e544ee8de08ca8421e97c064d52ef6cdd73bd2` (Knulli pin) | nc (released "in the spirit of" the GPL only; embeds Rick Dangerous game data owned by its rights holders) | **private only** (`--include-nc`) | Rick Dangerous (ports) |
+| `dinothawr` | [libretro/Dinothawr](https://github.com/libretro/Dinothawr) | `33fb82a8df4e440f96d19bba38668beaa1b414fc` (Knulli pin) | nc (Dinothawr: no sale or commercial use; assets CC BY-NC-SA 3.0) | **private only** (`--include-nc`) | Dinothawr (ports) |
 
 ReduxOS is an independent project and is **not** affiliated with or endorsed by Allwinner, Anbernic, or
 Canonical/Ubuntu. "Ubuntu" is a trademark of Canonical Ltd.; used here descriptively to identify the base.
