@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# One device-setting request from the player (reduxos-settings-request.path). The script moves the request file into a
+# root-only directory before reading it, reads at most 256 bytes, accepts only known keys with checked values, and never
+# echoes the request into the status file.
+[Unit]
+Description=ReduxOS device setting (on request)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/reduxos-settings request

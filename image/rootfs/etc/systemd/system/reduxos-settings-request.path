@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# The Redux menu (player) changes a root-side device setting by writing one line KEY=VALUE to
+# /run/reduxos/request/setting (dir root:player 0770, reduxos-games-card.conf), the same request shape as the
+# games-card repair (R39). reduxos-settings checks the line exactly like `set`; the answer is /run/reduxos/setting.status.
+[Unit]
+Description=ReduxOS device setting request
+[Path]
+PathExists=/run/reduxos/request/setting
+[Install]
+WantedBy=multi-user.target

@@ -6,10 +6,17 @@
 # 010-governors, 030-suspend_mode; scripts/suspendmode, timeinfo; GPL-2.0, JELOS/ROCKNIX), reimplemented; see CREDITS.md.
 # Root only. Every value is checked against a fixed list or the running system before it is stored or applied, so the
 # file can never make this script write anything else.
-#   reduxos-settings get KEY | set KEY VALUE | unset KEY | list | keys | apply
+#   reduxos-settings get KEY | set KEY VALUE | unset KEY | list | keys | choices KEY | apply | request
+# The Redux menu (user player) asks for a change by writing ONE line "KEY=VALUE" (or "KEY=" to reset) to
+# /run/reduxos/request/setting; reduxos-settings-request.path runs `reduxos-settings request` as root, which moves the
+# file out of the player's reach, checks it exactly like `set`, and writes ok/refused to /run/reduxos/setting.status.
+# get, list, keys and choices only read, so the player may run them too.
 # Keys:
 #   system.cpugovernor  one of the kernel's scaling_available_governors (default: kernel default, schedutil).
 #                       A governor only picks among the device tree's operating points; it never changes a voltage.
+#   system.turbo        on | off: the 1512 MHz turbo OPP (cpufreq boost, sun50i-h700-redux-cpu-opp.dtsi; stock b1 runs
+#                       1512 MHz at 1160 mV). ROCKNIX's turbomode (sysutils/system-utils turbomode, 002-turbo-mode_config).
+#                       Default off, as the DT leaves it.
 #   system.gpumaxfreq   GPU top clock in Hz, one of the GPU's devfreq available_frequencies (default: the top OPP,
 #                       648 MHz as stock). ROCKNIX's GPU overclock toggle (quirks/platforms/H700/bin/gpu_overclock,
 #                       600 <-> 648 MHz) as a cap; every GPU OPP runs at the same 0.94 V rail, so no voltage changes.
@@ -26,7 +33,10 @@ CPUFREQ=$P/sys/devices/system/cpu/cpufreq
 GPUFREQ=$P/sys/class/devfreq/1800000.gpu
 ZONEINFO=$P/usr/share/zoneinfo
 SLEEP_DROPIN=$P/run/systemd/sleep.conf.d/60-reduxos.conf
-KEYS="system.cpugovernor system.gpumaxfreq system.suspendmode system.timezone"
+REQ=$P/run/reduxos/request/setting
+REQ_WORK=$P/run/reduxos/settings-work
+STATUS=$P/run/reduxos/setting.status
+KEYS="system.cpugovernor system.turbo system.gpumaxfreq system.suspendmode system.timezone"
 
 say() { echo "reduxos-settings: $*" >&2; }
 known() { case " $KEYS " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -60,6 +70,7 @@ ok_gpufreq() {
 	case " $(cat "$GPUFREQ/available_frequencies") " in *" $1 "*) return 0 ;; esac
 	return 1
 }
+ok_turbo() { case "$1" in on|off) [ -e "$CPUFREQ/boost" ] ;; *) return 1 ;; esac; }
 ok_suspend() { case "$1" in s2idle|off) return 0 ;; esac; return 1; }
 ok_timezone() {
 	case "$1" in ''|/*|*..*|*//*|*/|*[!A-Za-z0-9_+/-]*) return 1 ;; esac
@@ -69,6 +80,7 @@ ok_timezone() {
 check() {
 	case "$1" in
 		system.cpugovernor) ok_governor "$2" ;;
+		system.turbo)       ok_turbo "$2" ;;
 		system.gpumaxfreq)  ok_gpufreq "$2" ;;
 		system.suspendmode) ok_suspend "$2" ;;
 		system.timezone)    ok_timezone "$2" ;;
@@ -86,6 +98,9 @@ apply_key() {
 			for pol in "$CPUFREQ"/policy*; do
 				[ -w "$pol/scaling_governor" ] && echo "$v" > "$pol/scaling_governor"
 			done ;;
+		system.turbo)
+			[ -w "$CPUFREQ/boost" ] || return 0
+			if [ "$v" = on ]; then echo 1 > "$CPUFREQ/boost"; else echo 0 > "$CPUFREQ/boost"; fi ;;
 		system.gpumaxfreq)
 			[ -w "$GPUFREQ/max_freq" ] || return 0
 			if [ -z "$v" ]; then   # default: the highest listed frequency
@@ -110,6 +125,35 @@ apply_key() {
 	esac
 }
 
+choices() {   # allowed values, one per line, for the menu
+	case "$1" in
+		system.cpugovernor) cat "$CPUFREQ"/policy0/scaling_available_governors 2>/dev/null | tr ' ' '\n' | grep -E '^[a-z_]+$' ;;
+		system.turbo)       [ -e "$CPUFREQ/boost" ] && printf 'off\non\n' ;;
+		system.gpumaxfreq)  tr ' ' '\n' < "$GPUFREQ/available_frequencies" 2>/dev/null | grep -E '^[0-9]+$' | sort -n ;;
+		system.suspendmode) printf 's2idle\noff\n' ;;
+		system.timezone)    { echo UTC; grep -v '^#' "$ZONEINFO/zone1970.tab" 2>/dev/null | cut -f3; } | while read -r z; do
+		                        ok_timezone "$z" && echo "$z"; done | sort -u ;;
+	esac
+}
+
+request() {   # one request from the player; never echoes what the player wrote
+	[ -e "$REQ" ] || [ -L "$REQ" ] || return 0
+	mkdir -p "$REQ_WORK" && chmod 0700 "$REQ_WORK"
+	w=$REQ_WORK/req.$$
+	mv -f "$REQ" "$w" 2>/dev/null || return 0          # rename: a link moves as a link; the player can't touch it now
+	res=refused
+	if [ -f "$w" ] && [ ! -L "$w" ] && [ "$(wc -c < "$w")" -le 256 ]; then
+		line=$(head -n 1 "$w"); k=${line%%=*}; v=${line#*=}
+		if [ "$k" != "$line" ] && known "$k"; then
+			if [ -z "$v" ]; then store "$k" "" && apply_key "$k" reset && res="ok $k"
+			elif check "$k" "$v"; then store "$k" "$v" && apply_key "$k" && res="ok $k"
+			else res="refused $k"; fi
+		fi
+	fi
+	rm -f "$w"
+	printf '%s %s\n' "$(date -u +%FT%TZ)" "$res" > "$STATUS.tmp.$$" && chmod 0644 "$STATUS.tmp.$$" && mv -f "$STATUS.tmp.$$" "$STATUS"
+}
+
 case "${1:-}" in
 	get)   known "${2:-}" || { say "unknown key ${2:-}"; exit 2; }; get "$2" ;;
 	set)   known "${2:-}" || { say "unknown key ${2:-}"; exit 2; }
@@ -117,7 +161,9 @@ case "${1:-}" in
 	       store "$2" "$3" && apply_key "$2" ;;
 	unset) known "${2:-}" || { say "unknown key ${2:-}"; exit 2; }; store "$2" "" && apply_key "$2" reset ;;
 	list)  for k in $KEYS; do printf '%s=%s\n' "$k" "$(get "$k")"; done ;;
+	choices) known "${2:-}" || { say "unknown key ${2:-}"; exit 2; }; choices "$2" ;;
+	request) request ;;
 	keys)  echo "$KEYS" | tr ' ' '\n' ;;
 	apply) rc=0; for k in $KEYS; do apply_key "$k" || rc=1; done; exit $rc ;;
-	*)     echo "usage: reduxos-settings get KEY | set KEY VALUE | unset KEY | list | keys | apply" >&2; exit 2 ;;
+	*)     echo "usage: reduxos-settings get KEY | set KEY VALUE | unset KEY | list | keys | choices KEY | apply | request" >&2; exit 2 ;;
 esac

@@ -13,10 +13,11 @@ mk() {
 	rm -rf "$T/r"; for p in 0 4; do d=$T/r/sys/devices/system/cpu/cpufreq/policy$p; mkdir -p "$d"
 		echo "conservative ondemand userspace powersave performance schedutil" > "$d/scaling_available_governors"
 		echo schedutil > "$d/scaling_governor"; done
+	echo 0 > "$T/r/sys/devices/system/cpu/cpufreq/boost"
 	g=$T/r/sys/class/devfreq/1800000.gpu; mkdir -p "$g"; echo "420000000 456000000 504000000 552000000 600000000 648000000 " > "$g/available_frequencies"; echo 648000000 > "$g/max_freq"
 	mkdir -p "$T/r/usr/share/zoneinfo/America" "$T/r/etc" "$T/r/run" "$T/r/var/lib"
 	printf 'TZif2...' > "$T/r/usr/share/zoneinfo/UTC"; printf 'TZif2...' > "$T/r/usr/share/zoneinfo/America/New_York"
-	printf 'nope' > "$T/r/usr/share/zoneinfo/zone1970.tab"
+	printf '# c\nUS\t+1\tAmerica/New_York\nXX\t+0\tMars/Base\n' > "$T/r/usr/share/zoneinfo/zone1970.tab"
 }
 gov() { cat "$T/r/sys/devices/system/cpu/cpufreq/policy$1/scaling_governor"; }
 cfg() { cat "$T/r/var/lib/reduxos/settings.cfg" 2>/dev/null; }
@@ -47,10 +48,30 @@ for sh in sh bash; do
 	mk; mkdir -p "$T/r/var/lib/reduxos"; printf 'system.cpugovernor=$(reboot)\nsystem.timezone=../../../etc/shadow\n' > "$T/r/var/lib/reduxos/settings.cfg"
 	$sh "$RUN" apply 2>/dev/null; [ "$(gov 0)" = schedutil ] && [ ! -e "$T/r/etc/localtime" ] && ok "hand-edited bad lines ignored, nothing written" || bad "bad store" "$(gov 0)"
 	mk; $sh "$RUN" apply && [ ! -e "$T/r/etc/localtime" ] && [ "$(gov 0)" = schedutil ] && ok "empty store: apply changes nothing" || bad "empty apply" ""
+	B=$T/r/sys/devices/system/cpu/cpufreq/boost
+	mk; $sh "$RUN" set system.turbo on; [ "$(cat "$B")" = 1 ] && ok "turbo on -> boost 1" || bad "turbo" "$(cat "$B")"
+	$sh "$RUN" unset system.turbo; [ "$(cat "$B")" = 0 ] && ok "turbo unset -> boost 0" || bad "turbo unset" ""
+	rm "$B"; $sh "$RUN" set system.turbo on 2>/dev/null; [ $? = 2 ] && ok "turbo refused without boost file" || bad "turbo no boost" ""
+	mk; [ "$($sh "$RUN" choices system.timezone | tr '\n' ' ')" = "America/New_York UTC " ] && ok "timezone choices = valid zones only" || bad "tz choices" "$($sh "$RUN" choices system.timezone | tr '\n' ' ')"
+	[ "$($sh "$RUN" choices system.gpumaxfreq | tail -n 1)" = 648000000 ] && [ "$($sh "$RUN" choices system.cpugovernor | wc -l)" = 6 ] && ok "gpu/governor choices" || bad "choices" ""
+	# request path: the player writes KEY=VALUE; root checks it like set
+	Q=$T/r/run/reduxos/request; S=$T/r/run/reduxos/setting.status; mkdir -p "$Q"
+	echo system.cpugovernor=powersave > "$Q/setting"; $sh "$RUN" request
+	[ "$(gov 0)" = powersave ] && [ ! -e "$Q/setting" ] && grep -q ' ok system.cpugovernor$' "$S" && ok "request applied, file consumed, status ok" || bad "request" "$(cat "$S")"
+	echo 'system.cpugovernor=$(reboot)' > "$Q/setting"; $sh "$RUN" request
+	[ "$(gov 0)" = powersave ] && grep -q ' refused system.cpugovernor$' "$S" && ! grep -q reboot "$S" && ok "bad request refused, input not echoed" || bad "bad request" "$(cat "$S")"
+	echo 'secret-junk' > "$T/r/secret"; ln -s "$T/r/secret" "$Q/setting"; $sh "$RUN" request
+	[ -e "$T/r/secret" ] && grep -q ' refused$' "$S" && ! grep -q junk "$S" && [ ! -e "$Q/setting" ] && ok "symlink request refused, target untouched" || bad "symlink" "$(cat "$S")"
+	head -c 400 /dev/zero | tr '\0' a > "$Q/setting"; $sh "$RUN" request; grep -q ' refused$' "$S" && ok "oversized request refused" || bad "big" ""
+	echo 'system.turbo=' > "$Q/setting"; $sh "$RUN" request; grep -q ' ok system.turbo$' "$S" && ok "KEY= resets" || bad "reset req" "$(cat "$S")"
+	echo 'system.hostname=x' > "$Q/setting"; $sh "$RUN" request; grep -q ' refused$' "$S" && ok "unknown key request refused" || bad "unknown req" ""
+	rm -f "$S"; $sh "$RUN" request; [ ! -e "$S" ] && ok "no request = no-op" || bad "noop" ""
 	mk; $sh "$RUN" set system.hostname x 2>/dev/null; [ $? = 2 ] && ok "unknown key refused" || bad "unknown key" ""
-	[ "$($sh "$RUN" list | wc -l)" = 4 ] && ok "list shows 4 keys" || bad "list" ""
+	[ "$($sh "$RUN" list | wc -l)" = 5 ] && ok "list shows 5 keys" || bad "list" ""
 done
 U=$HERE/image/rootfs/etc/systemd/system/reduxos-settings.service
 grep -q '^ExecStart=/usr/local/sbin/reduxos-settings apply$' "$U" && grep -q 'reduxos-settings.service' "$HERE/image/build-image.sh" && ok "unit runs apply and is enabled" || bad "unit" ""
+PU=$HERE/image/rootfs/etc/systemd/system/reduxos-settings-request.path
+grep -q '^PathExists=/run/reduxos/request/setting$' "$PU" && grep -q 'reduxos-settings-request.path' "$HERE/image/build-image.sh" && grep -q '^ExecStart=/usr/local/sbin/reduxos-settings request$' "${PU%.path}.service" && ok "request .path unit enabled, runs request" || bad "request unit" ""
 [ "$fail" = 0 ] && echo "all pass" || echo "FAILURES"
 exit $fail
