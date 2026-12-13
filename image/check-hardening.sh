@@ -69,6 +69,7 @@ t "games card tool + fsck tools present" bash -c "test -x '$R/usr/local/sbin/red
 t "games card matched by the TF2 slot path only (never TF1)" bash -c "grep -q 'ENV{ID_PATH}!=\"platform-4022000.mmc\"' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' && ! grep -v '^#' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' | grep -q '4020000'"
 t "no-card guard + repair path enabled" bash -c "test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-games-card-guard.service' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-games-card-repair.path'"
 t "repair request dir is root:player 0770 (no arguments cross)" grep -q '^d /run/reduxos/request 0770 root player' "$R/etc/tmpfiles.d/reduxos-games-card.conf"
+t "Redux menu (if installed) is root-owned 0755, not setuid" bash -c '[ ! -e "$R/usr/bin/redux-menu" ] || [ "$(stat -c %u:%a "$R/usr/bin/redux-menu")" = 0:755 ]'
 t "boot clock floor shipped, fstab not newer than it (R41)" bash -c "test -e '$R/usr/lib/clock-epoch' && ! test '$R/etc/fstab' -nt '$R/usr/lib/clock-epoch'"
 echo "== panel (PANEL-PATH Option A)"
 t "panel-file installer present and enabled" bash -c "test -x '$R/usr/local/sbin/reduxos-panel-install' && test -L '$R/etc/systemd/system/multi-user.target.wants/reduxos-panel-install.service'"

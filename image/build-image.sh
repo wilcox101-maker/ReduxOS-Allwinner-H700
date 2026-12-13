@@ -25,6 +25,7 @@
 #   CORES_DIR=<dir>       source-built *_libretro.so + licences      (tools/build-libretro-cores.sh,
 #                                                                     tools/build-redux-exec-core.sh)
 #   OSK_POINTER=<bin>     gamepad->pointer bridge for the fly-out OSK (tools/build-osk-pointer.sh)
+#   REDUX_MENU_DEB=<deb>  the Redux menu, /usr/bin/redux-menu         (tools/build-redux-menu.sh)
 #   PORTMASTER_ZIP=<zip>  pinned PortMaster release                  (tools/fetch-portmaster.sh)
 #   DRASTIC_TGZ=<tgz>     DraStic NDS emulator, closed source           (tools/fetch-drastic.sh)
 # Other: OUT (default ./out), DEVICE (default rg34xxsp), MIRROR, SOURCE_DATE_EPOCH, BOOT_MB.
@@ -98,7 +99,7 @@ ROOT="root=PARTUUID=$(printf '%08x' $((DISK_SIG)))-02"
 log() { printf '== %s\n' "$*"; }
 
 # Injected components: fail early on a bad path rather than deep inside mmdebstrap.
-for v in RETROARCH_DEB OSK_POINTER PORTMASTER_ZIP DRASTIC_TGZ; do
+for v in RETROARCH_DEB OSK_POINTER PORTMASTER_ZIP DRASTIC_TGZ REDUX_MENU_DEB; do
 	p=${!v:-}; [ -z "$p" ] || [ -f "$p" ] || { echo "$v not found: $p" >&2; exit 2; }
 	[ -z "$p" ] || printf -v "$v" '%s' "$(readlink -f "$p")"
 done
@@ -139,6 +140,11 @@ elif [ "${ALLOW_NOBLE_RETROARCH:-0}" = 1 ]; then
 else
 	echo "set RETROARCH_DEB=<reduxos-retroarch .deb> (tools/build-retroarch.sh); ALLOW_NOBLE_RETROARCH=1 for a dev image" >&2
 	exit 2
+fi
+# Redux menu (roadmap S4): same local source. Installing it does not change what boots; the player
+# session starts it only when the menu-first switch is in .bash_profile.
+if [ -n "${REDUX_MENU_DEB:-}" ]; then
+	cp "$REDUX_MENU_DEB" "$L/"; PKGS="$PKGS,reduxos-menu"
 fi
 if ls "$L"/*.deb >/dev/null 2>&1; then
 	(cd "$L" && dpkg-scanpackages --multiversion . /dev/null > Packages 2>/dev/null)
@@ -188,6 +194,7 @@ printf '[General]\nEnableNetworkConfiguration=true\n[Network]\nNameResolvingServ
 ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.service h700-boot-ok.service \
 	triggerhappy.service reduxos-audio-init.service reduxos-roms-setup.service reduxos-playlists.service \
 	reduxos-games-card-guard.service reduxos-games-card-repair.path \
+	reduxos-poweroff-request.path reduxos-reboot-request.path \
 	reduxos-panel-install.service reduxos-optional-apps.service reduxos-bt-start.service seatd.service udevmon.service \
 	reduxos-settings.service
 # SSH is off until the owner provisions a key (h700-firstboot); no fetches of motd.ubuntu.com
