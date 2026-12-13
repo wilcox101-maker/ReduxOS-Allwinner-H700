@@ -25,5 +25,15 @@ case "$o" in *"|N|/usr/local/libexec/reduxos-pm-bin") ok "PM_CAN_MOUNT=N and pm-
 M=$HERE/image/portmaster/mod_Ubuntu.txt
 o=$(DISPLAY_WIDTH=720 DISPLAY_HEIGHT=480 bash -c ". '$M'; echo \"\$GODOT_OPTS|\$PM_CAN_MOUNT\"")
 [ "$o" = "--resolution 720x480 -f|N" ] && ok "mod_Ubuntu.txt: Godot full screen at the panel mode, PM_CAN_MOUNT=N" || bad mod "$o"
+# stick count: the merged pad with ABS_X/Y/RX/RY makes it two sticks (device_info.txt can count one, see mod file)
+pad() { mkdir -p "$T/$1/class/input/input7/capabilities"; echo "$2" > "$T/$1/class/input/input7/name"; echo "$3" > "$T/$1/class/input/input7/capabilities/abs"; }
+caps() { REDUX_SYS=$T/$1 DEVICE_CAPABILITIES="$2" ANALOG_STICKS=1 bash -c ". '$M'; echo \"\$ANALOG_STICKS|\$DEVICE_CAPABILITIES\""; }
+pad e "ReduxOS Gamepad" 1b
+o=$(caps e "power analog_0 analog_1"); [ "$o" = "2|power analog_0 analog_1 analog_1 analog_2" ] && ok "merged pad -> ANALOG_STICKS=2, analog_2 added" || bad sticks "$o"
+o=$(caps e "analog_0 analog_1 analog_2"); [ "$o" = "2|analog_0 analog_1 analog_2" ] && ok "analog_2 already there -> unchanged" || bad sticks2 "$o"
+pad f "ReduxOS Gamepad" 3
+o=$(caps f "analog_0 analog_1"); [ "$o" = "1|analog_0 analog_1" ] && ok "pad with one stick -> unchanged" || bad one "$o"
+pad g "gpio-keys-gamepad" 0
+o=$(caps g "analog_0 analog_1"); [ "$o" = "1|analog_0 analog_1" ] && ok "no merged pad -> unchanged" || bad none-pad "$o"
 [ $fail = 0 ] && echo "PASS" || echo "FAILED"
 exit $fail

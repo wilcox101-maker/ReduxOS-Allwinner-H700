@@ -73,6 +73,17 @@ button numbers are the ReduxOS Gamepad's) [D]. `tools/fetch-drastic.sh` → `DRA
 `tools/check-licences.sh` only warns; `ALLOW_PROPRIETARY=0` restores the refusal before any public release. The NDS row is `app:drastic`; its runner falls back to
 RetroArch's desmume core when DraStic is absent.
 
+## Ports on the maintainer's games card (TF2 inventory, 2026-12-13)
+Requirements from PortMaster's `ports.json` (release of the pinned zip) [D]; stick logic from `device_info.txt` [D].
+| Port | PortMaster needs | ReduxOS |
+|---|---|---|
+| Doom 3 | `power` (any CPU but RK3326/PX30) | met: H700 |
+| Morrowind (openmw) | `!lowres`, `!crossmix`, `analog_2` | 720x480 is not lowres; `analog_2` from the merged pad (`mod_Ubuntu.txt`: `device_info.txt` treats ADC readings >= 1020 as an idle channel, a 10-bit rail, so it may count one stick on the 12-bit H700 GPADC [I]) |
+| Half-Life, DevilutionX, Doom Engines, Space Cadet Pinball | no runtime, no reqs; bundled libs, gl4es, gptokeyb | gl4es card (`LIBGL_DRMCARD`), gptokeyb via `/dev/uinput` |
+| Ports with a `.squashfs` runtime (Godot, LÖVE, Mono, Python 3.11, ...) | PortMaster downloads and mounts it | `squashfuse` wrappers (no root) |
+| GTA III, GTA Vice City | not in PortMaster's current list; already on the card | run as native `.sh` ports like the rest |
+| OpenBOR (4 `.pak`) | **not a PortMaster port** | open: needs a standalone OpenBOR build (ROCKNIX ships one); the `OPENBOR` row's `via:portmaster` is wrong |
+
 ## Device rows (once the gate allows a bench)
 PortMaster GUI opens on the panel; a LÖVE port and a Godot port run (runtime mounted by `squashfuse`); a gl4es
 port runs and `LIBGL_DRMCARD` names the panel's card; gptokeyb keys reach a port; `evtest` shows one
