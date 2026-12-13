@@ -19,6 +19,12 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   ReduxOS ships no polkitd. Fix: Ubuntu's `seatd` daemon (`seatd -g video`, as Debian's own unit) and
   `LIBSEAT_BACKEND=seatd` in `redux-kbapp`. No polkit added. Not run on a device.
 
+## One gamepad, DraStic, 2026-12-13
+- One **ReduxOS Gamepad** (buttons + both sticks) via `interception-tools`, carried over from the H700 research
+  image's R34 (bench 3 [V]); RetroArch player 1 prefers it. Ports and gptokeyb now see the sticks.
+- NDS: `app:drastic`. DraStic (closed source, private device builds only, as ROCKNIX packages it) when injected,
+  else RetroArch desmume. See [portmaster.md](portmaster.md). Desk and VM tests only; not run on a device.
+
 ## PortMaster runtimes, 2026-12-12
 - Ports that need a runtime (Godot, Mono and others ship as `.squashfs` in PortMaster's `libs/`) call `mount`, which
   the unprivileged player can't do. `redux-launch` now puts `/usr/local/libexec/reduxos-pm-bin` first in `PATH`

@@ -52,22 +52,37 @@ device access without root. ROCKNIX is the closest match for graphics (Panfrost 
 | Ports folder | TF2 `Roms/PORTS`; `/roms/ports` resolves to it (FAT/exFAT names are case-insensitive; ext4 gets a symlink) | `redux-setup-roms` |
 | Start from the frontend | `PORTS` row `redux_exec` → `redux-launch` (only `/roms/PORTS`, `/roms/APPS`, PortMaster) | [launch-contract.md](launch-contract.md) |
 
-## Open items (ordered)
-1. **One gamepad device.** The pad is two kernel devices: `gpio-keys-gamepad` (buttons) and `adc-joystick`
-   (sticks) [V] bench 4. SDL (and so gptokeyb and most ports) maps a game controller per device; the stick-only
-   device has no buttons, so ports would get buttons and d-pad but no sticks [I]. ROCKNIX solves this in the
-   kernel (its own joypad driver); muOS with a remapped `muOS-Keys` device (see
-   [hardware/input.md](hardware/input.md)). Design needed: a uinput combiner (`ReduxOS Gamepad`, one device with
-   both) or a kernel driver, plus RetroArch autoconfig for it. Not built here.
-2. **DraStic standalone.** Closed source (ROCKNIX packages it as `PKG_LICENSE="proprietary"`, a prebuilt tarball
-   from `ROCKNIX/packages`). ReduxOS's rules say everything builds from source; shipping it needs the
-   maintainer's call. `desmume` (libretro) stays the NDS row until then.
-3. **Device rows** (once the gate allows a bench): PortMaster GUI opens on the panel; a LÖVE port and a Godot
-   port run (runtime mounted by `squashfuse`); a gl4es port runs; `LIBGL_DRMCARD` matches the panel's card;
-   gptokeyb keys reach a port.
+## One gamepad device (R34, carried over)
+The pad is two kernel devices: `gpio-keys-gamepad` (buttons) and `adc-joystick` (sticks) [V] bench 4. SDL (so
+gptokeyb and most ports) and RetroArch map one controller per device, so the sticks would be lost. ROCKNIX solves
+this in the kernel (its own joypad driver), muOS with a remapped `muOS-Keys` device (see
+[hardware/input.md](hardware/input.md)). ReduxOS uses the H700 research image's R34 merge, which ran on hardware at
+bench 3 [V] (buttons, X, Y, RY; RX's sign was fixed later by kernel patch 0006) but never reached this repo:
+Ubuntu's `interception-tools` (`udevmon` grabs both sources and `uinput` makes one **ReduxOS Gamepad**,
+`/etc/interception/`), RetroArch autoconfig `ReduxOS_Gamepad.cfg` with player 1 preferring it, and
+`redux-osk-pointer` reading it first. SDL maps it without a database line: it has the standard `BTN_*` and
+`ABS_X/Y/RX/RY` codes [I]. VM test `tests/r34-input-merge/run.sh` passes here (caps exact, key and axes arrive,
+sources grabbed).
+
+## DraStic (NDS), private builds only
+The maintainer, 2026-12-13: "For now use everything I have to get it done!" DraStic is closed source; the
+archive's `LICENSE.txt` records its author's permission to redistribute. ReduxOS takes it exactly as ROCKNIX
+packages it (`drastic-sa`: same `drastic.tar.gz`, same SHA-256, ROCKNIX's H700 `drastic.cfg`, whose joystick
+button numbers are the ReduxOS Gamepad's) [D]. `tools/fetch-drastic.sh` → `DRASTIC_TGZ=` → `/opt/drastic`
+(root-owned); `device-image` builds include it, `tools/check-licences.sh` refuses it without
+`ALLOW_PROPRIETARY=1`, so no public release can carry it. The NDS row is `app:drastic`; its runner falls back to
+RetroArch's desmume core when DraStic is absent.
+
+## Device rows (once the gate allows a bench)
+PortMaster GUI opens on the panel; a LÖVE port and a Godot port run (runtime mounted by `squashfuse`); a gl4es
+port runs and `LIBGL_DRMCARD` names the panel's card; gptokeyb keys reach a port; `evtest` shows one
+`ReduxOS Gamepad` with both sticks; an NDS game runs in DraStic with saves in `Roms/saves/drastic`.
 
 ## Desk tests
 - `tests/test-portmaster-mount.sh`: the `mount`/`umount` wrappers.
 - `tests/test-portmaster-env.sh`: `LIBGL_DRMCARD` picks the card with a connector (GPU first, display first,
   panel + HDMI, no DRM) and `mod_Ubuntu.txt` sets the Godot options.
-- `image/check-hardening.sh`: PortMaster owned by `player`, hooks and mod file present, os-release is Ubuntu's.
+- `tests/test-drastic-runner.sh`: the NDS runner (player copy, BIOS links, saves on the card, desmume fallback).
+- `tests/r34-input-merge/run.sh` (VM, root): the merged pad.
+- `image/check-hardening.sh`: PortMaster owned by `player`, hooks and mod file present, os-release is Ubuntu's;
+  udevmon enabled; DraStic root-owned.

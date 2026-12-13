@@ -31,7 +31,7 @@ MDCD	Sega CD	picodrive	bios_CD_U.bin;bios_CD_E.bin;bios_CD_J.bin	cue;chd;iso;zip
 MSX	MSX / MSX2	bluemsx	-	rom;dsk;mx1;mx2;zip
 N64	Nintendo 64	mupen64plus_next	-	n64;z64;v64;zip
 NAOMI	Sega NAOMI	flycast	naomi.zip	zip;bin;dat;lst
-NDS	Nintendo DS	desmume	bios7.bin;bios9.bin;firmware.bin	nds;zip
+NDS	Nintendo DS	app:drastic	opt:bios7.bin;bios9.bin;firmware.bin;nds_bios_arm7.bin;nds_bios_arm9.bin	nds;zip
 NEOCD	Neo Geo CD	neocd	neocd.bin	cue;chd;zip
 NEOGEO	Neo Geo	fbneo	neogeo.zip	zip
 NGP	Neo Geo Pocket	race	-	ngp;ngc;zip

@@ -1,6 +1,7 @@
 # build output / scratch
 /out/
 /build/
+/.work/
 *.img
 *.img.zst
 *.tar

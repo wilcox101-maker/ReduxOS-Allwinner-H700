@@ -5,6 +5,7 @@
 # host against the staged tree (dpkg-query --admindir, no chroot).
 # usage: tools/check-licences.sh <rootfs-dir | out-dir containing rootfs/>
 #   ALLOW_NC=1  accept non-commercially licensed cores (private builds only; never a published release)
+#   ALLOW_PROPRIETARY=1  accept DraStic in /opt/drastic (private builds only; never a published release)
 #
 #   1. every installed package keeps its copyright file (Ubuntu packages: PROVENANCE "Ubuntu base userspace")
 #   2. every source-built / injected component maps to a PROVENANCE.md row:
@@ -75,6 +76,11 @@ if [ -d "$R/opt/tools/PortMaster" ]; then
 	[ -n "$row" ] || bad "PortMaster injected but PROVENANCE.md has no PortMaster row"
 	echo "2c. PortMaster -> PROVENANCE row"
 fi
+if [ -d "$R/opt/drastic" ]; then
+	prov_row DraStic >/dev/null || bad "DraStic injected but PROVENANCE.md has no DraStic row"
+	[ "${ALLOW_PROPRIETARY:-0}" = 1 ] || bad "DraStic (closed source) in the image (ALLOW_PROPRIETARY=1 for a private build only)"
+	echo "2c. DraStic -> PROVENANCE row (private build)"
+fi
 if [ -e "$R/usr/local/bin/redux-osk-pointer" ]; then
 	prov_row redux-osk-pointer >/dev/null || bad "redux-osk-pointer: no PROVENANCE.md row"
 fi
@@ -82,7 +88,7 @@ fi
 stray=0
 while IFS= read -r f; do
 	p=${f#"$R"}
-	case $p in /opt/tools/PortMaster/*|/usr/local/bin/redux-osk-pointer) continue ;; esac
+	case $p in /opt/tools/PortMaster/*|/opt/drastic/*|/usr/local/bin/redux-osk-pointer) continue ;; esac
 	is_owned "$p" && continue
 	# base-files' relative links inside /usr/local (e.g. man -> share/man)
 	if [ -L "$f" ]; then case $(readlink "$f") in /*|*..*) ;; *) continue ;; esac; fi
