@@ -31,7 +31,7 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 - Port engines for the card's ports: `tyrquake` (Quake, GPL-2.0), `nxengine` (Cave Story, GPL-3.0), and, private
   only, `ecwolf` (id licence), `xrick` (bundles Rick Dangerous data) and `dinothawr` (non-commercial).
 - `device-image` has a new `include_nc` input for the owner's **private** builds: it adds the non-commercial cores
-  (snes9x, picodrive, fbneo, mame2003_plus, bluemsx: Mega Drive, Sega CD, 32X, arcade, MSX), names the artifact
+  (snes9x, picodrive, fbneo, mame2003_plus, bluemsx, ecwolf, xrick, dinothawr: Mega Drive, Sega CD, 32X, arcade, MSX, Wolf3D, Rick Dangerous, Dinothawr), names the artifact
   `-PRIVATE-nc`, and lets the licence check accept them. Such an image is never a release.
 - Desk only: every core cross-builds and the QEMU smoke test loads it; none of the new cores has run on the H700.
 ## Open bench bugs: pin bias, TF slots, panel orientation, 2026-12-13

@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       include_nc:
-        description: PRIVATE build with the non-commercial cores (snes9x, picodrive, fbneo, mame2003_plus, bluemsx). Never a release
+        description: PRIVATE build with the non-commercial cores (snes9x, picodrive, fbneo, mame2003_plus, bluemsx, ecwolf, xrick, dinothawr). Never a release
         type: boolean
         default: false
   pull_request:
