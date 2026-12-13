@@ -28,6 +28,8 @@ jobs:
         run: bash tests/test-portmaster-mount.sh
       - name: Desk tests (Bluetooth started once, after Wi-Fi)
         run: bash tests/test-bt-start.sh
+      - name: Desk tests (device settings store, applied at boot)
+        run: bash tests/test-settings.sh
       - name: Desk tests (Menu + Vol brightness, hotkeys as player)
         run: bash tests/test-brightness.sh
 

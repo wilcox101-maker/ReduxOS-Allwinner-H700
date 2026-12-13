@@ -1,0 +1,105 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# reduxos-settings: device settings that need root, kept in one key=value file and applied at every boot
+# (reduxos-settings.service). Same shape as ROCKNIX's system.cfg + get_setting/set_setting + autostart scripts
+# (packages/rocknix/profile.d/001-functions, autostart/008-perfmode, 009-sleepmode; quirks/platforms/H700/
+# 010-governors, 030-suspend_mode; scripts/suspendmode, timeinfo; GPL-2.0, JELOS/ROCKNIX), reimplemented; see CREDITS.md.
+# Root only. Every value is checked against a fixed list or the running system before it is stored or applied, so the
+# file can never make this script write anything else.
+#   reduxos-settings get KEY | set KEY VALUE | unset KEY | list | keys | apply
+# Keys:
+#   system.cpugovernor  one of the kernel's scaling_available_governors (default: kernel default, schedutil).
+#                       A governor only picks among the device tree's operating points; it never changes a voltage.
+#   system.suspendmode  s2idle | off. ReduxOS can only sleep in s2idle (TF-A has no SYSTEM_SUSPEND:
+#                       docs/hardware/input.md, rtl8821cs.md), so ROCKNIX's mem/standby are not offered. off writes
+#                       AllowSuspend=no to /run/systemd/sleep.conf.d/ (nothing under /etc changes).
+#   system.timezone     a zone under /usr/share/zoneinfo, e.g. America/New_York. Not set: /etc/localtime is left
+#                       as it is (image default UTC); unset puts UTC back.
+# Environment (tests only): REDUXOS_ROOT (prefix for /sys, /run, /etc, /var, /usr/share/zoneinfo).
+set -u
+P=${REDUXOS_ROOT:-}
+CFG=$P/var/lib/reduxos/settings.cfg
+CPUFREQ=$P/sys/devices/system/cpu/cpufreq
+ZONEINFO=$P/usr/share/zoneinfo
+SLEEP_DROPIN=$P/run/systemd/sleep.conf.d/60-reduxos.conf
+KEYS="system.cpugovernor system.suspendmode system.timezone"
+
+say() { echo "reduxos-settings: $*" >&2; }
+known() { case " $KEYS " in *" $1 "*) return 0 ;; esac; return 1; }
+
+get() {     # last line wins, like ROCKNIX get_setting
+	[ -r "$CFG" ] || return 0
+	sed -n "s/^$(printf '%s' "$1" | sed 's/\./\\./g')=//p" "$CFG" | tail -n 1
+}
+
+store() {   # $1 key, $2 value ("" = remove); temp file + rename so the file is never half written
+	mkdir -p "$(dirname "$CFG")"
+	t=$CFG.tmp.$$
+	{ [ -r "$CFG" ] && grep -v "^$(printf '%s' "$1" | sed 's/\./\\./g')=" "$CFG"; [ -n "$2" ] && printf '%s=%s\n' "$1" "$2"; } > "$t"
+	chmod 0644 "$t" && mv -f "$t" "$CFG"
+}
+
+# --- checks: 0 = the value may be stored and applied ---
+ok_governor() {
+	case "$1" in ''|*[!a-z_]*) return 1 ;; esac
+	found=0
+	for pol in "$CPUFREQ"/policy*; do
+		[ -r "$pol/scaling_available_governors" ] || continue
+		found=1
+		case " $(cat "$pol/scaling_available_governors") " in *" $1 "*) ;; *) return 1 ;; esac
+	done
+	[ "$found" = 1 ]
+}
+ok_suspend() { case "$1" in s2idle|off) return 0 ;; esac; return 1; }
+ok_timezone() {
+	case "$1" in ''|/*|*..*|*//*|*/|*[!A-Za-z0-9_+/-]*) return 1 ;; esac
+	f=$ZONEINFO/$1
+	[ -f "$f" ] && [ "$(head -c 4 "$f" 2>/dev/null)" = TZif ]
+}
+check() {
+	case "$1" in
+		system.cpugovernor) ok_governor "$2" ;;
+		system.suspendmode) ok_suspend "$2" ;;
+		system.timezone)    ok_timezone "$2" ;;
+		*) return 1 ;;
+	esac
+}
+
+# --- apply one key; an empty value restores the default ---
+apply_key() {
+	v=$(get "$1")
+	if [ -n "$v" ] && ! check "$1" "$v"; then say "ignoring bad $1=$v"; v=; fi
+	case "$1" in
+		system.cpugovernor)
+			[ -n "$v" ] || return 0   # default: leave the kernel's governor alone
+			for pol in "$CPUFREQ"/policy*; do
+				[ -w "$pol/scaling_governor" ] && echo "$v" > "$pol/scaling_governor"
+			done ;;
+		system.suspendmode)
+			if [ "$v" = off ]; then
+				mkdir -p "$(dirname "$SLEEP_DROPIN")"
+				printf '# reduxos-settings: system.suspendmode=off\n[Sleep]\nAllowSuspend=no\n' > "$SLEEP_DROPIN"
+			else
+				rm -f "$SLEEP_DROPIN"
+			fi ;;
+		system.timezone)
+			# not set: leave /etc/localtime alone at boot (an admin may use timedatectl); unset resets to UTC
+			[ -n "$v" ] || [ "${2:-}" = reset ] || return 0
+			z=${v:-UTC}
+			ok_timezone "$z" || { say "no zone file for $z"; return 1; }
+			ln -sfn "/usr/share/zoneinfo/$z" "$P/etc/localtime.reduxos.$$" && mv -f "$P/etc/localtime.reduxos.$$" "$P/etc/localtime"
+			echo "$z" > "$P/etc/timezone" ;;
+	esac
+}
+
+case "${1:-}" in
+	get)   known "${2:-}" || { say "unknown key ${2:-}"; exit 2; }; get "$2" ;;
+	set)   known "${2:-}" || { say "unknown key ${2:-}"; exit 2; }
+	       check "$2" "${3:-}" || { say "refused: $2=${3:-}"; exit 2; }
+	       store "$2" "$3" && apply_key "$2" ;;
+	unset) known "${2:-}" || { say "unknown key ${2:-}"; exit 2; }; store "$2" "" && apply_key "$2" reset ;;
+	list)  for k in $KEYS; do printf '%s=%s\n' "$k" "$(get "$k")"; done ;;
+	keys)  echo "$KEYS" | tr ' ' '\n' ;;
+	apply) rc=0; for k in $KEYS; do apply_key "$k" || rc=1; done; exit $rc ;;
+	*)     echo "usage: reduxos-settings get KEY | set KEY VALUE | unset KEY | list | keys | apply" >&2; exit 2 ;;
+esac
