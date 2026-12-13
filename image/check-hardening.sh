@@ -81,12 +81,14 @@ t "public image ships no optional package (ReduxDS only in builds allowed to car
 t "PortMaster (if injected) owned by player, not root" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ "$(stat -c %u "$R/opt/tools/PortMaster")" = "$(awk -F: '"'"'$1=="player"{print $3}'"'"' "$R/etc/passwd")" ]'
 t "PortMaster (if injected) has the ReduxOS mod file" bash -c '[ ! -d "$R/opt/tools/PortMaster" ] || [ -f "$R/opt/tools/PortMaster/mod_Ubuntu.txt" ]'
 t "/etc/os-release is Ubuntu's (PortMaster CFW_NAME = Ubuntu -> mod_Ubuntu.txt)" grep -qx 'NAME="Ubuntu"' "$R/etc/os-release"
+t "python3 is 3.9 or newer (ports such as Morrowind mount PortMaster's python_3.11 runtime only below 3.9)" bash -c 'v=$(readlink "$R/usr/bin/python3"); v=${v#python3.}; [ -n "$v" ] && [ "$v" -ge 9 ] 2>/dev/null'
 echo "== one pad for ports and RetroArch (R34)"
 t "udevmon (interception-tools) present and enabled" bash -c "test -x '$R/usr/bin/udevmon' && test -x '$R/usr/bin/interception' && test -L '$R/etc/systemd/system/multi-user.target.wants/udevmon.service'"
 t "udevmon merges exactly gpio-keys-gamepad + adc-joystick into the ReduxOS Gamepad" bash -c "grep -qx '    NAME: gpio-keys-gamepad' '$R/etc/interception/udevmon.yaml' && grep -qx '    NAME: adc-joystick' '$R/etc/interception/udevmon.yaml' && [ \$(grep -c '^    NAME:' '$R/etc/interception/udevmon.yaml') = 2 ] && grep -qx 'NAME: ReduxOS Gamepad' '$R/etc/interception/reduxos-gamepad.yaml'"
 t "RetroArch autoconfig for the combined pad" grep -qx 'input_device = "ReduxOS Gamepad"' "$R/etc/retroarch/autoconfig/ReduxOS_Gamepad.cfg"
 t "NDS runner present (DraStic in private builds, else desmume)" test -x "$R/usr/share/reduxos/runners/drastic"
 t "DraStic (if injected) is root-owned and not player-writable" bash -c '[ ! -d "$R/opt/drastic" ] || { [ "$(stat -c %u "$R/opt/drastic")" = 0 ] && [ -z "$(find "$R/opt/drastic" -perm /022 ! -type l)" ]; }'
+t "OpenBOR runner present (engine from tools/build-openbor.sh)" test -x "$R/usr/share/reduxos/runners/openbor"
 echo "== OSK shell seat (cage as the player, bench 4 B4-7 / bench 6 / bench 8)"
 t "seatd installed and enabled" bash -c "grep -qE '^seatd\s' '$R/root/manifest.tsv' && test -L '$R/etc/systemd/system/multi-user.target.wants/seatd.service'"
 t "seatd seat limited to the video group" grep -qx 'ExecStart=/usr/sbin/seatd -g video' "$R/etc/systemd/system/seatd.service.d/60-reduxos.conf"

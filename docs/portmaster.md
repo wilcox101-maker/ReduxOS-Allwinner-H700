@@ -79,21 +79,36 @@ Requirements from PortMaster's `ports.json` (release of the pinned zip) [D]; sti
 |---|---|---|
 | Doom 3 | `power` (any CPU but RK3326/PX30) | met: H700 |
 | Morrowind (openmw) | `!lowres`, `!crossmix`, `analog_2` | 720x480 is not lowres; `analog_2` from the merged pad (`mod_Ubuntu.txt`: `device_info.txt` treats ADC readings >= 1020 as an idle channel, a 10-bit rail, so it may count one stick on the 12-bit H700 GPADC [I]) |
+| Morrowind: `python_3.11` runtime | `Morrowind.sh` (PortMaster-New `ports/openmw`, commit `e3b97a6`, 2026-03-10) mounts `python_3.11.squashfs` only when `PM_CAN_MOUNT=Y` **and** the system `python3` is older than 3.9; its mod-manager scripts (`esmm/utils`) and `settings_cfg.py` import only the standard library | not needed: ReduxOS ships Ubuntu's `python3` 3.12, so the port prints "No custom environment needed" and uses it (desk run of the port's own check with a 3.12 `python3`, with `PM_CAN_MOUNT` N and Y; a 3.8 control asks for the runtime). `check-hardening.sh` fails an image whose `python3` is older than 3.9 |
 | Half-Life, DevilutionX, Doom Engines, Space Cadet Pinball | no runtime, no reqs; bundled libs, gl4es, gptokeyb | gl4es card (`LIBGL_DRMCARD`), gptokeyb via `/dev/uinput` |
 | Ports with a `.squashfs` runtime (Godot, LÖVE, Mono, Python 3.11, ...) | PortMaster downloads and mounts it | `squashfuse` wrappers (no root) |
 | GTA III, GTA Vice City | not in PortMaster's current list; already on the card | run as native `.sh` ports like the rest |
-| OpenBOR (4 `.pak`) | **not a PortMaster port** | open: needs a standalone OpenBOR build (ROCKNIX ships one); the `OPENBOR` row's `via:portmaster` is wrong |
+| OpenBOR (4 `.pak`) | **not a PortMaster port** (absent from `ports.json`) | standalone engine: `tools/build-openbor.sh` builds DCurrent/openbor at the commit ROCKNIX pins (BSD-3); the `OPENBOR` row is `app:openbor` |
+
+## OpenBOR
+OpenBOR is a game engine, not a PortMaster port (`ports.json` of the pinned release has no OpenBOR entry) [D].
+ROCKNIX builds it from DCurrent/openbor `b8303cc` with `-Werror` removed and runs it with `start_OpenBOR.sh`:
+one pak linked into `Paks/`, `cd` to the config folder, run `OpenBOR` [D]. ReduxOS builds the same commit with
+upstream's `BUILD_LINUX_LE_arm` target (no patch needed) into `reduxos-openbor` (`/usr/bin/OpenBOR`, SDL2 on
+KMS/DRM; desk build checked: aarch64, links only SDL2, Vorbis, libvpx, libpng, zlib) and `runners/openbor`
+does what ROCKNIX's script does, per user, with saves in `Roms/saves/openbor`. Not taken from ROCKNIX: its binary
+`master.cfg` (OpenBOR writes a default one) and gptokeyb (OpenBOR opens SDL game controllers itself,
+`engine/sdl/control.c`). The pak is not passed on the command line: `engine/sdl/sdlport.c` copies `argv[1]`
+into a fixed buffer without a length check. Not run on a device.
 
 ## Device rows (once the gate allows a bench)
 PortMaster GUI opens on the panel; a LÖVE port and a Godot port run (runtime mounted by `squashfuse`); a gl4es
 port runs and `LIBGL_DRMCARD` names the panel's card; gptokeyb keys reach a port; `evtest` shows one
-`ReduxOS Gamepad` with both sticks; an NDS game runs in DraStic with saves in `Roms/saves/drastic`.
+`ReduxOS Gamepad` with both sticks; an NDS game runs in DraStic with saves in `Roms/saves/drastic`; an OpenBOR `.pak` starts without the pak menu,
+the pad drives it and its saves land in `Roms/saves/openbor`.
 
 ## Desk tests
 - `tests/test-portmaster-mount.sh`: the `mount`/`umount` wrappers.
 - `tests/test-portmaster-env.sh`: `LIBGL_DRMCARD` picks the card with a connector (GPU first, display first,
   panel + HDMI, no DRM) and `mod_Ubuntu.txt` sets the Godot options.
 - `tests/test-drastic-runner.sh`: the NDS runner (player copy, BIOS links, saves on the card, desmume fallback).
+- `tests/test-openbor-runner.sh`: the OpenBOR runner (one pak linked into `Paks/`, old links dropped, real files
+  kept, saves on the card).
 - `tests/r34-input-merge/run.sh` (VM, root): the merged pad.
 - `image/check-hardening.sh`: PortMaster owned by `player`, hooks and mod file present, os-release is Ubuntu's;
   udevmon enabled; DraStic root-owned.
