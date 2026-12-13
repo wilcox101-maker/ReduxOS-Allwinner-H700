@@ -9,14 +9,15 @@ A5200	Atari 5200	a5200	5200.rom	a52;bin;zip
 A7800	Atari 7800	prosystem	7800 BIOS (U).rom	a78;bin;zip
 A800	Atari 800	atari800	ATARIXL.ROM;ATARIOSB.ROM	atr;xex;bin;zip
 AMIGA	Commodore Amiga	puae	kick13.rom;kick31.rom	adf;hdf;lha;zip
-ATARIST	Atari ST	hatarib	-	st;msa;zip
+ATARIST	Atari ST	hatarib	-	st;msa;stx;dim;ipf;m3u;zip
 ATOMISWAVE	Sega Atomiswave	flycast	awbios.zip	zip;bin;dat;lst
 C64	Commodore 64	vice_x64	-	d64;t64;crt;prg;zip
+COLECO	ColecoVision	gearcoleco	colecovision.rom	col;cv;bin;rom;zip
 CPS1	Capcom CPS-1	fbneo	neogeo.zip	zip
 CPS2	Capcom CPS-2	fbneo	neogeo.zip	zip
 CPS3	Capcom CPS-3	fbneo	neogeo.zip	zip
 DOS	MS-DOS	dosbox_pure	-	exe;com;bat;conf;zip
-DREAMCAST	Sega Dreamcast	flycast	dc_boot.bin;dc_flash.bin	cdi;gdi;chd;zip
+DREAMCAST	Sega Dreamcast	flycast	dc_boot.bin;dc_flash.bin	cdi;gdi;chd;zip;m3u
 EASYRPG	RPG Maker 2000/3	easyrpg	-	zip;ldb
 FBNEO	Arcade (FinalBurn Neo)	fbneo	neogeo.zip	zip
 FC	Nintendo NES	nestopia	-	nes;fds;unf;zip
@@ -26,6 +27,7 @@ GBA	Game Boy Advance	mgba	gba_bios.bin	gba;zip
 GBC	Game Boy Color	gambatte	-	gbc;zip
 GG	Sega Game Gear	picodrive|gearsystem	-	gg;zip
 GW	Game & Watch	gw	-	mgw;zip
+HBMAME	Homebrew/hack arcade (partial: FinalBurn Neo or MAME 2003+ sets only)	fbneo|mame2003_plus	-	zip
 LYNX	Atari Lynx	handy	lynxboot.img	lnx;zip
 MAME	Arcade (MAME)	mame2003_plus	-	zip;chd
 MD	Sega Genesis/Mega Drive	picodrive	-	md;gen;bin;smd;zip
@@ -52,7 +54,8 @@ SCUMMVM	ScummVM	via:portmaster	-	svm;scummvm
 SEGA32X	Sega 32X	picodrive	-	32x;bin;zip
 SFC	Super Nintendo	snes9x|bsnes_mercury_performance	-	sfc;smc;zip
 SMS	Sega Master System	picodrive|gearsystem	-	sms;zip
-VARCADE	Vectrex	vecx	-	vec;bin;zip
+VARCADE	Vertical arcade (FinalBurn Neo; MAME 2003+ fallback)	fbneo|mame2003_plus	-	zip
+VECTREX	Vectrex	vecx	-	vec;bin;zip
 VB	Virtual Boy	mednafen_vb	-	vb;zip
 VIC20	Commodore VIC-20	vice_xvic	-	prg;crt;zip
 WS	WonderSwan	mednafen_wswan	-	ws;wsc;zip

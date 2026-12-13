@@ -36,3 +36,9 @@ easyrpg	c
 onsyuri	c
 gearsystem	d
 snes9x	d
+gearcoleco	d
+tyrquake	d
+ecwolf	d
+nxengine	d
+xrick	d
+dinothawr	d

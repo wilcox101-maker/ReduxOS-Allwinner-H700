@@ -24,6 +24,12 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 - New cores: `gearsystem` (SMS/GG/SG-1000, GPL-3.0; public images had no SMS/GG core, since `picodrive` is
   non-commercial) and `snes9x` (non-commercial, private builds). Both pinned to ROCKNIX's H700 package commits;
   Knulli's H700 defaults use snes9x for SNES. New system row: `ATOMISWAVE` (flycast, `awbios.zip`).
+- Card layout fixes from the owner's TF2 card and stock `CORES.txt`: `VARCADE` holds arcade sets (stock runs them
+  with fbneo), so it is now `fbneo|mame2003_plus` and Vectrex moves to a new `VECTREX` folder. New rows `COLECO`
+  (`gearcoleco`, GPL-3.0, BIOS `colecovision.rom`) and `HBMAME` (partial: sets FinalBurn Neo or MAME 2003+ know).
+  More extensions: Atari ST `stx;dim;ipf;m3u` (hatariB's list), Dreamcast `m3u` (flycast's list).
+- Port engines for the card's ports: `tyrquake` (Quake, GPL-2.0), `nxengine` (Cave Story, GPL-3.0), and, private
+  only, `ecwolf` (id licence), `xrick` (bundles Rick Dangerous data) and `dinothawr` (non-commercial).
 - `device-image` has a new `include_nc` input for the owner's **private** builds: it adds the non-commercial cores
   (snes9x, picodrive, fbneo, mame2003_plus, bluemsx: Mega Drive, Sega CD, 32X, arcade, MSX), names the artifact
   `-PRIVATE-nc`, and lets the licence check accept them. Such an image is never a release.
