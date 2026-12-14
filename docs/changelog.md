@@ -20,6 +20,11 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   `start_OpenBOR.sh` does, saves in `Roms/saves/openbor`. Desk test `tests/test-openbor-runner.sh`. Details:
   [portmaster.md](portmaster.md#openbor). Not run on a device.
 
+## Codec clocks off in sleep, 2026-12-14
+- Kernel patch 0019 (ROCKNIX 0163, suspend half): the internal codec now suspends with the system, so its clocks and
+  PLL_AUDIO0 stop in sleep and come back on resume ([audio.md](hardware/audio.md) S5). The amplifier rail stays
+  always-on, as stock. W=1 and checkpatch clean; not run on a device.
+
 ## Device settings from ROCKNIX: menu requests and turbo, 2026-12-13
 - The Redux menu can now change the root-side device settings: it writes one line `KEY=VALUE` to
   `/run/reduxos/request/setting` and `reduxos-settings-request.path` applies it as root after the same checks as
