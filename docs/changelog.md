@@ -7,6 +7,13 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Charge while off, 2026-12-14
+- Plugging the charger into a switched-off unit no longer boots ReduxOS (when the PMIC's e-fuse powers on for
+  VBUS): the u-boot SPL sees VBUS as the only power-on cause and switches the AXP717 straight back off, so it charges
+  while off. A power-key start is unchanged. Kailash's u-boot patch from ROCKNIX (`uboot/patches/0003`, credited in
+  `CREDITS.md`), register bits checked against the AXP717 datasheet ([axp717-pmic.md](hardware/axp717-pmic.md)
+  Solution 8). Built for LPDDR4, LPDDR3 and the A/B layout; not run on a device.
+
 ## Shaders, overlays and per-game settings, 2026-12-14
 - New `reduxos-ra-assets` package (`tools/build-ra-assets.sh`, CI and device builds): 273 GLSL presets from libretro
   `glsl-shaders` (only those whose every file states a licence; 350 left out, listed in the package) and the
