@@ -25,6 +25,13 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   PLL_AUDIO0 stop in sleep and come back on resume ([audio.md](hardware/audio.md) S5). The amplifier rail stays
   always-on, as stock. W=1 and checkpatch clean; not run on a device.
 
+## Power LED and low-battery warning, 2026-12-14
+- The LED's red half (PI11) is named `red:status` in the device tree (upstream calls it green; ROCKNIX 0901 fix).
+- New `reduxos-led` service: green, and red when on battery at 4 % or less (or 0 % at or below 3469 mV), as the stock
+  kernel does (read from its disassembly: [axp717-pmic.md](hardware/axp717-pmic.md) Solutions 8). Settings
+  `led.mode` (auto, green, red, off), `led.lowbattery` (4 to 25 % or off) and `led.sleep` (dark while asleep).
+- Desk-tested (`tests/test-led.sh`); not run on a device.
+
 ## Device settings from ROCKNIX: cores, radios, quit hotkey, 2026-12-14
 - New `reduxos-settings` keys: `system.threads` (how many CPU cores stay online; cpu0 always), `wifi.enabled` and
   `bluetooth.enabled` (rfkill soft block, applied again whenever a radio switch appears, so the late `hci0` follows
