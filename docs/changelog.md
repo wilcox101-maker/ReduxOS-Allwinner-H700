@@ -7,6 +7,11 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## SSH on/off setting, 2026-12-14
+- New `reduxos-settings` key `ssh.enabled` (`on`/`off`, ROCKNIX's `ssh.enabled`): the menu can switch the SSH server
+  on or off through the usual request path. Login stays key-only; switching it on with no key installed says so.
+  Not set, SSH stays as first boot left it. Desk-tested (`tests/test-settings.sh`); not run on a device.
+
 ## Charge while off, 2026-12-14
 - Plugging the charger into a switched-off unit no longer boots ReduxOS (when the PMIC's e-fuse powers on for
   VBUS): the u-boot SPL sees VBUS as the only power-on cause and switches the AXP717 straight back off, so it charges

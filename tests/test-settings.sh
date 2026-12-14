@@ -25,6 +25,20 @@ mk() {
 gov() { cat "$T/r/sys/devices/system/cpu/cpufreq/policy$1/scaling_governor"; }
 cfg() { cat "$T/r/var/lib/reduxos/settings.cfg" 2>/dev/null; }
 DROP=$T/r/run/systemd/sleep.conf.d/60-reduxos.conf
+cat > "$T/systemctl" <<'SC'
+#!/bin/sh
+# stand-in: state in $U/<unit>.en / .act; writes logged to sc.log
+D=$(dirname "$0")/units; L=$(dirname "$0")/sc.log
+[ "$1" = -q ] && shift; [ "$1" = --no-block ] && shift
+cmd=$1; shift; [ "${1:-}" = -q ] && shift
+for u in "$@"; do case $cmd in
+	is-enabled) [ -e "$D/$u.en" ] || exit 1 ;;  is-active) [ -e "$D/$u.act" ] || exit 1 ;;
+	enable) touch "$D/$u.en"; echo "enable $u" >> "$L" ;;  disable) rm -f "$D/$u.en"; echo "disable $u" >> "$L" ;;
+	start) touch "$D/$u.act"; echo "start $u" >> "$L" ;;   stop) rm -f "$D/$u.act"; echo "stop $u" >> "$L" ;;
+	*) exit 2 ;;
+esac; done
+SC
+chmod +x "$T/systemctl"
 for sh in sh bash; do
 	echo "== $sh"
 	mk; $sh "$RUN" set system.cpugovernor performance
@@ -86,7 +100,21 @@ for sh in sh bash; do
 	$sh "$RUN" set led.mode blue 2>/dev/null; r1=$?; $sh "$RUN" set led.lowbattery 3 2>/dev/null; r2=$?
 	[ "$r1$r2" = 22 ] && [ "$($sh "$RUN" get led.mode)" = red ] && ok "led values checked" || bad "led bad values" "$r1$r2"
 	[ "$($sh "$RUN" choices led.lowbattery | head -n 1)" = 4 ] && ok "led.lowbattery choices start at stock 4" || bad "led choices" ""
-	[ "$($sh "$RUN" list | wc -l)" = 11 ] && ok "list shows 11 keys" || bad "list" ""
+	# ssh.enabled: a stand-in systemctl keeps enabled/active state as files and logs every write
+	U=$T/units; export REDUXOS_SYSTEMCTL=$T/systemctl
+	ul() { for u in ssh.socket ssh.service; do printf '%s:%s%s ' "$u" "$([ -e "$U/$u.en" ] && echo E || echo -)" "$([ -e "$U/$u.act" ] && echo A || echo -)"; done; }
+	mk; rm -rf "$U"; mkdir -p "$U"; : > "$T/sc.log"
+	$sh "$RUN" set ssh.enabled on 2>"$T/err"; [ "$(ul)" = "ssh.socket:EA ssh.service:-- " ] && grep -q 'no key is installed' "$T/err" && ok "ssh on: socket enabled + started, warns with no key" || bad "ssh on" "$(ul) / $(cat "$T/err")"
+	mkdir -p "$T/r/home/redux/.ssh"; echo 'ssh-ed25519 AAAA test' > "$T/r/home/redux/.ssh/authorized_keys"; : > "$T/sc.log"
+	$sh "$RUN" apply 2>"$T/err"; [ ! -s "$T/sc.log" ] && ! grep -q 'no key' "$T/err" && ok "ssh on again at boot: no writes, no warning with a key" || bad "ssh idempotent" "$(cat "$T/sc.log")"
+	touch "$U/ssh.service.act"; $sh "$RUN" set ssh.enabled off; [ "$(ul)" = "ssh.socket:-- ssh.service:-- " ] && ok "ssh off: socket and service disabled and stopped" || bad "ssh off" "$(ul)"
+	touch "$U/ssh.socket.en" "$U/ssh.socket.act"; : > "$T/sc.log"; $sh "$RUN" unset ssh.enabled; $sh "$RUN" apply
+	[ "$(ul)" = "ssh.socket:EA ssh.service:-- " ] && [ ! -s "$T/sc.log" ] && ok "ssh unset: first boot's state kept" || bad "ssh unset" "$(ul) $(cat "$T/sc.log")"
+	$sh "$RUN" set ssh.enabled yes 2>/dev/null; [ $? = 2 ] && ok "ssh value checked" || bad "ssh yes" ""
+	mkdir -p "$Q"; echo ssh.enabled=off > "$Q/setting"
+	$sh "$RUN" request; [ "$(ul)" = "ssh.socket:-- ssh.service:-- " ] && grep -q ' ok ssh.enabled$' "$T/r/run/reduxos/setting.status" && ok "menu request switches SSH off" || bad "ssh request" "$(ul)"
+	unset REDUXOS_SYSTEMCTL
+	[ "$($sh "$RUN" list | wc -l)" = 12 ] && ok "list shows 12 keys" || bad "list" ""
 done
 U=$HERE/image/rootfs/etc/systemd/system/reduxos-settings.service
 grep -q '^ExecStart=/usr/local/sbin/reduxos-settings apply$' "$U" && grep -q 'reduxos-settings.service' "$HERE/image/build-image.sh" && ok "unit runs apply and is enabled" || bad "unit" ""

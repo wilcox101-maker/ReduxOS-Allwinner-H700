@@ -17,6 +17,7 @@ the player (`redux-brightness`, ALSA state).
 | `led.mode` | `auto`, `green`, `red`, `off` | `auto` (stock: green, red on battery at or below `led.lowbattery`) | power LED (`reduxos-led`) |
 | `led.lowbattery` | `4`, `10`, `15`, `20`, `25`, `off` (%) | `4` (stock) | when `auto` turns red |
 | `led.sleep` | `on`, `off` | `on` (keeps its colour in sleep) | systemd-sleep hook darkens the LED with `off` |
+| `ssh.enabled` | `on`, `off` | not set: as first boot left it (on only if the owner gave a key) | `ssh.socket` enabled + started, or `ssh.socket`/`ssh.service` disabled + stopped; login stays key-only |
 | `system.timezone` | a zone under `/usr/share/zoneinfo` | left as it is (UTC) | `/etc/localtime`, `/etc/timezone` |
 
 The radio keys are applied again whenever a switch appears (`70-reduxos-rfkill.rules`), since `hci0` exists only after
