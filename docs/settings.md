@@ -29,3 +29,26 @@ No key changes a voltage: governors, turbo and the GPU cap pick among the device
    `<UTC time> refused` for a malformed request. The request text is never echoed.
 
 Desk-tested (`tests/test-settings.sh`); not run on a device.
+
+## Game settings: shaders, overlays, aspect ratio (player)
+These need no root, so they live in the player's own file, `~/.config/reduxos/game-settings.cfg`, and the menu writes
+them with `redux-game-settings set KEY VALUE` (`get`, `unset`, `list`, `choices NAME`). A key is `SCOPE.NAME`, where
+SCOPE is `global`, a system folder from `systems.tsv` (`GBA`), or one game, `GBA["Game One.gba"]` (the file name on
+the card). The narrowest scope that is set wins, as in ROCKNIX's `setsettings.sh` (`global.*`, `<system>.*`,
+`<system>["<rom>"].*`).
+
+| NAME | Values | Becomes |
+|---|---|---|
+| `shader` | `off`, or a `.glslp` preset under `/usr/share/libretro/shaders/shaders_glsl` | `--set-shader`, `video_shader_enable` |
+| `overlay` | `off`, or a `.cfg` under `/usr/share/libretro/overlays` | `input_overlay_enable`, `input_overlay` |
+| `ratio` | `core`, `4:3`, `16:9`, `3:2`, `8:7`, `square`, `full` | `aspect_ratio_index` (RetroArch 1.22 numbering) |
+| `smooth` | `on`, `off` | `video_smooth` |
+
+`redux-run` asks `redux-game-settings appendconfig` for each RetroArch launch and passes the result with
+`--appendconfig` (and `--set-shader`); with nothing set the command is unchanged and RetroArch's own settings and its
+Quick Menu overrides stand. Values are checked on `set` and again at launch; a preset or overlay path must stay inside
+its folder. The presets and overlays come from the `reduxos-ra-assets` package (`tools/build-ra-assets.sh`): libretro
+`glsl-shaders` presets whose every file states a licence (the list is
+`/usr/share/doc/reduxos-ra-assets/glsl-presets.txt`), and `common-overlays` borders and effects (CC-BY-4.0).
+
+Desk-tested (`tests/test-game-settings.sh`); no shader has run on the Mali-G31 yet.
