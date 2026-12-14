@@ -6,6 +6,9 @@ defaults and is hardened from the start (see [`docs/risks-eliminated.md`](docs/r
 ## Baseline guarantees (design intent)
 - **No shared factory credentials.** SSH host keys and `/etc/machine-id` are generated **per unit on first
   boot**; there is no shipped root password or key, and remote root password login is off by default.
+- **SSH is key-only and off until the owner turns it on**: first boot enables it only when the owner puts a public
+  key on BOOT; after that the owner can switch it on or off (`ssh.enabled`, [settings](docs/settings.md)). No
+  setting turns on password login.
 - **Firewall enabled** with an explicit allow policy (not installed-but-inactive).
 - **No world-writable root-owned code paths; no code executed as root from the removable card.**
 - **No device-lock / anti-tamper mechanism** and no dependency on one.
