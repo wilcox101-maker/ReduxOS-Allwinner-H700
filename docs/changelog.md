@@ -7,6 +7,21 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Charge while off, 2026-12-14
+- Plugging the charger into a switched-off unit no longer boots ReduxOS (when the PMIC's e-fuse powers on for
+  VBUS): the u-boot SPL sees VBUS as the only power-on cause and switches the AXP717 straight back off, so it charges
+  while off. A power-key start is unchanged. Kailash's u-boot patch from ROCKNIX (`uboot/patches/0003`, credited in
+  `CREDITS.md`), register bits checked against the AXP717 datasheet ([axp717-pmic.md](hardware/axp717-pmic.md)
+  Solution 8). Built for LPDDR4, LPDDR3 and the A/B layout; not run on a device.
+
+## Shaders, overlays and per-game settings, 2026-12-14
+- New `reduxos-ra-assets` package (`tools/build-ra-assets.sh`, CI and device builds): 273 GLSL presets from libretro
+  `glsl-shaders` (only those whose every file states a licence; 350 left out, listed in the package) and the
+  `common-overlays` borders and effects (CC-BY-4.0), at the commits ROCKNIX pins. `retroarch.cfg` points at them.
+- New `redux-game-settings` (player): shader, overlay, aspect ratio and smoothing per game, per system or global, as
+  ROCKNIX's game settings; `redux-run` applies them with `--appendconfig`/`--set-shader` ([settings.md](settings.md)).
+- Desk-tested (`tests/test-game-settings.sh`); not run on a device.
+
 ## Wi-Fi/Bluetooth coexistence, 2026-12-13 (desk only)
 - **h2c flood fixed at the cause, not masked.** Kernel patch 0018 (rtw88): the C2H handler, the coex delayed works,
   the watchdog's traffic-change coex run and the forced-LPS-off TDMA command now leave deep power save before they
@@ -28,6 +43,26 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   `reduxos-openbor` package (`OPENBOR_DEB=`, CI and device builds); `runners/openbor` runs a pak the way ROCKNIX's
   `start_OpenBOR.sh` does, saves in `Roms/saves/openbor`. Desk test `tests/test-openbor-runner.sh`. Details:
   [portmaster.md](portmaster.md#openbor). Not run on a device.
+
+## Codec clocks off in sleep, 2026-12-14
+- Kernel patch 0019 (ROCKNIX 0163, suspend half): the internal codec now suspends with the system, so its clocks and
+  PLL_AUDIO0 stop in sleep and come back on resume ([audio.md](hardware/audio.md) S5). The amplifier rail stays
+  always-on, as stock. W=1 and checkpatch clean; not run on a device.
+
+## Power LED and low-battery warning, 2026-12-14
+- The LED's red half (PI11) is named `red:status` in the device tree (upstream calls it green; ROCKNIX 0901 fix).
+- New `reduxos-led` service: green, and red when on battery at 4 % or less (or 0 % at or below 3469 mV), as the stock
+  kernel does (read from its disassembly: [axp717-pmic.md](hardware/axp717-pmic.md) Solutions 8). Settings
+  `led.mode` (auto, green, red, off), `led.lowbattery` (4 to 25 % or off) and `led.sleep` (dark while asleep).
+- Desk-tested (`tests/test-led.sh`); not run on a device.
+
+## Device settings from ROCKNIX: cores, radios, quit hotkey, 2026-12-14
+- New `reduxos-settings` keys: `system.threads` (how many CPU cores stay online; cpu0 always), `wifi.enabled` and
+  `bluetooth.enabled` (rfkill soft block, applied again whenever a radio switch appears, so the late `hci0` follows
+  the setting too). Menu rows use the same request path as the other settings ([settings.md](settings.md)).
+- Quit hotkey **L1 + Select + Start** (ROCKNIX's default): `redux-stop` ends what `redux-run` started (SIGTERM, then
+  SIGKILL after 5 s) and the player is back in the menu. `redux-run` now leaves its pid in `$XDG_RUNTIME_DIR`.
+- Desk-tested (`tests/test-settings.sh`, `tests/test-redux-stop.sh` with real processes); not run on a device.
 
 ## Device settings from ROCKNIX: menu requests and turbo, 2026-12-13
 - The Redux menu can now change the root-side device settings: it writes one line `KEY=VALUE` to

@@ -29,6 +29,7 @@
 #   PORTMASTER_ZIP=<zip>  pinned PortMaster release                  (tools/fetch-portmaster.sh)
 #   DRASTIC_TGZ=<tgz>     DraStic NDS emulator, closed source           (tools/fetch-drastic.sh)
 #   OPENBOR_DEB=<deb>     OpenBOR engine for .pak games (BSD-3)       (tools/build-openbor.sh)
+#   RA_ASSETS_DEB=<deb>   RetroArch GLSL shaders + overlays            (tools/build-ra-assets.sh)
 # Other: OUT (default ./out), DEVICE (default rg34xxsp), MIRROR, SOURCE_DATE_EPOCH, BOOT_MB.
 #   BENCH=1  bench build for the maintainer's test units only: UART autologin as redux, Wi-Fi + SSH key
 #            imported from BOOT/reduxos on every boot (image/bench/). Never a release image.
@@ -100,7 +101,7 @@ ROOT="root=PARTUUID=$(printf '%08x' $((DISK_SIG)))-02"
 log() { printf '== %s\n' "$*"; }
 
 # Injected components: fail early on a bad path rather than deep inside mmdebstrap.
-for v in RETROARCH_DEB OSK_POINTER PORTMASTER_ZIP DRASTIC_TGZ REDUX_MENU_DEB OPENBOR_DEB; do
+for v in RETROARCH_DEB OSK_POINTER PORTMASTER_ZIP DRASTIC_TGZ REDUX_MENU_DEB OPENBOR_DEB RA_ASSETS_DEB; do
 	p=${!v:-}; [ -z "$p" ] || [ -f "$p" ] || { echo "$v not found: $p" >&2; exit 2; }
 	[ -z "$p" ] || printf -v "$v" '%s' "$(readlink -f "$p")"
 done
@@ -149,6 +150,8 @@ if [ -n "${REDUX_MENU_DEB:-}" ]; then
 fi
 # OpenBOR: the source-built engine .deb, same local apt source (its library Depends come from noble)
 if [ -n "${OPENBOR_DEB:-}" ]; then cp "$OPENBOR_DEB" "$L/"; PKGS="$PKGS,reduxos-openbor"; fi
+# RetroArch shaders and overlays (asset-only, Architecture: all)
+if [ -n "${RA_ASSETS_DEB:-}" ]; then cp "$RA_ASSETS_DEB" "$L/"; PKGS="$PKGS,reduxos-ra-assets"; fi
 if ls "$L"/*.deb >/dev/null 2>&1; then
 	(cd "$L" && dpkg-scanpackages --multiversion . /dev/null > Packages 2>/dev/null)
 	LOCAL_SRC=("deb [trusted=yes] copy://$L ./")
@@ -199,16 +202,21 @@ ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.servic
 	reduxos-games-card-guard.service reduxos-games-card-repair.path \
 	reduxos-poweroff-request.path reduxos-reboot-request.path \
 	reduxos-panel-install.service reduxos-optional-apps.service reduxos-bt-start.service seatd.service udevmon.service \
-	reduxos-settings.service reduxos-settings-request.path
+	reduxos-settings.service reduxos-settings-request.path reduxos-led.service
 # SSH is off until the owner provisions a key (h700-firstboot); no fetches of motd.ubuntu.com
 ch systemctl disable ssh.service ssh.socket 2>/dev/null || true
 ch systemctl disable motd-news.timer e2scrub_all.timer e2scrub_reap.service 2>/dev/null || true
 
 # Accounts. No credential ships: every password is locked and no SSH key is installed.
-#   player: unprivileged, autologin on tty1 only (RetroArch); not in sudo
+#   player: the owner, autologin on tty1 only; in sudo WITH a password, which ships locked until the owner sets
+#           it (Settings > Owner Access, reduxos-owner-password; maintainer 2026-12-14 "no kid gloves")
 #   redux:  admin (sudo); key-only once the owner provisions /boot/reduxos/authorized_keys
 grp() { for g in "$@"; do ch getent group "$g" >/dev/null && printf '%s,' "$g"; done; }
-G=$(grp video render input audio); ch useradd -m -s /bin/bash -G "${G%,}" player
+# netdev: iwd's D-Bus policy (iwd-dbus.conf) lets only root, sudo and netdev talk to net.connman.iwd; Ubuntu ships
+# no netdev group, so make it. bluetooth: made by bluez's postinst. Both for the menu's Network Setup and Bluetooth
+# tools (maintainer 2026-12-14, decision card "Add player to netdev, bluetooth").
+ch getent group netdev >/dev/null || ch groupadd --system netdev
+G=$(grp sudo video render input audio netdev bluetooth); ch useradd -m -s /bin/bash -G "${G%,}" player
 ch passwd -l player >/dev/null
 install -m 0644 "$R/etc/reduxos-skel-player/.bash_profile" "$R/home/player/.bash_profile"
 ch chown player:player /home/player/.bash_profile; rm -rf "$R/etc/reduxos-skel-player"
@@ -216,6 +224,10 @@ ch chown player:player /home/player/.bash_profile; rm -rf "$R/etc/reduxos-skel-p
 G=$(grp sudo adm video render input audio); ch useradd -m -s /bin/bash -G "${G%,}" redux
 ch passwd -l redux >/dev/null
 printf 'redux ALL=(ALL:ALL) NOPASSWD: ALL\n' > "$R/etc/sudoers.d/60-reduxos-admin"; chmod 0440 "$R/etc/sudoers.d/60-reduxos-admin"
+# The player may set its own FIRST password without one; the helper refuses once a password exists or without a
+# terminal. Ubuntu's %sudo rule (password required) covers everything else.
+printf '# ReduxOS owner access (maintainer 2026-12-14); "" = no arguments\nplayer ALL=(root) NOPASSWD: /usr/local/sbin/reduxos-owner-password ""\n' > "$R/etc/sudoers.d/61-reduxos-owner"
+chmod 0440 "$R/etc/sudoers.d/61-reduxos-owner"
 ch passwd -l root >/dev/null
 rm -f "$R"/etc/ssh/ssh_host_* "$R/var/lib/dbus/machine-id" "$R/root/.ssh/authorized_keys"
 if [ "$IMG_BENCH" = 1 ]; then
@@ -265,7 +277,7 @@ mkdir -p "$IMG_OUT/tmp/boot" && cp -a "$R/boot/." "$IMG_OUT/tmp/boot/" && umount
 EOS
 chmod 0755 "$CUSTOMIZE"
 export IMG_BENCH="${BENCH:-0}" IMG_HERE="$HERE" IMG_ROOT="$ROOT" IMG_DEVICE="$DEVICE" IMG_OUT="$OUT"
-export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}" DRASTIC_TGZ="${DRASTIC_TGZ:-}" OPENBOR_DEB="${OPENBOR_DEB:-}"
+export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}" DRASTIC_TGZ="${DRASTIC_TGZ:-}" OPENBOR_DEB="${OPENBOR_DEB:-}" RA_ASSETS_DEB="${RA_ASSETS_DEB:-}"
 
 log "1. rootfs ($SUITE, $(echo "$PKGS" | tr , '\n' | wc -l) packages requested, kernel: $KMODE, device: $DEVICE)"
 # man pages are excluded, but openjdk's postinst registers java.1.gz with update-alternatives, which needs

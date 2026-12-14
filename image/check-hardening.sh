@@ -51,8 +51,14 @@ t "forward policy drop" grep -q 'type filter hook forward priority filter; polic
 
 echo "== least privilege, no world-writable code"
 t "player is not in adm (journal stays admin-only)" bash -c "! awk -F: '/^adm:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
-t "player is not in sudo" bash -c "! awk -F: '/^sudo:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
-t "only redux has a sudoers rule" bash -c '! grep -rlsE "^[^#]*ALL" "$R"/etc/sudoers.d/ | grep -v 60-reduxos-admin | grep -q .'
+t "player (the owner) is in sudo, password required (maintainer 2026-12-14)" bash -c "awk -F: '/^sudo:/{print \$4}' \"\$R/etc/group\" | grep -qw player && grep -qx '%sudo[[:space:]]*ALL=(ALL:ALL) ALL' \"\$R/etc/sudoers\""
+t "player password ships locked (owner sets it on the device)" bash -c "awk -F: '\$1==\"player\"{print \$2}' \"\$R/etc/shadow\" | grep -q '^!'"
+t "player's only NOPASSWD rule is the first-password helper, no arguments" bash -c '[ "$(grep -hv "^#" "$R"/etc/sudoers.d/61-reduxos-owner)" = "player ALL=(root) NOPASSWD: /usr/local/sbin/reduxos-owner-password \"\"" ] && [ "$(stat -c %a "$R/etc/sudoers.d/61-reduxos-owner")" = 440 ]'
+t "owner-password helper is root-owned, not player-writable" bash -c '[ "$(stat -c %u%a "$R/usr/local/sbin/reduxos-owner-password")" = 0755 ]'
+t "owner password needs physical presence (built-in volume keys, reduxos-presence; root-owned)" bash -c '[ "$(stat -c %u%a "$R/usr/local/libexec/reduxos-presence")" = 0755 ] && grep -q "^/usr/local/libexec/reduxos-presence ||" "$R/usr/local/sbin/reduxos-owner-password"'
+t "no stray Python bytecode under /usr/local (desk-test byproduct)" bash -c '[ -z "$(find "$R/usr/local" -name "*.pyc" -print -quit)" ]'
+t "player is in netdev (iwd D-Bus policy: menu Network Setup)" bash -c "awk -F: '/^netdev:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
+t "no sudoers rules besides the admin and the owner helper" bash -c '! grep -rlsE "^[^#]*ALL" "$R"/etc/sudoers.d/ | grep -v -e 60-reduxos-admin -e 61-reduxos-owner | grep -q .'
 ww=$(find "$R/usr" "$R/etc" "$R/opt" "$R/boot" -xdev \( -type f -o -type d \) -perm -0002 ! -perm -1000 2>/dev/null | sed "s|^$R||" | head -5)
 t "no world-writable file or dir under /usr /etc /opt /boot" test -z "$ww"; [ -z "$ww" ] || echo "        $ww"
 t "uinput only for the input group (0660)" grep -q 'GROUP="input", MODE="0660"' "$R/etc/udev/rules.d/70-reduxos-uinput.rules"
@@ -64,6 +70,7 @@ rc=$(grep -rhsE '^\s*Exec[A-Za-z]*=' "$R/etc/systemd/system" "$R/usr/lib/systemd
 t "no systemd unit executes code from /roms, /boot, /media or /mnt" test -z "$rc"; [ -z "$rc" ] || echo "        $rc"
 t "launcher only accepts card scripts as the unprivileged player" grep -q '/roms/PORTS/\*|/roms/APPS/\*|/opt/tools/PortMaster/\*) ;;' "$R/usr/local/bin/redux-launch"
 t "launcher also allows ReduxOS's own games-card entries (R39)" grep -q '^  /usr/share/reduxos/card-apps/\*) ;;' "$R/usr/local/bin/redux-launch"
+t "menu tools are root-owned and not writable by the player" bash -c '[ ! -d "$R/usr/share/reduxos/tools" ] || [ -z "$(find "$R/usr/share/reduxos/tools" \( ! -uid 0 -o -perm /022 \) -print)" ]'
 echo "== games card (TF2, R39)"
 t "games card tool + fsck tools present" bash -c "test -x '$R/usr/local/sbin/redux-games-card' && test -x '$R/usr/sbin/fsck.vfat' && test -x '$R/usr/sbin/fsck.exfat'"
 t "games card matched by the TF2 slot path only (never TF1)" bash -c "grep -q 'ENV{ID_PATH}!=\"platform-4022000.mmc\"' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' && ! grep -v '^#' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' | grep -q '4020000'"
