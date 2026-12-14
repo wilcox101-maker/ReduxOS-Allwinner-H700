@@ -55,6 +55,7 @@ t "player (the owner) is in sudo, password required (maintainer 2026-12-14)" bas
 t "player password ships locked (owner sets it on the device)" bash -c "awk -F: '\$1==\"player\"{print \$2}' \"\$R/etc/shadow\" | grep -q '^!'"
 t "player's only NOPASSWD rule is the first-password helper, no arguments" bash -c '[ "$(grep -hv "^#" "$R"/etc/sudoers.d/61-reduxos-owner)" = "player ALL=(root) NOPASSWD: /usr/local/sbin/reduxos-owner-password \"\"" ] && [ "$(stat -c %a "$R/etc/sudoers.d/61-reduxos-owner")" = 440 ]'
 t "owner-password helper is root-owned, not player-writable" bash -c '[ "$(stat -c %u%a "$R/usr/local/sbin/reduxos-owner-password")" = 0755 ]'
+t "owner password needs physical presence (built-in volume keys, reduxos-presence; root-owned)" bash -c '[ "$(stat -c %u%a "$R/usr/local/libexec/reduxos-presence")" = 0755 ] && grep -q "^/usr/local/libexec/reduxos-presence ||" "$R/usr/local/sbin/reduxos-owner-password"'
 t "player is in netdev (iwd D-Bus policy: menu Network Setup)" bash -c "awk -F: '/^netdev:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
 t "no sudoers rules besides the admin and the owner helper" bash -c '! grep -rlsE "^[^#]*ALL" "$R"/etc/sudoers.d/ | grep -v -e 60-reduxos-admin -e 61-reduxos-owner | grep -q .'
 ww=$(find "$R/usr" "$R/etc" "$R/opt" "$R/boot" -xdev \( -type f -o -type d \) -perm -0002 ! -perm -1000 2>/dev/null | sed "s|^$R||" | head -5)

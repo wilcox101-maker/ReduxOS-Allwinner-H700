@@ -1,0 +1,84 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+# reduxos-presence — prove a person is holding the handheld: both volume keys held together for 2 s, read
+# as key STATE (EVIOCGKEY) from a physical input device. Used by reduxos-owner-password before it sets the
+# first owner password, so a port or card script (which runs as the player, can open a pty and can write
+# /dev/uinput) cannot set it and take root. A device counts as physical only if its sysfs device path does
+# not resolve under /sys/devices/virtual: that rules out uinput devices, including udevmon's combined
+# "ReduxOS Gamepad". The volume keys are gpio-keys-volume (mainline rg35xx-2024 DT), which udevmon does not
+# grab (etc/interception/udevmon.yaml grabs gpio-keys-gamepad and adc-joystick only). It must also be on the
+# host bus (BUS_HOST 0x19, what gpio-keys reports), so a paired Bluetooth or USB keyboard doesn't count.
+# Exit 0 = confirmed, 1 = timed out / not confirmed, 3 = no physical device with both keys.
+import fcntl, os, sys, time
+
+KEY_VOLUMEDOWN, KEY_VOLUMEUP = 114, 115
+KEY_MAX = 0x2ff
+NBYTES = KEY_MAX // 8 + 1
+# _IOC(_IOC_READ, 'E', 0x18, len) = EVIOCGKEY(len), linux/input.h
+EVIOCGKEY = (2 << 30) | (NBYTES << 16) | (ord('E') << 8) | 0x18
+
+
+def has_keys(capfile, codes):
+    try:
+        words = open(capfile).read().split()
+    except OSError:
+        return False
+    bits = 0
+    for w in words:                      # most significant word first, each a C long
+        bits = (bits << 64) | int(w, 16)
+    return all(bits >> c & 1 for c in codes)
+
+
+def physical_devices(sysroot="/"):
+    """event node names (eventN) that are physical and report both volume keys."""
+    cls = os.path.join(sysroot, "sys/class/input")
+    virt = os.path.realpath(os.path.join(sysroot, "sys/devices/virtual"))
+    out = []
+    for name in sorted(os.listdir(cls)) if os.path.isdir(cls) else []:
+        if not name.startswith("event"):
+            continue
+        dev = os.path.realpath(os.path.join(cls, name, "device"))
+        if dev == virt or dev.startswith(virt + os.sep):
+            continue
+        try:
+            bus = open(os.path.join(dev, "id", "bustype")).read().strip()
+        except OSError:
+            continue
+        if bus != "0019":                # BUS_HOST (linux/input.h): built-in keys, not BT/USB/uhid
+            continue
+        if has_keys(os.path.join(dev, "capabilities", "key"), (KEY_VOLUMEDOWN, KEY_VOLUMEUP)):
+            out.append(name)
+    return out
+
+
+def held(fd):
+    buf = bytearray(NBYTES)
+    fcntl.ioctl(fd, EVIOCGKEY, buf)
+    return all(buf[c // 8] >> (c % 8) & 1 for c in (KEY_VOLUMEDOWN, KEY_VOLUMEUP))
+
+
+def main():
+    devs = physical_devices()
+    if not devs:
+        print("No physical volume keys found; owner access can't be confirmed on this device.")
+        return 3
+    fds = [os.open("/dev/input/" + d, os.O_RDONLY | os.O_NONBLOCK) for d in devs]
+    print("On the handheld, hold VOLUME UP and VOLUME DOWN together for 2 seconds (30 s to do it; the volume may move, set it back after)...",
+          flush=True)
+    end, released, since = time.monotonic() + 30, False, None
+    while time.monotonic() < end:
+        now_held = any(held(fd) for fd in fds)
+        if not now_held:
+            released, since = True, None   # must start from both keys up: no old, stuck state counts
+        elif released:
+            since = since or time.monotonic()
+            if time.monotonic() - since >= 2:
+                print("Confirmed.")
+                return 0
+        time.sleep(0.05)
+    print("Not confirmed.")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

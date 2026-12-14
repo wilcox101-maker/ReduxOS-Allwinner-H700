@@ -42,6 +42,8 @@ jobs:
         run: bash tests/test-settings.sh
       - name: Desk tests (Menu + Vol brightness, hotkeys as player)
         run: bash tests/test-brightness.sh
+      - name: "Desk tests (owner access: physical volume keys only)"
+        run: bash tests/test-owner-presence.sh
 
   # Kernel + bootloader desk checks: pinned Linux with our patches, the base layer by reference and the
   # board DTs (schema-checked, W=1, checkpatch), the kernel config checks (fragment holds, boot path built in,

@@ -93,9 +93,10 @@ and grows the root partition to the card.
   warning, asks you to type `I UNDERSTAND`, and sets it once. After that, `sudo` in Terminal gives full control,
   including the power to break the system (maintainer, 2026-12-14: "no kid gloves"). Ports and card scripts
   run as `player` too, but they can't use `sudo` unless you type the password for them. Change it with `passwd`.
-  The only rule that needs no password is the helper's own first-set run, which refuses once a password
-  exists or when there is no terminal. Until then, any program running as `player` could run that helper,
-  so set the password early. Lost password: `sudo passwd player` as `redux`, or reflash the card.
+  The only rule that needs no password is the helper's own first-set run. It refuses once a password
+  exists, without a terminal, and until both volume keys are held for 2 s on the handheld itself
+  (`reduxos-presence` reads the key state of the built-in `gpio-keys-volume`, never a uinput, USB or Bluetooth
+  device), so a port can't set the password and take root. Lost password: `sudo passwd player` as `redux`, or reflash the card.
 - `redux` is the admin account (sudo, key-only). To use it, put your SSH **public** key(s) in
   `reduxos/authorized_keys` on the card's FAT `BOOT` partition before the first boot. First boot installs them
   for `redux`, turns SSH on (key-only; no password login for anyone, root included) and deletes the file
