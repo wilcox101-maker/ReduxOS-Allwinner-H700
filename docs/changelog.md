@@ -7,6 +7,13 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Deep sleep (opt-in), 2026-12-14
+- The bootloader's TF-A now offers PSCI `SYSTEM_SUSPEND`: Kailash R S's H616 patch (via ROCKNIX `fca6ac51`, BSD-3-Clause)
+  ported to TF-A v2.14, and the SRAM suspend stub (`h700-suspend-stub` `712653d`, GPL-2.0-or-later) built for LPDDR4 and
+  LPDDR3. Kernel: ROCKNIX 0161 (display clocks off in sleep) and 0162 (LCD pads off, as stock's `lcd0_suspend`), rebased
+  onto our display layer. `system.suspendmode=deep` turns it on; the default stays s2idle until bench rows D1-D5 in
+  [hardware/sleep.md](hardware/sleep.md) pass. Desk only: built and checked here, not run on a device.
+
 ## Morrowind's Python, 2026-12-13
 - The Morrowind (openmw) port needs no `python_3.11` runtime on ReduxOS: its script mounts PortMaster's
   `python_3.11.squashfs` only when the system `python3` is older than 3.9, and ReduxOS has Ubuntu's 3.12. Checked by

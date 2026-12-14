@@ -1,0 +1,27 @@
+From: ReduxOS <noreply@localhost>
+Subject: [PATCH] compat: build against U-Boot v2026.10's DRAM helpers
+
+U-Boot v2026.10's mctl_calc_size() (arch/arm/mach-sunxi/dram_dw_helpers.c) calls mctl_check_memory() (in
+dram_helpers.c, which the stub does not build) and printf(). Give the stub a no-write mctl_check_memory() and a
+silent printf(): the stub uses the size only for its second save address (size / 2) and to report it.
+---
+diff --git a/compat/stub_compat.h b/compat/stub_compat.h
+index fbd5eaf..943afc3 100644
+--- a/compat/stub_compat.h
++++ b/compat/stub_compat.h
+@@ -38,6 +38,15 @@ u64 stub_deadline(unsigned long timeout_us);
+ bool stub_expired(u64 deadline, unsigned long reg);
+ #define panic(...)		stub_panic()
+ 
++/*
++ * U-Boot v2026.10 mctl_calc_size() (dram_dw_helpers.c; not in ROCKNIX's v2026.01) probes the top quarter of DRAM with
++ * mctl_check_memory() to cap non-power-of-2 parts (1.5/3 GiB) and printf()s on failure. The stub uses the size
++ * only to pick the address of its second save area (size / 2, inside the real DRAM either way) and to report it,
++ * so it never writes live DRAM for that probe: every address counts as present and nothing is printed.
++ */
++static inline bool mctl_check_memory(unsigned long addr) { (void)addr; return true; }
++#define printf(...)		do { } while (0)
++
+ /* Set by the stub: the DRAM driver runs on the resume path. */
+ extern bool sunxi_dram_resume;
+ #endif /* __ASSEMBLY__ */

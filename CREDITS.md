@@ -24,6 +24,11 @@ original `From:` author line as well.
 | Menu-first session: the frontend writes a launch request and exits, a shell loop runs it and restarts the frontend, with a crash-loop guard (pattern only, no code taken) | [muOS](https://github.com/MustardOS/internal) `script/mux/frontend.sh` (main, read 2026-12-13) and [ROCKNIX](https://github.com/ROCKNIX/distribution) `emustation.service` (`Restart=always`; next, read 2026-12-13) | MustardOS contributors; ROCKNIX contributors | pattern only | `image/rootfs/etc/reduxos-skel-player/.bash_profile`, `docs/launch-contract.md` §3 |
 | SDL2 KMSDRM backend for the menu on the console (no desktop) | [libsdl-org/SDL](https://github.com/libsdl-org/SDL) 2.30 `src/video/kmsdrm/` via Ubuntu `libsdl2-2.0-0` | SDL contributors | zlib | `tools/build-redux-menu.sh` |
 
+## Bootloader
+| What | Taken from | Author | Licence | Here |
+|---|---|---|---|---|
+| Deep sleep: PSCI `SYSTEM_SUSPEND` for the H616 in TF-A, and the SRAM suspend stub it runs (DRAM self-refresh, clock gating, DRAM re-init) | [ROCKNIX](https://github.com/ROCKNIX/distribution) [`fca6ac51`](https://github.com/ROCKNIX/distribution/commit/fca6ac51401f38fda29651ee00ac01523736b587) `packages/tools/atf/patches/H700/001-allwinner-h616-psci-system-suspend.patch`; stub [MagnominusGit/h700-suspend-stub](https://github.com/MagnominusGit/h700-suspend-stub) `712653d` | Kailash R S (kailashrs) | TF-A patch BSD-3-Clause; stub GPL-2.0-or-later | `uboot/tfa-patches/0001-*` (copied, note added), `0002-*` (ReduxOS port to TF-A v2.14), `uboot/stub-patches/`, `uboot/build-uboot.sh` |
+
 ## Emulator cores (2026-12-13)
 Each core's own authors and licence are in [`PROVENANCE.md`](PROVENANCE.md) and ship in `/usr/share/doc/reduxos-cores/<core>/`.
 These rows credit the build recipes and choices taken from other distributions.

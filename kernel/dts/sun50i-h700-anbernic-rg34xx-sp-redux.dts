@@ -294,8 +294,8 @@
  * sdio.c rtw_sdio_suspend), which the host grants only with this property (drivers/mmc/core/host.c
  * mmc_of_parse); without it the driver returns -EINVAL and the whole suspend aborts (bench 4, B4-9).
  * The stock DT sets it on this controller, as do upstream boards with the same chip
- * (rk3566-anbernic-rgxx3.dtsi). Suspend here is s2idle (TF-A H616 has no SYSTEM_SUSPEND), so the
- * PMIC rails stay on anyway. No wakeup-source: Wi-Fi wake (WoWLAN) is not used.
+ * (rk3566-anbernic-rgxx3.dtsi). Suspend is s2idle by default; deep sleep (TF-A SYSTEM_SUSPEND and the
+ * suspend stub, docs/hardware/sleep.md) leaves the AXP717 alone, so the PMIC rails stay on in both. No wakeup-source: Wi-Fi wake (WoWLAN) is not used.
  * Source: docs/hardware/rtl8821cs.md, Solutions S2. Desk only.
  */
 &mmc1 {

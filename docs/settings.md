@@ -10,7 +10,7 @@ the player (`redux-brightness`, ALSA state).
 | `system.cpugovernor` | any of `scaling_available_governors` | kernel default (schedutil) | every cpufreq policy |
 | `system.turbo` | `on`, `off` | `off` | `cpufreq/boost` (the 1512 MHz OPP) |
 | `system.gpumaxfreq` | any of the GPU's devfreq `available_frequencies` (Hz) | highest (648 MHz) | GPU `max_freq` |
-| `system.suspendmode` | `s2idle`, `off` | `s2idle` | `/run/systemd/sleep.conf.d/60-reduxos.conf` |
+| `system.suspendmode` | `s2idle`, `deep` (only when the kernel lists it), `off` | `s2idle` | `/sys/power/mem_sleep`; `off` also `/run/systemd/sleep.conf.d/60-reduxos.conf`. Deep sleep: [hardware/sleep.md](hardware/sleep.md) |
 | `system.timezone` | a zone under `/usr/share/zoneinfo` | left as it is (UTC) | `/etc/localtime`, `/etc/timezone` |
 
 No key changes a voltage: governors, turbo and the GPU cap pick among the device tree's operating points.
