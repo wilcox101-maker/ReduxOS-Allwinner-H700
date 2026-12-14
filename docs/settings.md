@@ -9,11 +9,24 @@ the player (`redux-brightness`, ALSA state).
 |---|---|---|---|
 | `system.cpugovernor` | any of `scaling_available_governors` | kernel default (schedutil) | every cpufreq policy |
 | `system.turbo` | `on`, `off` | `off` | `cpufreq/boost` (the 1512 MHz OPP) |
+| `system.threads` | `1` … number of cores | all | `cpuN/online` (cpu0 always on) |
 | `system.gpumaxfreq` | any of the GPU's devfreq `available_frequencies` (Hz) | highest (648 MHz) | GPU `max_freq` |
 | `system.suspendmode` | `s2idle`, `off` | `s2idle` | `/run/systemd/sleep.conf.d/60-reduxos.conf` |
+| `wifi.enabled` | `on`, `off` | `on` | soft block of every `wlan` rfkill switch |
+| `bluetooth.enabled` | `on`, `off` | `on` | soft block of every `bluetooth` rfkill switch |
+| `led.mode` | `auto`, `green`, `red`, `off` | `auto` (stock: green, red on battery at or below `led.lowbattery`) | power LED (`reduxos-led`) |
+| `led.lowbattery` | `4`, `10`, `15`, `20`, `25`, `off` (%) | `4` (stock) | when `auto` turns red |
+| `led.sleep` | `on`, `off` | `on` (keeps its colour in sleep) | systemd-sleep hook darkens the LED with `off` |
 | `system.timezone` | a zone under `/usr/share/zoneinfo` | left as it is (UTC) | `/etc/localtime`, `/etc/timezone` |
 
-No key changes a voltage: governors, turbo and the GPU cap pick among the device tree's operating points.
+The radio keys are applied again whenever a switch appears (`70-reduxos-rfkill.rules`), since `hci0` exists only after
+`reduxos-bt-start`. The LED keys are read by `reduxos-led` every 0.5 s, so they need no apply step
+([hardware/axp717-pmic.md](hardware/axp717-pmic.md) Solutions 8 has the stock rules). No key changes a voltage: governors, turbo and the GPU cap pick among the device tree's operating points.
+
+## Quit hotkey
+Hold **L1 + Select + Start** (ROCKNIX's default) to end the game, port or app that `redux-run` started and return to
+the menu: `redux-stop` sends SIGTERM to everything under `redux-run`, then SIGKILL after 5 s. RetroArch keeps its own
+menu and hotkeys; this one also reaches standalone runners and ports.
 
 ## From a shell (admin)
 `sudo reduxos-settings set system.turbo on`, `get KEY`, `unset KEY` (back to the default), `list`, `choices KEY`.

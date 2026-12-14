@@ -16,6 +16,7 @@
  *  5. Speaker amplifier delay 100 ms, as the vendor sets it (needs kernel/patches/0002; without it
  *     the property is ignored and mainline's 700 ms applies).
  *  6. Stick-click buttons L3/R3 on PE8/PE9 (same pins as upstream RG35XX-H).
+ *  7. The status LED on PI11 is red, not green (end of file).
  * What it deliberately does NOT add:
  *  - Display/panel nodes: the panel must come from the display patch set AND a panel identified
  *    at boot (u-boot DT selection). Never guess a panel.
@@ -300,4 +301,16 @@
  */
 &mmc1 {
 	keep-power-in-suspend;
+};
+
+/*
+ * Status LED colour. The power LED is one two-colour part: green on PI12, red on PI11. Upstream names
+ * PI11 green:status; it is red. Stock: the vendor DT's battery node has work_led = PI12 and
+ * low_pwr_led = PI11 (reference/stock-202505/board.dts in the Redux repo), and on the owner's stock
+ * unit `lowpwr_led` 1 lit the LED red [V] (Redux note 2026-11-17-owner-hw-result-2917a5c.md #6).
+ * Same fix as ROCKNIX devices/H700/patches/linux/0901-dts-rg35xx-2024-fix-led-1-color.patch
+ * (Philippe Simons, GPL-2.0), written here as an override. userspace: /usr/local/sbin/reduxos-led.
+ */
+&{/leds/led-1} {
+	color = <LED_COLOR_ID_RED>;
 };
