@@ -40,6 +40,8 @@ jobs:
         run: bash tests/test-bt-start.sh
       - name: Desk tests (device settings store, applied at boot)
         run: bash tests/test-settings.sh
+      - name: Desk tests (quit hotkey, redux-stop)
+        run: bash tests/test-redux-stop.sh
       - name: Desk tests (Menu + Vol brightness, hotkeys as player)
         run: bash tests/test-brightness.sh
 
