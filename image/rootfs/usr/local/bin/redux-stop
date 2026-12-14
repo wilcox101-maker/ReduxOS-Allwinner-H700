@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# redux-stop: the quit hotkey (L1 + Select + Start, reduxos-quit.conf). Ends the game, port or app that redux-run
+# started, so the player is back in the Redux menu: SIGTERM to every process under redux-run, then SIGKILL to
+# whatever is still there 5 s later. redux-run itself is left to log the exit and return to the menu loop.
+# Same behaviour as ROCKNIX's quit hotkey (sysutils/system-utils/sources/scripts/input_sense execute_kill:
+# BTN_TL + BTN_SELECT + BTN_START, SIGTERM then SIGKILL after 5 s; GPL-2.0, JELOS/ROCKNIX), reimplemented.
+# Runs as player (triggerhappy) and can only signal the player's own processes. Nothing runs = nothing happens.
+# Environment (tests only): REDUX_RUN_PIDFILE, REDUX_STOP_GRACE (seconds), REDUX_PROC (proc root).
+set -u
+PROC=${REDUX_PROC:-/proc}
+pidf=${REDUX_RUN_PIDFILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/redux-run.pid}
+GRACE=${REDUX_STOP_GRACE:-5}
+
+root=$(head -c 16 "$pidf" 2>/dev/null | tr -cd '0-9')
+[ -n "$root" ] && [ -d "$PROC/$root" ] || exit 0
+# Only a redux-run shell: a stale pid file may name an unrelated process by now.
+grep -q 'redux-run' "$PROC/$root/cmdline" 2>/dev/null || exit 0
+
+# Parent links from /proc/<pid>/status (PPid:), which every kernel has (the task/*/children file needs
+# CONFIG_PROC_CHILDREN). One snapshot, then walk down from redux-run.
+tree=$(for s in "$PROC"/[0-9]*/status; do
+	awk '/^Pid:/{p=$2} /^PPid:/{print $2, p; exit}' "$s" 2>/dev/null
+done)
+kids() { for c in $(printf '%s\n' "$tree" | awk -v p="$1" '$1 == p {print $2}'); do echo "$c"; kids "$c"; done; }
+all=$(kids "$root")
+[ -n "$all" ] || exit 0
+kill -TERM $all 2>/dev/null
+i=0
+while [ "$i" -lt "$GRACE" ]; do
+	left=; for c in $all; do [ -d "$PROC/$c" ] && left="$left $c"; done
+	[ -n "$left" ] || exit 0
+	sleep 1; i=$((i + 1))
+done
+left=; for c in $all; do [ -d "$PROC/$c" ] && left="$left $c"; done
+[ -n "$left" ] && kill -KILL $left 2>/dev/null
+exit 0

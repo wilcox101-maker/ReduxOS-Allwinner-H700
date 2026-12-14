@@ -9,11 +9,20 @@ the player (`redux-brightness`, ALSA state).
 |---|---|---|---|
 | `system.cpugovernor` | any of `scaling_available_governors` | kernel default (schedutil) | every cpufreq policy |
 | `system.turbo` | `on`, `off` | `off` | `cpufreq/boost` (the 1512 MHz OPP) |
+| `system.threads` | `1` … number of cores | all | `cpuN/online` (cpu0 always on) |
 | `system.gpumaxfreq` | any of the GPU's devfreq `available_frequencies` (Hz) | highest (648 MHz) | GPU `max_freq` |
 | `system.suspendmode` | `s2idle`, `deep` (only when the kernel lists it), `off` | `s2idle` | `/sys/power/mem_sleep`; `off` also `/run/systemd/sleep.conf.d/60-reduxos.conf`. Deep sleep: [hardware/sleep.md](hardware/sleep.md) |
+| `wifi.enabled` | `on`, `off` | `on` | soft block of every `wlan` rfkill switch |
+| `bluetooth.enabled` | `on`, `off` | `on` | soft block of every `bluetooth` rfkill switch |
 | `system.timezone` | a zone under `/usr/share/zoneinfo` | left as it is (UTC) | `/etc/localtime`, `/etc/timezone` |
 
-No key changes a voltage: governors, turbo and the GPU cap pick among the device tree's operating points.
+The radio keys are applied again whenever a switch appears (`70-reduxos-rfkill.rules`), since `hci0` exists only after
+`reduxos-bt-start`. No key changes a voltage: governors, turbo and the GPU cap pick among the device tree's operating points.
+
+## Quit hotkey
+Hold **L1 + Select + Start** (ROCKNIX's default) to end the game, port or app that `redux-run` started and return to
+the menu: `redux-stop` sends SIGTERM to everything under `redux-run`, then SIGKILL after 5 s. RetroArch keeps its own
+menu and hotkeys; this one also reaches standalone runners and ports.
 
 ## From a shell (admin)
 `sudo reduxos-settings set system.turbo on`, `get KEY`, `unset KEY` (back to the default), `list`, `choices KEY`.
