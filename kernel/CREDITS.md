@@ -15,7 +15,6 @@ RG34XX-SP under ReduxOS yet.
 | `patches/0011-clk-sunxi-ng-h616-Gate-the-PLLs-...` | 0165 | Arun Iyengar | H616 PLLs gated with their output-enable bit |
 | `patches/0012-clk-sunxi-ng-h616-Register-GPU-PLL-...` | 0166 | Arun Iyengar | H616 GPU PLL notifier order |
 | `patches/0013-mmc-sunxi-mmc-Mask-DATA0-...` | 0158 | Jacob Cook (ROCKNIX's patch notes Claude assisted) | The H616 "eMMC" controller drives TF2 here; it left DATA0 unmasked during clock updates, so a busy card made the update time out (`update clk timeout`, seen on mmc2 at bench 5) and the card dropped |
-| `patches/0018-ASoC-sun4i-codec-gate-the-H616-codec-clocks-...` | 0163 (read at `0cecc51`) | Kailash (kailashrs/H700_rocknix_enhancement `c2dcab6bb`; ROCKNIX's patch notes Claude assisted) | The codec had no PM ops: its bus and module clocks and PLL_AUDIO0 ran through sleep. Suspend part only: 0163's switched `cldo1` amplifier supply is left out, because stock enables that rail once and never switches it ([audio.md](../docs/hardware/audio.md)) |
 | `dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts`: `regulator-always-on` on `vcc-tf2` | 0159 | Jacob Cook | TF2 card back-powered through its I/O pins in suspend. With 0158 it keeps TF2 alive across suspend (devusb/nixos-handheld dropped its TF2 rebind-on-resume workaround on the strength of the pair). Ported to our own `vcc-tf2` node (ROCKNIX's patch targets the RG35XX-2024 tree) |
 
 **USB OTG DT, not taken yet.** ROCKNIX's 0152 turns on OTG for the RG35XX-2024 family with VBUS on PI16 and ID
@@ -24,5 +23,5 @@ detect on PI4. The RG34XX-SP vendor DT (`usbc0`) matches PI16 for VBUS but has *
 be copied as is. The OTG DT needs that check first.
 
 **Not ported yet** (they depend on ROCKNIX's display/HDMI series 0002 and its RG35XX-2024 DT changes, which don't
-apply to our display layer): 0161, 0162 (display pipeline and LCD pads across suspend), 0204 (HDMI audio). 0163's amplifier-supply half is
-left out on purpose (row above).
+apply to our display layer): 0161, 0162 (display pipeline and LCD pads across suspend), 0163 (codec suspend and
+amplifier supply), 0204 (HDMI audio).
