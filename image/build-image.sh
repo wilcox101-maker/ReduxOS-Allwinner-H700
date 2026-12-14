@@ -29,6 +29,7 @@
 #   PORTMASTER_ZIP=<zip>  pinned PortMaster release                  (tools/fetch-portmaster.sh)
 #   DRASTIC_TGZ=<tgz>     DraStic NDS emulator, closed source           (tools/fetch-drastic.sh)
 #   OPENBOR_DEB=<deb>     OpenBOR engine for .pak games (BSD-3)       (tools/build-openbor.sh)
+#   RA_ASSETS_DEB=<deb>   RetroArch GLSL shaders + overlays            (tools/build-ra-assets.sh)
 # Other: OUT (default ./out), DEVICE (default rg34xxsp), MIRROR, SOURCE_DATE_EPOCH, BOOT_MB.
 #   BENCH=1  bench build for the maintainer's test units only: UART autologin as redux, Wi-Fi + SSH key
 #            imported from BOOT/reduxos on every boot (image/bench/). Never a release image.
@@ -100,7 +101,7 @@ ROOT="root=PARTUUID=$(printf '%08x' $((DISK_SIG)))-02"
 log() { printf '== %s\n' "$*"; }
 
 # Injected components: fail early on a bad path rather than deep inside mmdebstrap.
-for v in RETROARCH_DEB OSK_POINTER PORTMASTER_ZIP DRASTIC_TGZ REDUX_MENU_DEB OPENBOR_DEB; do
+for v in RETROARCH_DEB OSK_POINTER PORTMASTER_ZIP DRASTIC_TGZ REDUX_MENU_DEB OPENBOR_DEB RA_ASSETS_DEB; do
 	p=${!v:-}; [ -z "$p" ] || [ -f "$p" ] || { echo "$v not found: $p" >&2; exit 2; }
 	[ -z "$p" ] || printf -v "$v" '%s' "$(readlink -f "$p")"
 done
@@ -149,6 +150,8 @@ if [ -n "${REDUX_MENU_DEB:-}" ]; then
 fi
 # OpenBOR: the source-built engine .deb, same local apt source (its library Depends come from noble)
 if [ -n "${OPENBOR_DEB:-}" ]; then cp "$OPENBOR_DEB" "$L/"; PKGS="$PKGS,reduxos-openbor"; fi
+# RetroArch shaders and overlays (asset-only, Architecture: all)
+if [ -n "${RA_ASSETS_DEB:-}" ]; then cp "$RA_ASSETS_DEB" "$L/"; PKGS="$PKGS,reduxos-ra-assets"; fi
 if ls "$L"/*.deb >/dev/null 2>&1; then
 	(cd "$L" && dpkg-scanpackages --multiversion . /dev/null > Packages 2>/dev/null)
 	LOCAL_SRC=("deb [trusted=yes] copy://$L ./")
@@ -199,7 +202,7 @@ ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.servic
 	reduxos-games-card-guard.service reduxos-games-card-repair.path \
 	reduxos-poweroff-request.path reduxos-reboot-request.path \
 	reduxos-panel-install.service reduxos-optional-apps.service reduxos-bt-start.service seatd.service udevmon.service \
-	reduxos-settings.service reduxos-settings-request.path
+	reduxos-settings.service reduxos-settings-request.path reduxos-led.service
 # SSH is off until the owner provisions a key (h700-firstboot); no fetches of motd.ubuntu.com
 ch systemctl disable ssh.service ssh.socket 2>/dev/null || true
 ch systemctl disable motd-news.timer e2scrub_all.timer e2scrub_reap.service 2>/dev/null || true
@@ -265,7 +268,7 @@ mkdir -p "$IMG_OUT/tmp/boot" && cp -a "$R/boot/." "$IMG_OUT/tmp/boot/" && umount
 EOS
 chmod 0755 "$CUSTOMIZE"
 export IMG_BENCH="${BENCH:-0}" IMG_HERE="$HERE" IMG_ROOT="$ROOT" IMG_DEVICE="$DEVICE" IMG_OUT="$OUT"
-export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}" DRASTIC_TGZ="${DRASTIC_TGZ:-}" OPENBOR_DEB="${OPENBOR_DEB:-}"
+export KERNEL_DEB="${KERNEL_DEB:-}" OSK_POINTER="${OSK_POINTER:-}" CORES_DIR="${CORES_DIR:-}" PORTMASTER_ZIP="${PORTMASTER_ZIP:-}" DRASTIC_TGZ="${DRASTIC_TGZ:-}" OPENBOR_DEB="${OPENBOR_DEB:-}" RA_ASSETS_DEB="${RA_ASSETS_DEB:-}"
 
 log "1. rootfs ($SUITE, $(echo "$PKGS" | tr , '\n' | wc -l) packages requested, kernel: $KMODE, device: $DEVICE)"
 # man pages are excluded, but openjdk's postinst registers java.1.gz with update-alternatives, which needs

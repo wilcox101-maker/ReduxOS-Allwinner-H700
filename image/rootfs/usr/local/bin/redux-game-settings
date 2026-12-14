@@ -1,0 +1,120 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# redux-game-settings: per-game, per-system and global RetroArch picks (shader, overlay, aspect ratio, smoothing) for
+# games started with redux-run. The player's own store, ~/.config/reduxos/game-settings.cfg, one KEY=VALUE per line:
+#   global.shader=crt/crt-pi.glslp          every system
+#   GBA.shader=handheld/lcd3x.glslp          one system (the systems.tsv folder name)
+#   GBA["Game One.gba"].shader=off           one game (file name on the card); the narrowest scope wins
+# Same scopes as ROCKNIX's system.cfg game settings (packages/rocknix/sources/scripts/setsettings.sh: global.*,
+# <system>.*, <system>["<rom>"].*; GPL-2.0, JELOS/ROCKNIX), reimplemented for RetroArch's own options.
+# Names and values:
+#   shader   off | a .glslp preset under the shader folder (reduxos-ra-assets; RetroArch --set-shader)
+#   overlay  off | a .cfg overlay under the overlay folder (input_overlay)
+#   ratio    core | 4:3 | 16:9 | 3:2 | 8:7 | square | full (aspect_ratio_index, RetroArch 1.22 gfx/video_defines.h)
+#   smooth   on | off (video_smooth)
+# Not set anywhere: RetroArch's own setting (retroarch.cfg, or an override saved from RetroArch's menu) stands.
+#   redux-game-settings get KEY | set KEY VALUE | unset KEY | list | choices NAME
+#   redux-game-settings appendconfig SYSTEM FILE OUT   write OUT (for retroarch --appendconfig); print the shader path
+#                                                      to pass to --set-shader, if one is set
+# Runs as the player; nothing here needs root. Environment (tests): REDUX_GAME_SETTINGS, REDUX_SHADERS, REDUX_OVERLAYS.
+set -u
+CFG=${REDUX_GAME_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/reduxos/game-settings.cfg}
+SHADERS=${REDUX_SHADERS:-/usr/share/libretro/shaders/shaders_glsl}
+OVERLAYS=${REDUX_OVERLAYS:-/usr/share/libretro/overlays}
+NAMES="shader overlay ratio smooth"
+
+say() { echo "redux-game-settings: $*" >&2; }
+
+ok_scope() {   # global | SYSTEM | SYSTEM["file"]
+	local s=$1
+	[ "$s" = global ] && return 0
+	if [[ "$s" =~ ^([A-Za-z0-9_+-]+)\[\"([^\"=/]+)\"\]$ ]]; then return 0; fi
+	[[ "$s" =~ ^[A-Za-z0-9_+-]+$ ]]
+}
+split_key() {  # KEY -> scope name (globals); 1 if bad
+	local k=$1
+	name=${k##*.}; scope=${k%.*}
+	[ "$scope" != "$k" ] || return 1
+	case " $NAMES " in *" $name "*) ;; *) return 1 ;; esac
+	ok_scope "$scope"
+}
+under() {      # $1 dir, $2 relative path, $3 extension: 0 if it names a file inside the dir
+	local d=$1 r=$2
+	case "$r" in ''|/*|*..*|*$'\n'*|*\"*) return 1 ;; esac
+	[ "${r##*.}" = "$3" ] || return 1
+	local f; f=$(readlink -f -- "$d/$r" 2>/dev/null) || return 1
+	local base; base=$(readlink -f -- "$d") || return 1
+	case "$f" in "$base"/*) [ -f "$f" ] ;; *) return 1 ;; esac
+}
+check() {      # name value
+	case "$1" in
+		shader)  [ "$2" = off ] || under "$SHADERS" "$2" glslp ;;
+		overlay) [ "$2" = off ] || under "$OVERLAYS" "$2" cfg ;;
+		ratio)   case "$2" in core|4:3|16:9|3:2|8:7|square|full) return 0 ;; esac; return 1 ;;
+		smooth)  case "$2" in on|off) return 0 ;; esac; return 1 ;;
+		*) return 1 ;;
+	esac
+}
+get() {        # exact key; last line wins
+	[ -r "$CFG" ] || return 0
+	local line v=
+	while IFS= read -r line; do [ "${line%%=*}" = "$1" ] && v=${line#*=}; done < "$CFG"
+	printf '%s' "$v"
+}
+store() {      # key value ("" removes)
+	mkdir -p "$(dirname "$CFG")"
+	local t=$CFG.tmp.$$ line
+	{ if [ -r "$CFG" ]; then while IFS= read -r line; do [ "${line%%=*}" = "$1" ] || printf '%s\n' "$line"; done < "$CFG"; fi
+	  if [ -n "$2" ]; then printf '%s=%s\n' "$1" "$2"; fi; } > "$t" && mv -f "$t" "$CFG"
+}
+resolve() {    # system file name -> value (narrowest scope that is set and still valid)
+	local v k
+	for k in "$1[\"$2\"].$3" "$1.$3" "global.$3"; do
+		v=$(get "$k"); [ -n "$v" ] || continue
+		if check "$3" "$v"; then printf '%s' "$v"; return 0; fi
+		say "ignoring bad $k=$v"
+	done
+}
+choices() {
+	case "$1" in
+		shader)  echo off; (cd "$SHADERS" 2>/dev/null && find . -name '*.glslp' -type f | sed 's|^\./||' | LC_ALL=C sort) ;;
+		overlay) echo off; (cd "$OVERLAYS" 2>/dev/null && find . -name '*.cfg' -type f | sed 's|^\./||' | LC_ALL=C sort) ;;
+		ratio)   printf '%s\n' core 4:3 16:9 3:2 8:7 square full ;;
+		smooth)  printf '%s\n' off on ;;
+		*) return 2 ;;
+	esac
+}
+appendconfig() {   # system file out
+	local f=${2##*/} v shader=
+	: > "$3" || return 1
+	v=$(resolve "$1" "$f" shader)
+	if [ "$v" = off ]; then echo 'video_shader_enable = "false"' >> "$3"
+	elif [ -n "$v" ]; then echo 'video_shader_enable = "true"' >> "$3"; shader=$SHADERS/$v; fi
+	v=$(resolve "$1" "$f" overlay)
+	if [ "$v" = off ]; then echo 'input_overlay_enable = "false"' >> "$3"
+	elif [ -n "$v" ]; then printf 'input_overlay_enable = "true"\ninput_overlay = "%s"\n' "$OVERLAYS/$v" >> "$3"; fi
+	v=$(resolve "$1" "$f" ratio)
+	case "$v" in
+		4:3) i=0 ;; 16:9) i=1 ;; 3:2) i=7 ;; 8:7) i=15 ;; square) i=21 ;; core) i=22 ;; full) i=24 ;; *) i= ;;
+	esac
+	[ -n "$i" ] && printf 'aspect_ratio_index = "%s"\n' "$i" >> "$3"
+	v=$(resolve "$1" "$f" smooth)
+	[ "$v" = on ] && echo 'video_smooth = "true"' >> "$3"
+	[ "$v" = off ] && echo 'video_smooth = "false"' >> "$3"
+	[ -n "$shader" ] && printf '%s\n' "$shader"
+	return 0
+}
+
+case "${1:-}" in
+	get)    split_key "${2:-}" || { say "bad key ${2:-}"; exit 2; }; get "$2"; echo ;;
+	set)    split_key "${2:-}" || { say "bad key ${2:-}"; exit 2; }
+	        check "$name" "${3:-}" || { say "refused: $2=${3:-}"; exit 2; }
+	        store "$2" "$3" ;;
+	unset)  split_key "${2:-}" || { say "bad key ${2:-}"; exit 2; }; store "$2" "" ;;
+	list)   [ -r "$CFG" ] && cat "$CFG"; exit 0 ;;
+	choices) choices "${2:-}" || { say "unknown name ${2:-}"; exit 2; } ;;
+	appendconfig) [ $# -eq 4 ] || { say "usage: appendconfig SYSTEM FILE OUT"; exit 2; }
+	        ok_scope "$2" && [ "$2" != global ] && [[ "$2" != *\[* ]] || { say "bad system $2"; exit 2; }
+	        appendconfig "$2" "$3" "$4" ;;
+	*)      echo "usage: redux-game-settings get KEY | set KEY VALUE | unset KEY | list | choices NAME | appendconfig SYSTEM FILE OUT" >&2; exit 2 ;;
+esac

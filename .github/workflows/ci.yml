@@ -24,6 +24,8 @@ jobs:
         run: bash tests/test-optional-apps.sh
       - name: Desk tests (launch contract, redux-run)
         run: bash tests/test-redux-run.sh
+      - name: "Desk tests (game settings: shaders, overlays, ratio)"
+        run: bash tests/test-game-settings.sh
       - name: Desk tests (core list vs systems.tsv)
         run: bash tests/test-image-cores.sh
       - name: Desk tests (player session, menu-first)
@@ -40,6 +42,10 @@ jobs:
         run: bash tests/test-bt-start.sh
       - name: Desk tests (device settings store, applied at boot)
         run: bash tests/test-settings.sh
+      - name: Desk tests (power LED, low-battery red)
+        run: bash tests/test-led.sh
+      - name: Desk tests (quit hotkey, redux-stop)
+        run: bash tests/test-redux-stop.sh
       - name: Desk tests (Menu + Vol brightness, hotkeys as player)
         run: bash tests/test-brightness.sh
 
@@ -122,6 +128,15 @@ jobs:
       - name: Build OpenBOR (pinned upstream, SDL2)
         if: steps.obcache.outputs.cache-hit != 'true'
         run: ./tools/build-openbor.sh "$ART/openbor" "$RUNNER_TEMP/openbor"
+      - name: Restore RetroArch shaders + overlays package
+        id: racache2
+        uses: actions/cache@v4
+        with:
+          path: artifacts/ra-assets
+          key: ra-assets-${{ hashFiles('tools/build-ra-assets.sh', 'tools/ra-assets-select.py') }}
+      - name: Build RetroArch shaders + overlays package (pinned upstream)
+        if: steps.racache2.outputs.cache-hit != 'true'
+        run: ./tools/build-ra-assets.sh "$ART/ra-assets" "$RUNNER_TEMP/ra-assets"
       - name: Build launcher core, OSK pointer, Redux menu; fetch PortMaster
         run: |
           ./tools/build-redux-exec-core.sh "$ART/cores"
@@ -138,7 +153,8 @@ jobs:
             RETROARCH_DEB="$deb" CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
             REDUX_MENU_DEB="$(ls "$ART"/menu/reduxos-menu_*_arm64.deb)" \
             PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" \
-            OPENBOR_DEB="$(ls "$ART"/openbor/reduxos-openbor_*_arm64.deb)" ./image/build-image.sh --ci
+            OPENBOR_DEB="$(ls "$ART"/openbor/reduxos-openbor_*_arm64.deb)" \
+            RA_ASSETS_DEB="$(ls "$ART"/ra-assets/reduxos-ra-assets_*_all.deb)" ./image/build-image.sh --ci
 
       - name: Hardening + licence checks
         run: |
