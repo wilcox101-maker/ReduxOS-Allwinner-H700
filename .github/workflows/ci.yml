@@ -24,7 +24,7 @@ jobs:
         run: bash tests/test-optional-apps.sh
       - name: Desk tests (launch contract, redux-run)
         run: bash tests/test-redux-run.sh
-      - name: Desk tests (game settings: shaders, overlays, ratio)
+      - name: "Desk tests (game settings: shaders, overlays, ratio)"
         run: bash tests/test-game-settings.sh
       - name: Desk tests (core list vs systems.tsv)
         run: bash tests/test-image-cores.sh
