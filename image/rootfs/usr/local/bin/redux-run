@@ -89,5 +89,8 @@ if [ $check = 1 ]; then printf '%q ' "${cmd[@]}"; echo; exit 0; fi
 
 log="$HOME/redux-run.log"
 echo "== $(date -Is) $system $p" >> "$log"
+# The quit hotkey (redux-stop, L1 + Select + Start) ends what this run started: it finds this shell by its pid file.
+pidf="${REDUX_RUN_PIDFILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/redux-run.pid}"
+echo $$ > "$pidf" 2>/dev/null || pidf=
 "${cmd[@]}" >> "$log" 2>&1
-rc=$?; echo "== exit $rc" >> "$log"; exit $rc
+rc=$?; [ -n "$pidf" ] && rm -f "$pidf"; echo "== exit $rc" >> "$log"; exit $rc
