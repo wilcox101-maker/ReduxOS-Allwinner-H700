@@ -88,7 +88,15 @@ No credential ships in the image: root, `player` and `redux` all have locked pas
 installed, and SSH is **off**. On first boot each unit generates its own SSH host keys and `/etc/machine-id`
 and grows the root partition to the card.
 
-- `player` (unprivileged, no sudo) is logged in on the console and runs RetroArch.
+- `player` is the owner, logged in on the console; it runs the Redux menu, games and ports. It is in `sudo`
+  with a password, and that password ships locked. **Settings > Owner Access** (`reduxos-owner-password`) shows a
+  warning, asks you to type `I UNDERSTAND`, and sets it once. After that, `sudo` in Terminal gives full control,
+  including the power to break the system (maintainer, 2026-12-14: "no kid gloves"). Ports and card scripts
+  run as `player` too, but they can't use `sudo` unless you type the password for them. Change it with `passwd`.
+  The only rule that needs no password is the helper's own first-set run. It refuses once a password
+  exists, without a terminal, and until both volume keys are held for 2 s on the handheld itself
+  (`reduxos-presence` reads the key state of the built-in `gpio-keys-volume`, never a uinput, USB or Bluetooth
+  device), so a port can't set the password and take root. Lost password: `sudo passwd player` as `redux`, or reflash the card.
 - `redux` is the admin account (sudo, key-only). To use it, put your SSH **public** key(s) in
   `reduxos/authorized_keys` on the card's FAT `BOOT` partition before the first boot. First boot installs them
   for `redux`, turns SSH on (key-only; no password login for anyone, root included) and deletes the file

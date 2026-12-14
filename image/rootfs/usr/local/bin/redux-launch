@@ -9,6 +9,7 @@ p=$(readlink -f -- "${1:-}") || { echo "redux-launch: bad path" >&2; exit 2; }
 case "$p" in
   /roms/PORTS/*|/roms/APPS/*|/opt/tools/PortMaster/*) ;;
   /usr/share/reduxos/card-apps/*) ;;   # R39: games-card status/repair entries (root-owned, read-only)
+  /usr/share/reduxos/tools/*) ;;       # Redux menu Settings tools (root-owned, read-only; redux-kbapp)
   *) echo "redux-launch: refusing $p (only /roms/PORTS, /roms/APPS, PortMaster)" >&2; exit 2;;
 esac
 [ -f "$p" ] || { echo "redux-launch: missing $p" >&2; exit 2; }
