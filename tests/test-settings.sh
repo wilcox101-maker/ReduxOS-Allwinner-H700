@@ -14,6 +14,9 @@ mk() {
 		echo "conservative ondemand userspace powersave performance schedutil" > "$d/scaling_available_governors"
 		echo schedutil > "$d/scaling_governor"; done
 	echo 0 > "$T/r/sys/devices/system/cpu/cpufreq/boost"
+	for i in 0 1 2 3; do mkdir -p "$T/r/sys/devices/system/cpu/cpu$i"; [ $i = 0 ] || echo 1 > "$T/r/sys/devices/system/cpu/cpu$i/online"; done
+	for i in 0 1 2; do r=$T/r/sys/class/rfkill/rfkill$i; mkdir -p "$r"; echo 0 > "$r/soft"; done
+	echo wlan > "$T/r/sys/class/rfkill/rfkill0/type"; echo bluetooth > "$T/r/sys/class/rfkill/rfkill1/type"; echo wwan > "$T/r/sys/class/rfkill/rfkill2/type"
 	g=$T/r/sys/class/devfreq/1800000.gpu; mkdir -p "$g"; echo "420000000 456000000 504000000 552000000 600000000 648000000 " > "$g/available_frequencies"; echo 648000000 > "$g/max_freq"
 	mkdir -p "$T/r/usr/share/zoneinfo/America" "$T/r/etc" "$T/r/run" "$T/r/var/lib"
 	printf 'TZif2...' > "$T/r/usr/share/zoneinfo/UTC"; printf 'TZif2...' > "$T/r/usr/share/zoneinfo/America/New_York"
@@ -53,7 +56,7 @@ for sh in sh bash; do
 	$sh "$RUN" unset system.turbo; [ "$(cat "$B")" = 0 ] && ok "turbo unset -> boost 0" || bad "turbo unset" ""
 	rm "$B"; $sh "$RUN" set system.turbo on 2>/dev/null; [ $? = 2 ] && ok "turbo refused without boost file" || bad "turbo no boost" ""
 	mk; [ "$($sh "$RUN" choices system.timezone | tr '\n' ' ')" = "America/New_York UTC " ] && ok "timezone choices = valid zones only" || bad "tz choices" "$($sh "$RUN" choices system.timezone | tr '\n' ' ')"
-	[ "$($sh "$RUN" choices system.gpumaxfreq | tail -n 1)" = 648000000 ] && [ "$($sh "$RUN" choices system.cpugovernor | wc -l)" = 6 ] && ok "gpu/governor choices" || bad "choices" ""
+	[ "$($sh "$RUN" choices system.gpumaxfreq | tail -n 1)" = 648000000 ] && [ "$($sh "$RUN" choices system.cpugovernor | wc -l)" = 6 ] && [ "$($sh "$RUN" choices system.threads | tr '\n' ' ')" = "1 2 3 4 " ] && ok "gpu/governor choices" || bad "choices" ""
 	# request path: the player writes KEY=VALUE; root checks it like set
 	Q=$T/r/run/reduxos/request; S=$T/r/run/reduxos/setting.status; mkdir -p "$Q"
 	echo system.cpugovernor=powersave > "$Q/setting"; $sh "$RUN" request
@@ -66,8 +69,24 @@ for sh in sh bash; do
 	echo 'system.turbo=' > "$Q/setting"; $sh "$RUN" request; grep -q ' ok system.turbo$' "$S" && ok "KEY= resets" || bad "reset req" "$(cat "$S")"
 	echo 'system.hostname=x' > "$Q/setting"; $sh "$RUN" request; grep -q ' refused$' "$S" && ok "unknown key request refused" || bad "unknown req" ""
 	rm -f "$S"; $sh "$RUN" request; [ ! -e "$S" ] && ok "no request = no-op" || bad "noop" ""
+	on() { local o=""; for i in 1 2 3; do o="$o$(cat "$T/r/sys/devices/system/cpu/cpu$i/online")"; done; echo "$o"; }
+	mk; $sh "$RUN" set system.threads 2; [ "$(on)" = 100 ] && ok "threads 2: cpu1 on, cpu2-3 off, cpu0 untouched" || bad "threads" "$(on)"
+	$sh "$RUN" set system.threads 5 2>/dev/null; [ $? = 2 ] && [ "$(on)" = 100 ] && ok "threads above core count refused" || bad "threads 5" ""
+	$sh "$RUN" set system.threads 0 2>/dev/null; [ $? = 2 ] && ok "threads 0 refused" || bad "threads 0" ""
+	$sh "$RUN" unset system.threads; [ "$(on)" = 111 ] && ok "threads unset: all online" || bad "threads unset" "$(on)"
+	rf() { cat "$T/r/sys/class/rfkill/rfkill$1/soft"; }
+	mk; $sh "$RUN" set wifi.enabled off; [ "$(rf 0)$(rf 1)$(rf 2)" = 100 ] && ok "wifi off blocks only wlan" || bad "wifi off" "$(rf 0)$(rf 1)$(rf 2)"
+	$sh "$RUN" set bluetooth.enabled off; [ "$(rf 0)$(rf 1)$(rf 2)" = 110 ] && ok "bt off blocks only bluetooth" || bad "bt off" ""
+	echo 0 > "$T/r/sys/class/rfkill/rfkill1/soft"; $sh "$RUN" apply-rfkill; [ "$(rf 1)" = 1 ] && ok "apply-rfkill re-blocks a new hci switch" || bad "apply-rfkill" ""
+	$sh "$RUN" set wifi.enabled maybe 2>/dev/null; [ $? = 2 ] && ok "wifi value checked" || bad "wifi maybe" ""
+	$sh "$RUN" unset wifi.enabled; [ "$(rf 0)" = 0 ] && ok "wifi unset: on" || bad "wifi unset" ""
 	mk; $sh "$RUN" set system.hostname x 2>/dev/null; [ $? = 2 ] && ok "unknown key refused" || bad "unknown key" ""
-	[ "$($sh "$RUN" list | wc -l)" = 5 ] && ok "list shows 5 keys" || bad "list" ""
+	mk; $sh "$RUN" set led.mode red && $sh "$RUN" set led.lowbattery 15 && $sh "$RUN" set led.sleep off
+	[ "$(cfg | tr '\n' ' ')" = "led.mode=red led.lowbattery=15 led.sleep=off " ] && ok "led keys stored" || bad "led keys" "$(cfg)"
+	$sh "$RUN" set led.mode blue 2>/dev/null; r1=$?; $sh "$RUN" set led.lowbattery 3 2>/dev/null; r2=$?
+	[ "$r1$r2" = 22 ] && [ "$($sh "$RUN" get led.mode)" = red ] && ok "led values checked" || bad "led bad values" "$r1$r2"
+	[ "$($sh "$RUN" choices led.lowbattery | head -n 1)" = 4 ] && ok "led.lowbattery choices start at stock 4" || bad "led choices" ""
+	[ "$($sh "$RUN" list | wc -l)" = 11 ] && ok "list shows 11 keys" || bad "list" ""
 done
 U=$HERE/image/rootfs/etc/systemd/system/reduxos-settings.service
 grep -q '^ExecStart=/usr/local/sbin/reduxos-settings apply$' "$U" && grep -q 'reduxos-settings.service' "$HERE/image/build-image.sh" && ok "unit runs apply and is enabled" || bad "unit" ""

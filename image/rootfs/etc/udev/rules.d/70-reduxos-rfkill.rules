@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Re-apply the saved Wi-Fi / Bluetooth on-off (reduxos-settings wifi.enabled, bluetooth.enabled) whenever a radio
+# switch appears: rtw88's phy at probe, hci0 only when reduxos-bt-start loads hci_uart. A quick sysfs write; no daemon.
+ACTION=="add", SUBSYSTEM=="rfkill", RUN+="/usr/local/sbin/reduxos-settings apply-rfkill"
