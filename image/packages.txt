@@ -80,6 +80,7 @@ rfkill
 iw
 evtest
 procps          # top: Redux menu Settings > Task Monitor (minbase leaves it out)
+neofetch        # Redux menu Apps > NeoFetch (universe 7.1.0, a bash script; Depends bash only, no Recommends pulled)
 acl
 v4l-utils
 
