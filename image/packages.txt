@@ -79,6 +79,7 @@ bluez
 rfkill
 iw
 evtest
+procps          # top: Redux menu Settings > Task Monitor (minbase leaves it out)
 acl
 v4l-utils
 

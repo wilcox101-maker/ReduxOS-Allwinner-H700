@@ -21,6 +21,11 @@ No key changes a voltage: governors, turbo and the GPU cap pick among the device
 ## From the Redux menu (player)
 Settings > Device (Redux PR #336, `frontend/src/devset.c`) does exactly this; new keys appear there without a menu change.
 
+The menu's Settings terminal tools (Task Monitor, Input Test, and Audio's Mixer and Speaker Test) are root-owned scripts in
+`/usr/share/reduxos/tools/`, run as the player through `redux-run APPS` -> `redux-launch` -> `redux-kbapp` (OSK terminal).
+`image/check-hardening.sh` fails the image if the player could write to them. Network Setup and Bluetooth have no tool yet:
+iwd and bluez allow only groups `netdev` and `bluetooth` over D-Bus, and adding the player to them is the maintainer's call.
+
 1. Offer the values from `reduxos-settings choices KEY` (read-only; the player may run it) and show the current one
    from `reduxos-settings get KEY`.
 2. Write one line `KEY=VALUE` (or `KEY=` to reset) to `/run/reduxos/request/setting`. Write a temp file in the same

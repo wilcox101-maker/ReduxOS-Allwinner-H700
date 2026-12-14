@@ -64,6 +64,7 @@ rc=$(grep -rhsE '^\s*Exec[A-Za-z]*=' "$R/etc/systemd/system" "$R/usr/lib/systemd
 t "no systemd unit executes code from /roms, /boot, /media or /mnt" test -z "$rc"; [ -z "$rc" ] || echo "        $rc"
 t "launcher only accepts card scripts as the unprivileged player" grep -q '/roms/PORTS/\*|/roms/APPS/\*|/opt/tools/PortMaster/\*) ;;' "$R/usr/local/bin/redux-launch"
 t "launcher also allows ReduxOS's own games-card entries (R39)" grep -q '^  /usr/share/reduxos/card-apps/\*) ;;' "$R/usr/local/bin/redux-launch"
+t "menu tools are root-owned and not writable by the player" bash -c '[ ! -d "$R/usr/share/reduxos/tools" ] || [ -z "$(find "$R/usr/share/reduxos/tools" \( ! -uid 0 -o -perm /022 \) -print)" ]'
 echo "== games card (TF2, R39)"
 t "games card tool + fsck tools present" bash -c "test -x '$R/usr/local/sbin/redux-games-card' && test -x '$R/usr/sbin/fsck.vfat' && test -x '$R/usr/sbin/fsck.exfat'"
 t "games card matched by the TF2 slot path only (never TF1)" bash -c "grep -q 'ENV{ID_PATH}!=\"platform-4022000.mmc\"' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' && ! grep -v '^#' '$R/etc/udev/rules.d/80-reduxos-games-card.rules' | grep -q '4020000'"
