@@ -19,7 +19,7 @@ No key changes a voltage: governors, turbo and the GPU cap pick among the device
 `sudo reduxos-settings set system.turbo on`, `get KEY`, `unset KEY` (back to the default), `list`, `choices KEY`.
 
 ## From the Redux menu (player)
-Settings > Device (Redux PR #336, `frontend/src/devset.c`; menu pin eeeb219 includes it and PR #337 tools) does exactly this; new keys appear there without a menu change.
+Settings > Device (Redux PR #336, `frontend/src/devset.c`; menu pin 6bc554d includes it, PR #337 tools and PR #338 Owner Access) does exactly this; new keys appear there without a menu change.
 
 The menu's Settings terminal tools (Task Monitor, Input Test, Network Setup, Bluetooth, and Audio's Mixer and Speaker Test) are root-owned scripts in
 `/usr/share/reduxos/tools/`, run as the player through `redux-run APPS` -> `redux-launch` -> `redux-kbapp` (OSK terminal).
