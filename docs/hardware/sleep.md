@@ -23,7 +23,7 @@ owner's device, **[I]** inference.
 | Kernel `patches-display/0004` + display dtsi | LCD pads to mux 7 while the panel is off, as stock | ROCKNIX 0162 [4], stock [3] |
 | `reduxos-settings` `system.suspendmode=deep` | Writes `deep` to `/sys/power/mem_sleep` when the kernel offers it | ROCKNIX `030-suspend_mode` (default `mem`) [4] |
 
-Not here: the codec clocks across sleep (ROCKNIX 0163, its own PR) and any rail switching. The stub leaves the AXP717
+Codec clocks across sleep are kernel patch 0019 (ROCKNIX 0163, suspend half). Not here: any rail switching. The stub leaves the AXP717
 alone, so every rail stays up in deep sleep too [D] [5] `src/clock.c`; `&mmc1 keep-power-in-suspend` still holds.
 
 **Default stays s2idle.** Once TF-A offers `SYSTEM_SUSPEND`, the kernel picks `deep` by itself

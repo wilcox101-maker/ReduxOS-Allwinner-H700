@@ -15,6 +15,7 @@ RG34XX-SP under ReduxOS yet.
 | `patches/0011-clk-sunxi-ng-h616-Gate-the-PLLs-...` | 0165 | Arun Iyengar | H616 PLLs gated with their output-enable bit |
 | `patches/0012-clk-sunxi-ng-h616-Register-GPU-PLL-...` | 0166 | Arun Iyengar | H616 GPU PLL notifier order |
 | `patches/0013-mmc-sunxi-mmc-Mask-DATA0-...` | 0158 | Jacob Cook (ROCKNIX's patch notes Claude assisted) | The H616 "eMMC" controller drives TF2 here; it left DATA0 unmasked during clock updates, so a busy card made the update time out (`update clk timeout`, seen on mmc2 at bench 5) and the card dropped |
+| `patches/0019-ASoC-sun4i-codec-gate-the-H616-codec-clocks-...` | 0163 (read at `0cecc51`) | Kailash (kailashrs/H700_rocknix_enhancement `c2dcab6bb`; ROCKNIX's patch notes Claude assisted) | The codec had no PM ops: its bus and module clocks and PLL_AUDIO0 ran through sleep. Suspend part only: 0163's switched `cldo1` amplifier supply is left out, because stock enables that rail once and never switches it ([audio.md](../docs/hardware/audio.md)) |
 | `dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts`: `regulator-always-on` on `vcc-tf2` | 0159 | Jacob Cook | TF2 card back-powered through its I/O pins in suspend. With 0158 it keeps TF2 alive across suspend (devusb/nixos-handheld dropped its TF2 rebind-on-resume workaround on the strength of the pair). Ported to our own `vcc-tf2` node (ROCKNIX's patch targets the RG35XX-2024 tree) |
 | `patches-display/0003-drm-sun4i-gate-the-display-pipeline-...` | 0161 (fca6ac51) | Kailash (kailashrs/H700_rocknix_enhancement 77df6bbdc; notes Claude assisted) | DE, mixer, TCON and tcon-top clocks released across system suspend. Rebased onto our display layer by hand (two hunks); TCON and tcon-top gating keyed on the `allwinner,sun50i-h616-display-engine` DRM master, because our tree binds the R40/H6 TCON compatibles |
 | `patches-display/0004-pinctrl-sunxi-release-the-LCD0-pads-...` | 0162 (fca6ac51) | Kailash (af90bc4cd) | PD0-PD27 get mux 7 (`io_disabled`) as panel-mipi's `sleep` pinctrl state, as stock's `lcd0_suspend`. ROCKNIX's rg35xx-2024.dts hunk dropped; the sleep state is in our `sun50i-h700-redux-display.dtsi` |
@@ -24,5 +25,5 @@ detect on PI4. The RG34XX-SP vendor DT (`usbc0`) matches PI16 for VBUS but has *
 (`usb_id_gpio` empty, `usb_detect_type = 2`): it detects the role through the AXP717's Type-C logic. So 0152 can't
 be copied as is. The OTG DT needs that check first.
 
-**Not ported yet:** 0163 (codec suspend; its suspend half is a separate PR) and 0204 (HDMI audio, which depends on
-ROCKNIX's display/HDMI series 0002). 0161 and 0162 are carried above.
+**Not ported yet:** 0204 (HDMI audio, which depends on ROCKNIX's display/HDMI series 0002). 0161 and 0162 are carried
+above. 0163's amplifier-supply half is left out on purpose (row above).

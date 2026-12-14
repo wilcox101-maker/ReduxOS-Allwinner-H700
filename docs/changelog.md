@@ -27,6 +27,11 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   `start_OpenBOR.sh` does, saves in `Roms/saves/openbor`. Desk test `tests/test-openbor-runner.sh`. Details:
   [portmaster.md](portmaster.md#openbor). Not run on a device.
 
+## Codec clocks off in sleep, 2026-12-14
+- Kernel patch 0019 (ROCKNIX 0163, suspend half): the internal codec now suspends with the system, so its clocks and
+  PLL_AUDIO0 stop in sleep and come back on resume ([audio.md](hardware/audio.md) S5). The amplifier rail stays
+  always-on, as stock. W=1 and checkpatch clean; not run on a device.
+
 ## Power LED and low-battery warning, 2026-12-14
 - The LED's red half (PI11) is named `red:status` in the device tree (upstream calls it green; ROCKNIX 0901 fix).
 - New `reduxos-led` service: green, and red when on battery at 4 % or less (or 0 % at or below 3469 mV), as the stock
