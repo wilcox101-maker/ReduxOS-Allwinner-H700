@@ -19,6 +19,8 @@ No key changes a voltage: governors, turbo and the GPU cap pick among the device
 `sudo reduxos-settings set system.turbo on`, `get KEY`, `unset KEY` (back to the default), `list`, `choices KEY`.
 
 ## From the Redux menu (player)
+Settings > Device (Redux PR #336, `frontend/src/devset.c`) does exactly this; new keys appear there without a menu change.
+
 1. Offer the values from `reduxos-settings choices KEY` (read-only; the player may run it) and show the current one
    from `reduxos-settings get KEY`.
 2. Write one line `KEY=VALUE` (or `KEY=` to reset) to `/run/reduxos/request/setting`. Write a temp file in the same
