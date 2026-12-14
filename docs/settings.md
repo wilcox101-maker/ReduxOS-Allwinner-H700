@@ -26,6 +26,8 @@ The menu's Settings terminal tools (Task Monitor, Input Test, Network Setup, Blu
 `image/check-hardening.sh` fails the image if the player could write to them. Network Setup (`iwctl`) and Bluetooth
 (`bluetoothctl`) work because the player is in groups `netdev` (iwd's D-Bus policy allows only root, sudo and netdev) and
 `bluetooth` (maintainer, 2026-12-14). The image creates `netdev`, which Ubuntu does not ship.
+Terminal and File Manager (`mc`) run the same way. Settings > Owner Access sets the owner's `sudo` password once
+(see [build.md](build.md#first-boot-and-admin-access)).
 
 1. Offer the values from `reduxos-settings choices KEY` (read-only; the player may run it) and show the current one
    from `reduxos-settings get KEY`.

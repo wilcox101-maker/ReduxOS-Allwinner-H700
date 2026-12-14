@@ -51,9 +51,12 @@ t "forward policy drop" grep -q 'type filter hook forward priority filter; polic
 
 echo "== least privilege, no world-writable code"
 t "player is not in adm (journal stays admin-only)" bash -c "! awk -F: '/^adm:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
-t "player is not in sudo" bash -c "! awk -F: '/^sudo:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
+t "player (the owner) is in sudo, password required (maintainer 2026-12-14)" bash -c "awk -F: '/^sudo:/{print \$4}' \"\$R/etc/group\" | grep -qw player && grep -qx '%sudo[[:space:]]*ALL=(ALL:ALL) ALL' \"\$R/etc/sudoers\""
+t "player password ships locked (owner sets it on the device)" bash -c "awk -F: '\$1==\"player\"{print \$2}' \"\$R/etc/shadow\" | grep -q '^!'"
+t "player's only NOPASSWD rule is the first-password helper, no arguments" bash -c '[ "$(grep -hv "^#" "$R"/etc/sudoers.d/61-reduxos-owner)" = "player ALL=(root) NOPASSWD: /usr/local/sbin/reduxos-owner-password \"\"" ] && [ "$(stat -c %a "$R/etc/sudoers.d/61-reduxos-owner")" = 440 ]'
+t "owner-password helper is root-owned, not player-writable" bash -c '[ "$(stat -c %u%a "$R/usr/local/sbin/reduxos-owner-password")" = 0755 ]'
 t "player is in netdev (iwd D-Bus policy: menu Network Setup)" bash -c "awk -F: '/^netdev:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
-t "only redux has a sudoers rule" bash -c '! grep -rlsE "^[^#]*ALL" "$R"/etc/sudoers.d/ | grep -v 60-reduxos-admin | grep -q .'
+t "no sudoers rules besides the admin and the owner helper" bash -c '! grep -rlsE "^[^#]*ALL" "$R"/etc/sudoers.d/ | grep -v -e 60-reduxos-admin -e 61-reduxos-owner | grep -q .'
 ww=$(find "$R/usr" "$R/etc" "$R/opt" "$R/boot" -xdev \( -type f -o -type d \) -perm -0002 ! -perm -1000 2>/dev/null | sed "s|^$R||" | head -5)
 t "no world-writable file or dir under /usr /etc /opt /boot" test -z "$ww"; [ -z "$ww" ] || echo "        $ww"
 t "uinput only for the input group (0660)" grep -q 'GROUP="input", MODE="0660"' "$R/etc/udev/rules.d/70-reduxos-uinput.rules"

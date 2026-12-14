@@ -205,14 +205,15 @@ ch systemctl disable ssh.service ssh.socket 2>/dev/null || true
 ch systemctl disable motd-news.timer e2scrub_all.timer e2scrub_reap.service 2>/dev/null || true
 
 # Accounts. No credential ships: every password is locked and no SSH key is installed.
-#   player: unprivileged, autologin on tty1 only (RetroArch); not in sudo
+#   player: the owner, autologin on tty1 only; in sudo WITH a password, which ships locked until the owner sets
+#           it (Settings > Owner Access, reduxos-owner-password; maintainer 2026-12-14 "no kid gloves")
 #   redux:  admin (sudo); key-only once the owner provisions /boot/reduxos/authorized_keys
 grp() { for g in "$@"; do ch getent group "$g" >/dev/null && printf '%s,' "$g"; done; }
 # netdev: iwd's D-Bus policy (iwd-dbus.conf) lets only root, sudo and netdev talk to net.connman.iwd; Ubuntu ships
 # no netdev group, so make it. bluetooth: made by bluez's postinst. Both for the menu's Network Setup and Bluetooth
 # tools (maintainer 2026-12-14, decision card "Add player to netdev, bluetooth").
 ch getent group netdev >/dev/null || ch groupadd --system netdev
-G=$(grp video render input audio netdev bluetooth); ch useradd -m -s /bin/bash -G "${G%,}" player
+G=$(grp sudo video render input audio netdev bluetooth); ch useradd -m -s /bin/bash -G "${G%,}" player
 ch passwd -l player >/dev/null
 install -m 0644 "$R/etc/reduxos-skel-player/.bash_profile" "$R/home/player/.bash_profile"
 ch chown player:player /home/player/.bash_profile; rm -rf "$R/etc/reduxos-skel-player"
@@ -220,6 +221,10 @@ ch chown player:player /home/player/.bash_profile; rm -rf "$R/etc/reduxos-skel-p
 G=$(grp sudo adm video render input audio); ch useradd -m -s /bin/bash -G "${G%,}" redux
 ch passwd -l redux >/dev/null
 printf 'redux ALL=(ALL:ALL) NOPASSWD: ALL\n' > "$R/etc/sudoers.d/60-reduxos-admin"; chmod 0440 "$R/etc/sudoers.d/60-reduxos-admin"
+# The player may set its own FIRST password without one; the helper refuses once a password exists or without a
+# terminal. Ubuntu's %sudo rule (password required) covers everything else.
+printf '# ReduxOS owner access (maintainer 2026-12-14); "" = no arguments\nplayer ALL=(root) NOPASSWD: /usr/local/sbin/reduxos-owner-password ""\n' > "$R/etc/sudoers.d/61-reduxos-owner"
+chmod 0440 "$R/etc/sudoers.d/61-reduxos-owner"
 ch passwd -l root >/dev/null
 rm -f "$R"/etc/ssh/ssh_host_* "$R/var/lib/dbus/machine-id" "$R/root/.ssh/authorized_keys"
 if [ "$IMG_BENCH" = 1 ]; then
