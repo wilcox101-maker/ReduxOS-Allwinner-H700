@@ -9,8 +9,8 @@
 #   3. per DRAM type: anbernic_rg35xx_h700_defconfig + uboot/config/rg34xxsp.config (+ lpddr3.config),
 #      uboot/patches/*.patch, then make with BL31; checks every fragment line holds
 #   4. checks the binary: eGON SPL header and checksum, size within the card gap (8 KiB .. 1 MiB), the PE6
-#      DT-selection and boot-limit fallback code present; writes u-boot-rg34xxsp-<dram>-<uboot ver>.bin, its
-#      .config and SHA256SUMS to $OUT
+#      DT-selection, boot-limit fallback and charge-only power-on code present; writes
+#      u-boot-rg34xxsp-<dram>-<uboot ver>.bin, its .config and SHA256SUMS to $OUT
 #   5. writes u-boot-rg34xxsp-<ver>-NOTICES.txt: the licence notices of every file compiled into the
 #      binaries (tools/bootloader_notices.py); it must ship with any image that carries them
 #
@@ -148,7 +148,8 @@ sys.exit(0 if sum(struct.unpack_from('<%dI' % (length // 4), d)) & 0xffffffff ==
 PY
 	low=$(sed -n 's/^CONFIG_ANBERNIC_RG34XXSP_DT_PE6_LOW="\(.*\)"$/\1/p' "$B/.config")
 	MARK="boot limit reached, booting fallback"; [ "$LAYOUT" = ab ] && MARK="RAUC distro boot from MMC"
-	for s in "RG34XX-SP: panel ID PE6=" "${low:?no PE6-low DT name}" "$MARK" "U-Boot SPL ${UBOOT_TAG#v}"; do
+	for s in "RG34XX-SP: panel ID PE6=" "${low:?no PE6-low DT name}" "$MARK" "U-Boot SPL ${UBOOT_TAG#v}" \
+		"Power on by plug-in, shutting down."; do
 		grep -qaF "$s" "$BIN" || fail "$dram: binary lacks \"$s\""
 	done
 	name=u-boot-rg34xxsp-$dram-${UBOOT_TAG#v}; [ "$LAYOUT" = ab ] && name=u-boot-rg34xxsp-$dram-ab-${UBOOT_TAG#v}

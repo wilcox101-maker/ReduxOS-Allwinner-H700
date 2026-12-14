@@ -90,6 +90,8 @@ Designs only, our own mainline code, nothing changed yet. Each would be verified
 6. **Power-off path cleanup (optional, upstream).** Works today via PSCI. Our own mainline patch: give the AXP717 its own case in `axp20x_power_off` (REG27 bit 0) and add 0x27 to the writable map, or skip registering the AXP handler on the AXP717. Same in u-boot `axp_sysreset` (writes 0x32). Verify: no 500 ms stall before `reboot: Power down`.
 7. **ALDO3.** [V] ROCKNIX runs with ALDO3 off (above); so it does not feed r_i2c/PL, Wi-Fi, BT, codec or the key. Design: keep always-on until its consumer is named, or drop the override; either is safe for the functions ROCKNIX showed. Missing: the consumer (no schematic).
 
+8. **Charge while off (done in `uboot/patches/0003`, desk only).** Fact [D]: VBUS rising is a power-on source (§6.5.4.2, p.20), and REG20 records the cause (bit 2 = VBUS, p.40-41). Kailash's u-boot patch (via ROCKNIX, [22]) checks in SPL, right after `axp_init`: REG20 = bit 2 alone, REG00[5] VBUS good and REG00[3] battery present (p.35), REG19[1] charger on and REG19[4] boost off (p.39); then it sets REG27[0] (soft power-off, p.43), so the unit charges switched off. A power-key start sets another REG20 bit and boots as before; FEL boots are skipped. Missing: whether this unit's e-fuse enables VBUS power-on at all (p.20 lists it as "customization"); if not, the check never fires. Verify (bench): plug the charger into a switched-off unit; the screen stays dark, the UART shows `Power on by plug-in, shutting down.`, the charge LED lights; a power-key press then boots normally.
+
 ## Assumptions removed
 - "Stock power-on press 512 ms": the code maps 512 to 1 s (above).
 - "ALDO3 might be VCC-PL": ROCKNIX's log shows r_i2c (PL0/PL1) working with ALDO3 off.

@@ -7,6 +7,13 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Charge while off, 2026-12-14
+- Plugging the charger into a switched-off unit no longer boots ReduxOS (when the PMIC's e-fuse powers on for
+  VBUS): the u-boot SPL sees VBUS as the only power-on cause and switches the AXP717 straight back off, so it charges
+  while off. A power-key start is unchanged. Kailash's u-boot patch from ROCKNIX (`uboot/patches/0003`, credited in
+  `CREDITS.md`), register bits checked against the AXP717 datasheet ([axp717-pmic.md](hardware/axp717-pmic.md)
+  Solution 8). Built for LPDDR4, LPDDR3 and the A/B layout; not run on a device.
+
 ## Morrowind's Python, 2026-12-13
 - The Morrowind (openmw) port needs no `python_3.11` runtime on ReduxOS: its script mounts PortMaster's
   `python_3.11.squashfs` only when the system `python3` is older than 3.9, and ReduxOS has Ubuntu's 3.12. Checked by

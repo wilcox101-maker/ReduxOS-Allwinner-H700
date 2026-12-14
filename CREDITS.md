@@ -24,6 +24,12 @@ original `From:` author line as well.
 | Menu-first session: the frontend writes a launch request and exits, a shell loop runs it and restarts the frontend, with a crash-loop guard (pattern only, no code taken) | [muOS](https://github.com/MustardOS/internal) `script/mux/frontend.sh` (main, read 2026-12-13) and [ROCKNIX](https://github.com/ROCKNIX/distribution) `emustation.service` (`Restart=always`; next, read 2026-12-13) | MustardOS contributors; ROCKNIX contributors | pattern only | `image/rootfs/etc/reduxos-skel-player/.bash_profile`, `docs/launch-contract.md` §3 |
 | SDL2 KMSDRM backend for the menu on the console (no desktop) | [libsdl-org/SDL](https://github.com/libsdl-org/SDL) 2.30 `src/video/kmsdrm/` via Ubuntu `libsdl2-2.0-0` | SDL contributors | zlib | `tools/build-redux-menu.sh` |
 
+## Bootloader
+
+| What | Taken from | Author | Licence | Here |
+|---|---|---|---|---|
+| Charge-only power-on: if the AXP717 woke only for VBUS (charger plugged in while off), SPL powers it straight back off so it charges off; a power-key start still boots | [ROCKNIX](https://github.com/ROCKNIX/distribution) commit [`abdf50bc`](https://github.com/ROCKNIX/distribution/commit/abdf50bc24a6ad4f8e6ce819f00f279116420c0a), `projects/ROCKNIX/devices/H700/packages/u-boot-DDR4/patches/0002-sunxi-axp717-charge-only-boot.patch` | Kailash | GPL-2.0+ (u-boot); patch copied with its `From:` line, Kconfig context rebased onto `v2026.10` | `uboot/patches/0003-sunxi-add-AXP717-charge-only-boot-support.patch`, `CONFIG_AXP_DISABLE_BOOT_ON_POWERON=y` in `uboot/config/rg34xxsp.config` |
+
 ## Emulator cores (2026-12-13)
 Each core's own authors and licence are in [`PROVENANCE.md`](PROVENANCE.md) and ship in `/usr/share/doc/reduxos-cores/<core>/`.
 These rows credit the build recipes and choices taken from other distributions.
