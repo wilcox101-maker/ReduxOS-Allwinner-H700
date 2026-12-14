@@ -24,6 +24,8 @@ jobs:
         run: bash tests/test-optional-apps.sh
       - name: Desk tests (launch contract, redux-run)
         run: bash tests/test-redux-run.sh
+      - name: Desk tests (game settings: shaders, overlays, ratio)
+        run: bash tests/test-game-settings.sh
       - name: Desk tests (core list vs systems.tsv)
         run: bash tests/test-image-cores.sh
       - name: Desk tests (player session, menu-first)
@@ -40,8 +42,6 @@ jobs:
         run: bash tests/test-bt-start.sh
       - name: Desk tests (device settings store, applied at boot)
         run: bash tests/test-settings.sh
-      - name: Desk tests (game settings: shaders, overlays, ratio)
-        run: bash tests/test-game-settings.sh
       - name: Desk tests (Menu + Vol brightness, hotkeys as player)
         run: bash tests/test-brightness.sh
 
