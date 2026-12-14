@@ -12,14 +12,19 @@ On a cold power-up nothing drives PG19 while the module supply ramps,
 and the rails come up in whatever state the PMIC e-fuse sets. On a warm
 reboot the rails stay up from the previous OS. Give the module one
 defined start on every boot, in SPL right after the PMIC is found:
-hold BT_DIS# and device-wake low, set ALDO4 to 1.8 V and enable it,
+drive BT_DIS# high and device-wake low, set ALDO4 to 1.8 V and enable it,
 then switch CLDO4 off for 500 ms and leave it off (off >= 10 ms before
 power-on, RTL8821CS datasheet Rev 0.2, 7.4.8 Table 21). Linux's
 mmc-pwrseq then powers the module in order (WL reset held, 32 kHz
 clock on, 3.3 V on, 200 ms, reset released), as the stock firmware's
-wlan_power switches CLDO4 itself. Leaving CLDO4 on made the first
-rtw88 probe fail with SDIO -110 on every boot (bench 10, 2026-12-14).
-Linux releases BT_DIS# when it starts Bluetooth.
+wlan_power switches CLDO4 itself.
+
+BT_DIS# must not be held low while Wi-Fi starts. Bench 10
+(2026-12-14), same image and card, U-Boot paused the same 2 s: PG19
+driven low into Linux -> rtw88's firmware download fails with SDIO
+-110 (3/3 boots plus the control); PG19 released -> pass; PG19 high
+-> pass with an IPv4 address. Bench 9 left PG19 undriven and its
+Wi-Fi worked. hci_h5 takes the pin later and pulses it itself.
 
 AXP717 REG22/REG26 (power-key on/IRQ/off times, long press action) are
 POR fields that otherwise keep whatever the last OS wrote. Program
@@ -51,12 +56,12 @@ index f98ec071..50294141 100644
 +	  on every boot (cold and warm), so the state no longer depends on
 +	  the PMIC e-fuse or on whatever ran before:
 +
-+	  - RTL8821CS Wi-Fi/BT module: BT_DIS# (PG19) and BT device-wake
-+	    (PG17) are driven low, ALDO4 (1.8 V I/O, also VCC-PG) is set to
++	  - RTL8821CS Wi-Fi/BT module: BT_DIS# (PG19) high, device-wake
++	    (PG17) low (bench 10), ALDO4 (1.8 V I/O, also VCC-PG) is set to
 +	    1.8 V and enabled, then CLDO4 (3.3 V module supply) is switched
 +	    off for 500 ms and left off (RTL8821CS datasheet 7.4.8); Linux
-+	    mmc-pwrseq powers it in order. Bluetooth stays held off until
-+	    Linux releases BT_DIS#.
++	    mmc-pwrseq powers it in order. hci_h5 takes BT_DIS# later and
++	    pulses it itself.
 +	  - Power key: AXP717 REG26 (on/IRQ/off press times) and REG22[1:0]
 +	    (long press powers off), as the stock firmware programs them.
 +
@@ -102,15 +107,15 @@ index 77e3c686..8cc840c6 100644
 + * powers the PG pin bank (stock DT; mainline RG35XX trees). BT_DIS#
 + * is PG19, BT device-wake PG17. Order, from the RTL8821CS datasheet
 + * Rev 0.2:
-+ *  - BT_DIS# low disables the BT core and its UART (5.10); hold it,
-+ *    and device-wake, low before the module supply ramps, so the BT
-+ *    core never starts on its own. Linux (hci_h5) releases it.
++ *  - BT_DIS# (5.10) is driven HIGH: bench 10 [V] showed that with it
++ *    held low into Linux the first rtw88 firmware download fails
++ *    (SDIO -110); released or high, it passes. Device-wake low.
 + *  - Off for at least 10 ms before any power-on (7.4.8, Table 21):
 + *    CLDO4 is switched off here for 500 ms and LEFT OFF. Linux powers
 + *    it through mmc-pwrseq: WL reset held, 32 kHz on, 3.3 V on, 200 ms,
 + *    reset released (pwrseq_simple.c), as stock's wlan_power does.
-+ *    Bench 10 [V]: with CLDO4 left on, the first rtw88 probe failed
-+ *    (SDIO -110) on 3/3 boots; a later re-probe always worked.
++ *    (Bench 10: CLDO4 order alone did not fix the first probe; the
++ *    BT_DIS# level did, see above.)
 + *
 + * Power key: REG22/REG26 are POR fields that keep the last OS's
 + * values, so set them to what the stock firmware programs.
@@ -122,7 +127,7 @@ index 77e3c686..8cc840c6 100644
 +	int ret;
 +
 +	gpio_request(SUNXI_GPG(19), "bt_dis_n");
-+	gpio_direction_output(SUNXI_GPG(19), 0);
++	gpio_direction_output(SUNXI_GPG(19), 1);
 +	gpio_request(SUNXI_GPG(17), "bt_wake");
 +	gpio_direction_output(SUNXI_GPG(17), 0);
 +

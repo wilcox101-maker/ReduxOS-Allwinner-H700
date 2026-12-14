@@ -77,6 +77,6 @@ echo "== shipped config"
 grep -qx 'blacklist hci_uart' "$HERE/image/rootfs/etc/modprobe.d/reduxos-bt-start.conf" && ok "hci_uart not auto-loaded" || bad conf missing
 ! grep -rqs 'reduxos-bt-retry\|softdep hci_uart' "$HERE/image/rootfs" && ok "no re-bind watchdog or softdep in the image" || bad leftovers found
 grep -qx 'CONFIG_ANBERNIC_RG34XXSP_SPL_POWER=y' "$HERE/uboot/config/rg34xxsp.config" &&
-	grep -q 'gpio_direction_output(SUNXI_GPG(19), 0)' "$HERE"/uboot/patches/0002-*.patch &&
-	ok "u-boot SPL holds PG19 (BT_DIS#) low" || bad uboot missing
+	grep -q 'gpio_direction_output(SUNXI_GPG(19), 1)' "$HERE"/uboot/patches/0002-*.patch &&
+	ok "u-boot SPL drives PG19 (BT_DIS#) high, never low into Linux" || bad uboot missing
 exit $fail
