@@ -269,23 +269,20 @@
 };
 
 /*
- * RTL8821CS supplies: on from power-up and never switched off by Linux, as on the stock firmware (ALDO4
- * always-on; CLDO4 switched on by its u-boot) and on every upstream board with this combo chip
- * (rk3566-anbernic-rgxx3.dtsi, rk3566-powkiddy-rk2023.dtsi, rk3568-anbernic-rg-ds.dts: vcc_wifi and the
- * 1.8 V I/O rail are regulator-always-on + regulator-boot-on). Upstream's RG35XX tree hangs both on mmc1
- * only. ALDO4 also feeds the PG bank (UART1, PG19 BT enable, PG10 32 kHz out), so the pin levels u-boot
- * sets there hold until the drivers take the pins.
- * The u-boot SPL (uboot/patches/0002) gives the module its one power-up on every boot: PG19/PG17 low,
- * ALDO4 1.8 V, CLDO4 on, off 500 ms, on 3.3 V (RTL8821CS datasheet 7.5.2). Linux then never cycles
- * it, and the Wi-Fi and Bluetooth halves are started in order by software (reduxos-bt-start:
- * Bluetooth after Wi-Fi). Desk only.
+ * RTL8821CS supplies. ALDO4 (1.8 V I/O) is always-on, as on the stock firmware: it also feeds the PG bank
+ * (UART1, PG19 BT enable, PG10 32 kHz out), so the pin levels u-boot sets there hold until the drivers
+ * take the pins.
+ * CLDO4 (3.3 V module supply) is NOT always-on: it stays mmc1's vmmc-supply (upstream RG35XX tree), so
+ * mmc-pwrseq powers the module in order on every probe: WL reset (PG18) held, 32 kHz clock on, CLDO4 on,
+ * 200 ms, reset released (drivers/mmc/core/pwrseq_simple.c). Stock does the same: its wlan_power is
+ * "axp2202-cldo4", switched by the Wi-Fi driver, not always-on (docs/hardware/rtl8821cs.md, supplies).
+ * The u-boot SPL (uboot/patches/0002) switches CLDO4 off for 500 ms and leaves it off (datasheet 7.4.8).
+ * Bench 10 (2026-12-14) [V]: with CLDO4 always-on + boot-on (Beta 1, Beta 3) the first rtw88 probe failed
+ * on 3/3 boots (sdio read32 0x11080 -110, firmware download fails); a later mmc1 slot restart worked with
+ * PG19 high, released and held low, so Bluetooth is not involved. Same log as the RG353V report with an
+ * always-on vcc_wifi (lkml 2023-09-25, "RTL8821CS SDIO card is unusable on boot").
  */
 &reg_aldo4 {
-	regulator-always-on;
-	regulator-boot-on;
-};
-
-&reg_cldo4 {
 	regulator-always-on;
 	regulator-boot-on;
 };

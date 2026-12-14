@@ -68,6 +68,8 @@ printf '%s' "$sshd" | grep -q 'listening=inactive,inactive' && printf '%s' "$ssh
 check "SSH off by default (no owner key provisioned)" $? "$(printf '%s' "$sshd" | cut -d' ' -f1-2)"
 printf '%s' "$sshd" | grep -q 'permitrootlogin without-password' && printf '%s' "$sshd" | grep -q 'passwordauthentication no'
 check "sshd: no password login (root key-only)" $? "$(printf '%s' "$sshd" | cut -d' ' -f3-)"
+smb=$(val samba); [ "$smb" = "active=inactive,inactive enabled=disabled testparm=ok users=0" ]
+check "file sharing off by default, smb.conf valid, no Samba user ships" $? "${smb:-none}"
 cr=$(val creds); [ "$cr" = "root=L player=L redux=L keys=0" ]
 check "no shipped credential (all passwords locked, no keys)" $? "${cr:-none}"
 pn=$(val panel); [[ "$pn" == "installed=anbernic,rg34xx-sp-panel.panel "*"result=success" ]]

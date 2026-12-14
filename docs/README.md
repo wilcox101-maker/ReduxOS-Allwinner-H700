@@ -18,6 +18,7 @@ used in these pages.
 | [`panel.md`](panel.md) | How the display is set up without shipping vendor data |
 | [`games-card.md`](games-card.md) | The optional second microSD card (TF2) for games |
 | [`launch-contract.md`](launch-contract.md) | How a menu starts games, ports and apps: `systems.tsv` + `redux-run` |
+| [`samba.md`](samba.md) | File sharing: open the games folder from a PC (off by default, password, local network only) |
 | [`settings.md`](settings.md) | Device settings (governor, turbo, GPU cap, sleep, timezone), game settings (shaders, overlays), and how the menu changes them |
 | [`optional-apps.md`](optional-apps.md) · [`optional-packages.md`](optional-packages.md) | Apps installed by hardware type; optional packages |
 | [`bench4-runsheet.md`](bench4-runsheet.md) · [`bench4-readout-2026-12-08.md`](bench4-readout-2026-12-08.md) | Bench 4's step list, and its results (2026-12-08) |

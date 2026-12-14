@@ -35,14 +35,43 @@ EOF
 # Redundant amd64 source (S1-CI, 2026-12-01): on CI runners some pool files come from security.ubuntu.com, which
 # answered 503/502 for hours on 2026-12-01, so every run failed before building anything. archive.ubuntu.com serves
 # the same files under the same key, so apt can fetch from either; Acquire::Retries covers short blips.
-cat > /etc/apt/sources.list.d/reduxos-amd64-primary.sources <<'SRC'
+# Only suites the host does not already fetch from archive.ubuntu.com are added: a stock Ubuntu install or the
+# ubuntu:24.04 container already lists archive.ubuntu.com for noble + noble-updates, and listing them again makes
+# every apt run warn "Target Packages ... is configured multiple times" (apt's sourcelist duplicate check).
+have_archive_suites() {	# suites already served by archive.ubuntu.com/ubuntu in the host's own sources
+	local f
+	for f in /etc/apt/sources.list.d/*.sources; do
+		[ -f "$f" ] || continue
+		case $f in */reduxos-*.sources) continue ;; esac
+		# line by line: skip comments (the stock file's header has "## URIs:" and "## Suites:" lines), a blank
+		# line ends a stanza (deb822, sources.list(5))
+		awk 'function flush(  n, a, i) { if (u ~ /:\/\/archive\.ubuntu\.com\/ubuntu/) { n = split(s, a, " ")
+				for (i = 2; i <= n; i++) print a[i] } u = ""; s = "" }
+			/^[[:space:]]*#/ { next }  /^[[:space:]]*$/ { flush(); next }
+			/^URIs:/ { u = $0 }  /^Suites:/ { s = $0 }  END { flush() }' "$f"
+	done
+	for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
+		[ -f "$f" ] || continue
+		awk '$1=="deb" { for (i=2;i<=NF;i++) if ($i ~ /:\/\/archive\.ubuntu\.com\/ubuntu\/?$/) { print $(i+1); break } }' "$f"
+	done
+}
+mapfile -t HAVE < <(have_archive_suites | sort -u)
+ADD=()
+for s in noble noble-updates noble-security; do
+	printf '%s\n' "${HAVE[@]}" | grep -qxF "$s" || ADD+=("$s")
+done
+if [ ${#ADD[@]} -gt 0 ]; then
+	cat > /etc/apt/sources.list.d/reduxos-amd64-primary.sources <<SRC
 Types: deb
 URIs: http://archive.ubuntu.com/ubuntu
-Suites: noble noble-updates noble-security
+Suites: ${ADD[*]}
 Components: main universe
 Architectures: amd64
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 SRC
+else
+	rm -f /etc/apt/sources.list.d/reduxos-amd64-primary.sources
+fi
 printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/apt.conf.d/80-reduxos-retries
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \

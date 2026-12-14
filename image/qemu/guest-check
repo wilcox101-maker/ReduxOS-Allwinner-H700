@@ -17,6 +17,7 @@ echo "== network"; networkctl --no-pager list; resolvectl query ports.ubuntu.com
 echo "== firewall: $(systemctl is-active nftables) $(nft list chain inet reduxos input 2>/dev/null | grep -c 'policy drop')"
 install -d -m 0755 /run/sshd	# sshd -T needs it
 echo "== sshd: listening=$(systemctl is-active ssh.socket ssh.service | paste -sd,) enabled=$(systemctl is-enabled ssh.socket 2>/dev/null) $(sshd -T 2>&1 | grep -E '^(permitrootlogin|passwordauthentication) ' | tr '\n' ' ')"
+echo "== samba: active=$(systemctl is-active smbd nmbd 2>/dev/null | paste -sd,) enabled=$(systemctl is-enabled smbd 2>/dev/null) testparm=$(testparm -s >/dev/null 2>&1 && echo ok || echo bad) users=$(pdbedit -L 2>/dev/null | wc -l)"
 echo "== creds: root=$(passwd -S root | awk '{print $2}') player=$(passwd -S player | awk '{print $2}') redux=$(passwd -S redux | awk '{print $2}') keys=$(find /root /home -name 'authorized_keys*' 2>/dev/null | wc -l)"
 echo "== frontend: player=$(getent passwd player >/dev/null && echo yes || echo no) ra=$(command -v retroarch >/dev/null && echo yes || echo no) cores=$(ls /usr/lib/aarch64-linux-gnu/libretro/*.so 2>/dev/null | wc -l) autologin=$(grep -ho 'autologin player' /etc/systemd/system/getty@tty1.service.d/*.conf 2>/dev/null | head -1) thd=$(systemctl is-active triggerhappy) audio=$(systemctl is-active reduxos-audio-init)"
 echo "== ra-closure: $(ldd "$(command -v retroarch)" 2>/dev/null | awk '{print $1}' | grep -E 'Qt[56]|libX|libxcb|wayland|pulse|jack|SDL|vulkan' | tr '\n' ' ')"

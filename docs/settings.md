@@ -17,6 +17,8 @@ the player (`redux-brightness`, ALSA state).
 | `led.mode` | `auto`, `green`, `red`, `off` | `auto` (stock: green, red on battery at or below `led.lowbattery`) | power LED (`reduxos-led`) |
 | `led.lowbattery` | `4`, `10`, `15`, `20`, `25`, `off` (%) | `4` (stock) | when `auto` turns red |
 | `led.sleep` | `on`, `off` | `on` (keeps its colour in sleep) | systemd-sleep hook darkens the LED with `off` |
+| `ssh.enabled` | `on`, `off` | not set: as first boot left it (on only if the owner gave a key) | `ssh.socket` enabled + started, or `ssh.socket`/`ssh.service` disabled + stopped; login stays key-only |
+| `samba.enabled` | `on`, `off` | `off` | `smbd.service` enabled + started, or disabled + stopped ([file sharing](samba.md)) |
 | `system.timezone` | a zone under `/usr/share/zoneinfo` | left as it is (UTC) | `/etc/localtime`, `/etc/timezone` |
 
 The radio keys are applied again whenever a switch appears (`70-reduxos-rfkill.rules`), since `hci0` exists only after
@@ -32,6 +34,16 @@ menu and hotkeys; this one also reaches standalone runners and ports.
 `sudo reduxos-settings set system.turbo on`, `get KEY`, `unset KEY` (back to the default), `list`, `choices KEY`.
 
 ## From the Redux menu (player)
+Settings > Device (Redux PR #336, `frontend/src/devset.c`; menu pin 6bc554d includes it, PR #337 tools and PR #338 Owner Access) does exactly this; new keys appear there without a menu change.
+
+The menu's Settings terminal tools (Task Monitor, Input Test, Network Setup, Bluetooth, and Audio's Mixer and Speaker Test) are root-owned scripts in
+`/usr/share/reduxos/tools/`, run as the player through `redux-run APPS` -> `redux-launch` -> `redux-kbapp` (OSK terminal).
+`image/check-hardening.sh` fails the image if the player could write to them. Network Setup (`iwctl`) and Bluetooth
+(`bluetoothctl`) work because the player is in groups `netdev` (iwd's D-Bus policy allows only root, sudo and netdev) and
+`bluetooth` (maintainer, 2026-12-14). The image creates `netdev`, which Ubuntu does not ship.
+Terminal, File Manager (`mc`) and NeoFetch run the same way. Settings > Owner Access sets the owner's `sudo` password once
+(see [build.md](build.md#first-boot-and-admin-access)).
+
 1. Offer the values from `reduxos-settings choices KEY` (read-only; the player may run it) and show the current one
    from `reduxos-settings get KEY`.
 2. Write one line `KEY=VALUE` (or `KEY=` to reset) to `/run/reduxos/request/setting`. Write a temp file in the same

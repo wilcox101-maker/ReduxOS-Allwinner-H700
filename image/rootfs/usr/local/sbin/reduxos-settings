@@ -37,9 +37,17 @@
 #                       (reduxos-led, which re-reads the file every 0.5 s, so nothing is applied here).
 #   led.lowbattery      off | 4 | 10 | 15 | 20 | 25 (%). Default 4, stock's threshold; 25 is ROCKNIX's battery warning.
 #   led.sleep           on | off: off darkens the LED while asleep (systemd-sleep hook). Default on.
+#   ssh.enabled         on | off: switches the key-only SSH server (ssh.socket; ROCKNIX ssh.enabled, network/openssh/
+#                       daemons/001-ssh). Not set: left as first boot made it (on only if the owner gave a key,
+#                       h700-firstboot). Login stays key-only (sshd_config.d/60-reduxos.conf); on without an
+#                       installed key listens but lets nobody in, and says so.
+#   samba.enabled       on | off: file sharing of /roms over SMB (smbd; ROCKNIX samba.enabled, network/samba/daemons/
+#                       002-samba). Default off. Player only, with the Samba password the owner sets
+#                       (sudo reduxos-samba-password), local network only (smb.conf hosts allow + nftables).
 #   system.timezone     a zone under /usr/share/zoneinfo, e.g. America/New_York. Not set: /etc/localtime is left
 #                       as it is (image default UTC); unset puts UTC back.
-# Environment (tests only): REDUXOS_ROOT (prefix for /sys, /run, /etc, /var, /usr/share/zoneinfo).
+# Environment (tests only): REDUXOS_ROOT (prefix for /sys, /run, /etc, /var, /home, /usr/share/zoneinfo),
+# REDUXOS_SYSTEMCTL, REDUXOS_PDBEDIT (stand-ins for systemctl and pdbedit).
 set -u
 P=${REDUXOS_ROOT:-}
 CFG=$P/var/lib/reduxos/settings.cfg
@@ -53,7 +61,9 @@ MEMSLEEP=$P/sys/power/mem_sleep
 REQ=$P/run/reduxos/request/setting
 REQ_WORK=$P/run/reduxos/settings-work
 STATUS=$P/run/reduxos/setting.status
-KEYS="system.cpugovernor system.turbo system.threads system.gpumaxfreq system.suspendmode system.timezone wifi.enabled bluetooth.enabled led.mode led.lowbattery led.sleep"
+SYSTEMCTL=${REDUXOS_SYSTEMCTL:-systemctl}
+PDBEDIT=${REDUXOS_PDBEDIT:-pdbedit}
+KEYS="system.cpugovernor system.turbo system.threads system.gpumaxfreq system.suspendmode system.timezone wifi.enabled bluetooth.enabled led.mode led.lowbattery led.sleep ssh.enabled samba.enabled"
 
 say() { echo "reduxos-settings: $*" >&2; }
 known() { case " $KEYS " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -105,6 +115,19 @@ rfkill_set() {   # $1 type (wlan|bluetooth), $2 on|off ("" = on)
 	done
 	return 0
 }
+unit_set() {   # $1 on|off, then units. Only touches /etc when the state really changes; --no-block, because this
+               # also runs inside the boot transaction (reduxos-settings.service)
+	want=$1; shift
+	for u in "$@"; do
+		if [ "$want" = on ]; then
+			$SYSTEMCTL -q is-enabled "$u" 2>/dev/null || $SYSTEMCTL -q enable "$u" || return 1
+			$SYSTEMCTL -q is-active "$u" 2>/dev/null || $SYSTEMCTL --no-block start "$u" || return 1
+		else
+			! $SYSTEMCTL -q is-enabled "$u" 2>/dev/null || $SYSTEMCTL -q disable "$u" || return 1
+			! $SYSTEMCTL -q is-active "$u" 2>/dev/null || $SYSTEMCTL --no-block stop "$u" || return 1
+		fi
+	done
+}
 ok_ledmode() { case "$1" in auto|green|red|off) return 0 ;; esac; return 1; }
 ok_ledlow() { case "$1" in off|4|10|15|20|25) return 0 ;; esac; return 1; }
 ok_timezone() {
@@ -124,6 +147,7 @@ check() {
 		led.mode)           ok_ledmode "$2" ;;
 		led.lowbattery)     ok_ledlow "$2" ;;
 		led.sleep)          ok_onoff "$2" ;;
+		ssh.enabled|samba.enabled) ok_onoff "$2" ;;
 		*) return 1 ;;
 	esac
 }
@@ -146,6 +170,23 @@ apply_key() {
 				if [ "$i" -lt "$want" ]; then echo 1 > "$c/online"; else echo 0 > "$c/online"; fi
 			done ;;
 		led.*) ;;   # reduxos-led reads the store itself
+		ssh.enabled)
+			[ -n "$v" ] || return 0   # not set: keep what first boot did
+			if [ "$v" = on ]; then
+				unit_set on ssh.socket || return 1
+				[ -s "$P/home/redux/.ssh/authorized_keys" ] || [ -s "$P/root/.ssh/authorized_keys" ] ||
+					say "SSH is on, but no key is installed, so nobody can log in (password login stays off)"
+			else
+				unit_set off ssh.socket ssh.service
+			fi ;;
+		samba.enabled)
+			if [ "$v" = on ]; then
+				unit_set on smbd.service || return 1
+				$PDBEDIT -L 2>/dev/null | grep -q '^player:' ||
+					say "file sharing is on, but no Samba password is set yet: run sudo reduxos-samba-password"
+			else
+				unit_set off smbd.service
+			fi ;;
 		wifi.enabled)      rfkill_set wlan "$v" ;;
 		bluetooth.enabled) rfkill_set bluetooth "$v" ;;
 		system.turbo)
@@ -187,7 +228,7 @@ choices() {   # allowed values, one per line, for the menu
 		system.suspendmode) echo s2idle; grep -qw deep "$MEMSLEEP" 2>/dev/null && echo deep; echo off ;;
 		led.mode)           printf 'auto\ngreen\nred\noff\n' ;;
 		led.lowbattery)     printf '4\n10\n15\n20\n25\noff\n' ;;
-		led.sleep)          printf 'on\noff\n' ;;
+		led.sleep|ssh.enabled|samba.enabled) printf 'on\noff\n' ;;
 		system.timezone)    { echo UTC; grep -v '^#' "$ZONEINFO/zone1970.tab" 2>/dev/null | cut -f3; } | while read -r z; do
 		                        ok_timezone "$z" && echo "$z"; done | sort -u ;;
 	esac

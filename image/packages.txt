@@ -18,6 +18,9 @@ nano
 sudo
 # SSH is installed but OFF until the owner provisions a key (SECURITY.md; image/rootfs/usr/local/sbin/h700-firstboot)
 openssh-server
+# Samba is installed but OFF until the owner switches file sharing on (samba.enabled; etc/samba/smb.conf: /roms only,
+# player only, password, LAN only, no guest/NetBIOS/printers). ROCKNIX ships Samba the same way (off by default).
+samba
 
 # --- network ---
 iproute2
@@ -79,6 +82,8 @@ bluez
 rfkill
 iw
 evtest
+procps          # top: Redux menu Settings > Task Monitor (minbase leaves it out)
+neofetch        # Redux menu Apps > NeoFetch (universe 7.1.0, a bash script; Depends bash only, no Recommends pulled)
 acl
 v4l-utils
 
