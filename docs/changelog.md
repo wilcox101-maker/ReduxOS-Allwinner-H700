@@ -20,13 +20,6 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   `start_OpenBOR.sh` does, saves in `Roms/saves/openbor`. Desk test `tests/test-openbor-runner.sh`. Details:
   [portmaster.md](portmaster.md#openbor). Not run on a device.
 
-## Power LED and low-battery warning, 2026-12-14
-- The LED's red half (PI11) is named `red:status` in the device tree (upstream calls it green; ROCKNIX 0901 fix).
-- New `reduxos-led` service: green, and red when on battery at 4 % or less (or 0 % at or below 3469 mV), as the stock
-  kernel does (read from its disassembly: [axp717-pmic.md](hardware/axp717-pmic.md) Solutions 8). Settings
-  `led.mode` (auto, green, red, off), `led.lowbattery` (4 to 25 % or off) and `led.sleep` (dark while asleep).
-- Desk-tested (`tests/test-led.sh`); not run on a device.
-
 ## Device settings from ROCKNIX: cores, radios, quit hotkey, 2026-12-14
 - New `reduxos-settings` keys: `system.threads` (how many CPU cores stay online; cpu0 always), `wifi.enabled` and
   `bluetooth.enabled` (rfkill soft block, applied again whenever a radio switch appears, so the late `hci0` follows

@@ -81,12 +81,7 @@ for sh in sh bash; do
 	$sh "$RUN" set wifi.enabled maybe 2>/dev/null; [ $? = 2 ] && ok "wifi value checked" || bad "wifi maybe" ""
 	$sh "$RUN" unset wifi.enabled; [ "$(rf 0)" = 0 ] && ok "wifi unset: on" || bad "wifi unset" ""
 	mk; $sh "$RUN" set system.hostname x 2>/dev/null; [ $? = 2 ] && ok "unknown key refused" || bad "unknown key" ""
-	mk; $sh "$RUN" set led.mode red && $sh "$RUN" set led.lowbattery 15 && $sh "$RUN" set led.sleep off
-	[ "$(cfg | tr '\n' ' ')" = "led.mode=red led.lowbattery=15 led.sleep=off " ] && ok "led keys stored" || bad "led keys" "$(cfg)"
-	$sh "$RUN" set led.mode blue 2>/dev/null; r1=$?; $sh "$RUN" set led.lowbattery 3 2>/dev/null; r2=$?
-	[ "$r1$r2" = 22 ] && [ "$($sh "$RUN" get led.mode)" = red ] && ok "led values checked" || bad "led bad values" "$r1$r2"
-	[ "$($sh "$RUN" choices led.lowbattery | head -n 1)" = 4 ] && ok "led.lowbattery choices start at stock 4" || bad "led choices" ""
-	[ "$($sh "$RUN" list | wc -l)" = 11 ] && ok "list shows 11 keys" || bad "list" ""
+	[ "$($sh "$RUN" list | wc -l)" = 8 ] && ok "list shows 8 keys" || bad "list" ""
 done
 U=$HERE/image/rootfs/etc/systemd/system/reduxos-settings.service
 grep -q '^ExecStart=/usr/local/sbin/reduxos-settings apply$' "$U" && grep -q 'reduxos-settings.service' "$HERE/image/build-image.sh" && ok "unit runs apply and is enabled" || bad "unit" ""

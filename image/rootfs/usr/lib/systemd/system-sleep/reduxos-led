@@ -1,9 +1,0 @@
-#!/bin/sh
-# SPDX-License-Identifier: GPL-2.0-only
-# systemd-sleep hook: with led.sleep=off the power LED goes dark while asleep (stock's workled_sleep option, ROCKNIX's
-# sleep.d/pre/004-led); on resume reduxos-led puts the right colour back. See /usr/local/sbin/reduxos-led.
-case "$1" in
-	pre)  exec "${REDUX_LED:-/usr/local/sbin/reduxos-led}" sleep-pre ;;
-	post) exec "${REDUX_LED:-/usr/local/sbin/reduxos-led}" sleep-post ;;
-esac
-exit 0

@@ -199,7 +199,7 @@ ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.servic
 	reduxos-games-card-guard.service reduxos-games-card-repair.path \
 	reduxos-poweroff-request.path reduxos-reboot-request.path \
 	reduxos-panel-install.service reduxos-optional-apps.service reduxos-bt-start.service seatd.service udevmon.service \
-	reduxos-settings.service reduxos-settings-request.path reduxos-led.service
+	reduxos-settings.service reduxos-settings-request.path
 # SSH is off until the owner provisions a key (h700-firstboot); no fetches of motd.ubuntu.com
 ch systemctl disable ssh.service ssh.socket 2>/dev/null || true
 ch systemctl disable motd-news.timer e2scrub_all.timer e2scrub_reap.service 2>/dev/null || true
