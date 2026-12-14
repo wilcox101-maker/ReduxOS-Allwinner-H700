@@ -113,8 +113,17 @@ for sh in sh bash; do
 	$sh "$RUN" set ssh.enabled yes 2>/dev/null; [ $? = 2 ] && ok "ssh value checked" || bad "ssh yes" ""
 	mkdir -p "$Q"; echo ssh.enabled=off > "$Q/setting"
 	$sh "$RUN" request; [ "$(ul)" = "ssh.socket:-- ssh.service:-- " ] && grep -q ' ok ssh.enabled$' "$T/r/run/reduxos/setting.status" && ok "menu request switches SSH off" || bad "ssh request" "$(ul)"
-	unset REDUXOS_SYSTEMCTL
-	[ "$($sh "$RUN" list | wc -l)" = 12 ] && ok "list shows 12 keys" || bad "list" ""
+	# samba.enabled: default off; on starts smbd and warns until the player has a Samba password
+	sl() { printf '%s%s' "$([ -e "$U/smbd.service.en" ] && echo E || echo -)" "$([ -e "$U/smbd.service.act" ] && echo A || echo -)"; }
+	printf '#!/bin/sh\n[ -e "%s/pdb" ] && echo "player:1001:"\nexit 0\n' "$T" > "$T/pdbedit"; chmod +x "$T/pdbedit"; export REDUXOS_PDBEDIT=$T/pdbedit
+	mk; rm -rf "$U" "$T/pdb"; mkdir -p "$U"; touch "$U/smbd.service.en" "$U/smbd.service.act"
+	$sh "$RUN" apply 2>/dev/null; [ "$(sl)" = -- ] && ok "samba not set: smbd kept off at boot" || bad "samba default" "$(sl)"
+	$sh "$RUN" set samba.enabled on 2>"$T/err"; [ "$(sl)" = EA ] && grep -q 'no Samba password' "$T/err" && ok "samba on: smbd enabled + started, warns without a password" || bad "samba on" "$(sl) $(cat "$T/err")"
+	touch "$T/pdb"; $sh "$RUN" apply 2>"$T/err"; [ "$(sl)" = EA ] && ! grep -q 'Samba password' "$T/err" && ok "samba on with a password: no warning" || bad "samba pw" "$(cat "$T/err")"
+	mkdir -p "$Q"; echo samba.enabled=off > "$Q/setting"; $sh "$RUN" request; [ "$(sl)" = -- ] && ok "menu request switches sharing off" || bad "samba req" "$(sl)"
+	$sh "$RUN" set samba.enabled guest 2>/dev/null; [ $? = 2 ] && ok "samba value checked" || bad "samba guest" ""
+	unset REDUXOS_SYSTEMCTL REDUXOS_PDBEDIT
+	[ "$($sh "$RUN" list | wc -l)" = 13 ] && ok "list shows 13 keys" || bad "list" ""
 done
 U=$HERE/image/rootfs/etc/systemd/system/reduxos-settings.service
 grep -q '^ExecStart=/usr/local/sbin/reduxos-settings apply$' "$U" && grep -q 'reduxos-settings.service' "$HERE/image/build-image.sh" && ok "unit runs apply and is enabled" || bad "unit" ""

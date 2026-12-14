@@ -39,6 +39,11 @@ t "no private keys outside /etc/ssh host-key slots" bash -c '! grep -rlsE -- "--
 echo "== remote access off by default"
 t "ssh.service not enabled" bash -c '! ls "$R"/etc/systemd/system/*.wants/ssh.service >/dev/null 2>&1'
 t "ssh.socket not enabled" bash -c '! ls "$R"/etc/systemd/system/*.wants/ssh.socket >/dev/null 2>&1'
+t "smbd not enabled (file sharing off until the owner switches it on)" bash -c '! ls "$R"/etc/systemd/system/*.wants/smbd.service >/dev/null 2>&1'
+t "nmbd / samba-ad-dc not enabled" bash -c '! ls "$R"/etc/systemd/system/*.wants/nmbd.service "$R"/etc/systemd/system/*.wants/samba-ad-dc.service >/dev/null 2>&1'
+t "smb.conf: no guest, SMB3 only, LAN only, one share for the player" bash -c 'c="$R/etc/samba/smb.conf"; grep -qx "  map to guest = Never" "$c" && grep -qx "  restrict anonymous = 2" "$c" && grep -qx "  server min protocol = SMB3_00" "$c" && grep -qx "  hosts deny = ALL" "$c" && [ "$(grep -c "^\[" "$c")" = 2 ] && grep -qx "  valid users = player" "$c" && ! grep -qiE "^ *(guest ok|public) *= *yes" "$c"'
+t "firewall: SMB (445) only from local-network addresses" bash -c '! grep -E "tcp dport 445" "$R/etc/nftables.conf" | grep -v "saddr" | grep -q .'
+t "no Samba password or identity ships (passdb/secrets made per unit)" bash -c '! ls "$R"/var/lib/samba/private/*.tdb "$R"/var/lib/samba/private/*.ldb >/dev/null 2>&1'
 t "sshd: no password login" grep -qx 'PasswordAuthentication no' "$R/etc/ssh/sshd_config.d/60-reduxos.conf"
 t "sshd: root never by password (prohibit-password)" grep -qx 'PermitRootLogin prohibit-password' "$R/etc/ssh/sshd_config.d/60-reduxos.conf"
 t "bench-only files (UART autologin, BOOT Wi-Fi/key import) only in a BENCH=1 image" bash -c '[ -e "$R/etc/reduxos-bench" ] || ! ls "$R/etc/systemd/system/serial-getty@ttyS0.service.d/60-bench-autologin.conf" "$R/usr/local/sbin/reduxos-bench-provision" >/dev/null 2>&1'

@@ -42,6 +42,8 @@ jobs:
         run: bash tests/test-bt-start.sh
       - name: Desk tests (device settings store, applied at boot)
         run: bash tests/test-settings.sh
+      - name: "Desk tests (file sharing: smb.conf, firewall, password helper)"
+        run: bash tests/test-samba.sh
       - name: Desk tests (power LED, low-battery red)
         run: bash tests/test-led.sh
       - name: Desk tests (quit hotkey, redux-stop)
