@@ -43,12 +43,16 @@ have_archive_suites() {	# suites already served by archive.ubuntu.com/ubuntu in 
 	for f in /etc/apt/sources.list.d/*.sources; do
 		[ -f "$f" ] || continue
 		case $f in */reduxos-*.sources) continue ;; esac
-		awk 'BEGIN{RS=""; IGNORECASE=1} /URIs:[^\n]*archive\.ubuntu\.com\/ubuntu/ {
-			if (match($0, /Suites:[^\n]*/)) { n=split(substr($0, RSTART+7, RLENGTH-7), a, " "); for (i=1;i<=n;i++) print a[i] } }' "$f"
+		# line by line: skip comments (the stock file's header has "## URIs:" and "## Suites:" lines), a blank
+		# line ends a stanza (deb822, sources.list(5))
+		awk 'function flush(  n, a, i) { if (u ~ /:\/\/archive\.ubuntu\.com\/ubuntu/) { n = split(s, a, " ")
+				for (i = 2; i <= n; i++) print a[i] } u = ""; s = "" }
+			/^[[:space:]]*#/ { next }  /^[[:space:]]*$/ { flush(); next }
+			/^URIs:/ { u = $0 }  /^Suites:/ { s = $0 }  END { flush() }' "$f"
 	done
 	for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
 		[ -f "$f" ] || continue
-		awk '$1=="deb" { for (i=2;i<=NF;i++) if ($i ~ /archive\.ubuntu\.com\/ubuntu\/?$/) { print $(i+1); break } }' "$f"
+		awk '$1=="deb" { for (i=2;i<=NF;i++) if ($i ~ /:\/\/archive\.ubuntu\.com\/ubuntu\/?$/) { print $(i+1); break } }' "$f"
 	done
 }
 mapfile -t HAVE < <(have_archive_suites | sort -u)
