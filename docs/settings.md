@@ -14,10 +14,14 @@ the player (`redux-brightness`, ALSA state).
 | `system.suspendmode` | `s2idle`, `deep` (only when the kernel lists it), `off` | `s2idle` | `/sys/power/mem_sleep`; `off` also `/run/systemd/sleep.conf.d/60-reduxos.conf`. Deep sleep: [hardware/sleep.md](hardware/sleep.md) |
 | `wifi.enabled` | `on`, `off` | `on` | soft block of every `wlan` rfkill switch |
 | `bluetooth.enabled` | `on`, `off` | `on` | soft block of every `bluetooth` rfkill switch |
+| `led.mode` | `auto`, `green`, `red`, `off` | `auto` (stock: green, red on battery at or below `led.lowbattery`) | power LED (`reduxos-led`) |
+| `led.lowbattery` | `4`, `10`, `15`, `20`, `25`, `off` (%) | `4` (stock) | when `auto` turns red |
+| `led.sleep` | `on`, `off` | `on` (keeps its colour in sleep) | systemd-sleep hook darkens the LED with `off` |
 | `system.timezone` | a zone under `/usr/share/zoneinfo` | left as it is (UTC) | `/etc/localtime`, `/etc/timezone` |
 
 The radio keys are applied again whenever a switch appears (`70-reduxos-rfkill.rules`), since `hci0` exists only after
-`reduxos-bt-start`. No key changes a voltage: governors, turbo and the GPU cap pick among the device tree's operating points.
+`reduxos-bt-start`. The LED keys are read by `reduxos-led` every 0.5 s, so they need no apply step
+([hardware/axp717-pmic.md](hardware/axp717-pmic.md) Solutions 8 has the stock rules). No key changes a voltage: governors, turbo and the GPU cap pick among the device tree's operating points.
 
 ## Quit hotkey
 Hold **L1 + Select + Start** (ROCKNIX's default) to end the game, port or app that `redux-run` started and return to
