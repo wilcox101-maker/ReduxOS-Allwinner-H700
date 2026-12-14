@@ -205,6 +205,8 @@ ch systemctl enable systemd-networkd iwd earlyoom nftables h700-firstboot.servic
 	reduxos-settings.service reduxos-settings-request.path reduxos-led.service
 # SSH is off until the owner provisions a key (h700-firstboot); no fetches of motd.ubuntu.com
 ch systemctl disable ssh.service ssh.socket 2>/dev/null || true
+# File sharing is off until the owner switches it on (reduxos-settings samba.enabled); nmbd never runs (no NetBIOS)
+ch systemctl disable smbd.service nmbd.service samba-ad-dc.service 2>/dev/null || true
 ch systemctl disable motd-news.timer e2scrub_all.timer e2scrub_reap.service 2>/dev/null || true
 
 # Accounts. No credential ships: every password is locked and no SSH key is installed.
@@ -230,6 +232,8 @@ printf '# ReduxOS owner access (maintainer 2026-12-14); "" = no arguments\nplaye
 chmod 0440 "$R/etc/sudoers.d/61-reduxos-owner"
 ch passwd -l root >/dev/null
 rm -f "$R"/etc/ssh/ssh_host_* "$R/var/lib/dbus/machine-id" "$R/root/.ssh/authorized_keys"
+# Samba's identity (secrets.tdb: machine SID) and password store are made per unit by smbd / reduxos-samba-password
+rm -f "$R"/var/lib/samba/private/*.tdb "$R"/var/lib/samba/private/*.ldb
 if [ "$IMG_BENCH" = 1 ]; then
 	# BENCH build only (maintainer's yes, 2026-12-08): see image/bench/ and /etc/reduxos-bench
 	cp -a --no-preserve=ownership "$IMG_HERE/bench/." "$R/"
