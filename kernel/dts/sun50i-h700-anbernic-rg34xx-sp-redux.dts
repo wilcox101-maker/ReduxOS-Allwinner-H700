@@ -11,7 +11,7 @@
  *  1. Analog sticks via upstream adc-joystick + io-channel-mux (no out-of-tree driver).
  *  2. CPU OPPs: upstream's H616 table with ROCKNIX's H700 changes, 1512 MHz as boost (off by
  *     default) (sun50i-h700-redux-cpu-opp.dtsi).
- *  3. GPU OPPs 420-600 MHz on the fixed 0.94 V shared rail (sun50i-h700-redux-gpu-opp.dtsi).
+ *  3. GPU OPPs 420-648 MHz on the fixed 0.94 V shared rail, as stock (sun50i-h700-redux-gpu-opp.dtsi).
  *  4. Battery charge voltage capped at the vendor's 4.10 V (upstream's RG35XX tree says 4.20 V).
  *  5. Speaker amplifier delay 100 ms, as the vendor sets it (needs kernel/patches/0002; without it
  *     the property is ignored and mainline's 700 ms applies).
@@ -274,8 +274,10 @@
  * 1.8 V I/O rail are regulator-always-on + regulator-boot-on). Upstream's RG35XX tree hangs both on mmc1
  * only. ALDO4 also feeds the PG bank (UART1, PG19 BT enable, PG10 32 kHz out), so the pin levels u-boot
  * sets there hold until the drivers take the pins.
- * With these, the chip powers up once with the PMIC and the Wi-Fi and Bluetooth halves are started in
- * order by software (reduxos-bt-start: Bluetooth after Wi-Fi). Desk only.
+ * The u-boot SPL (uboot/patches/0002) gives the module its one power-up on every boot: PG19/PG17 low,
+ * ALDO4 1.8 V, CLDO4 on, off 500 ms, on 3.3 V (RTL8821CS datasheet 7.5.2). Linux then never cycles
+ * it, and the Wi-Fi and Bluetooth halves are started in order by software (reduxos-bt-start:
+ * Bluetooth after Wi-Fi). Desk only.
  */
 &reg_aldo4 {
 	regulator-always-on;
@@ -285,4 +287,17 @@
 &reg_cldo4 {
 	regulator-always-on;
 	regulator-boot-on;
+};
+
+/*
+ * Wi-Fi in suspend: rtw88's SDIO suspend asks for MMC_PM_KEEP_POWER (drivers/net/wireless/realtek/rtw88/
+ * sdio.c rtw_sdio_suspend), which the host grants only with this property (drivers/mmc/core/host.c
+ * mmc_of_parse); without it the driver returns -EINVAL and the whole suspend aborts (bench 4, B4-9).
+ * The stock DT sets it on this controller, as do upstream boards with the same chip
+ * (rk3566-anbernic-rgxx3.dtsi). Suspend here is s2idle (TF-A H616 has no SYSTEM_SUSPEND), so the
+ * PMIC rails stay on anyway. No wakeup-source: Wi-Fi wake (WoWLAN) is not used.
+ * Source: docs/hardware/rtl8821cs.md, Solutions S2. Desk only.
+ */
+&mmc1 {
+	keep-power-in-suspend;
 };

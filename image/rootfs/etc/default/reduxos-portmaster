@@ -6,3 +6,12 @@
 # PortMaster's bind_directories/bind_files use symlinks instead of bind mounts (which need root).
 export PATH="/usr/local/libexec/reduxos-pm-bin:$PATH"
 export PM_CAN_MOUNT=N
+# gl4es (the GL 2.1 -> GLES 2 layer ports carry; libgl_default.txt sets LIBGL_FB=4 = GBM) opens
+# /dev/dri/card0 unless LIBGL_DRMCARD is set (gl4es src/gl/init.c). On the H700 the display engine
+# (sun4i-drm) and the GPU (panfrost, render-only, no connectors) are separate DRM devices, so card0 may be
+# the GPU. Point gl4es at the first card that has a connector. REDUX_SYS is for the desk test only.
+for _c in "${REDUX_SYS:-/sys}"/class/drm/card[0-9]*-*; do
+  [ -e "$_c/status" ] || continue
+  _c=${_c##*/}; export LIBGL_DRMCARD=/dev/dri/${_c%%-*}; break
+done
+unset _c

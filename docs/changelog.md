@@ -15,6 +15,112 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   [hardware/rtl8821cs.md S3](hardware/rtl8821cs.md#s3-h2c-flood-with-bluetooth-connected).
 - `CONFIG_RTW88_DEBUG=y` and `CONFIG_RTW88_DEBUGFS=y` so the bench probe can read `coex_info` and set `debug_mask` (0 by default).
 - Wi-Fi drops while BT pages (S5) and the first-connect failure (S6): sourced hypotheses, bench 10 rows; no change yet.
+
+## Morrowind's Python, 2026-12-13
+- The Morrowind (openmw) port needs no `python_3.11` runtime on ReduxOS: its script mounts PortMaster's
+  `python_3.11.squashfs` only when the system `python3` is older than 3.9, and ReduxOS has Ubuntu's 3.12. Checked by
+  running the port's own check on the desk; `check-hardening.sh` now fails an image whose `python3` is older than 3.9.
+  Details: [portmaster.md](portmaster.md). Not run on a device.
+
+## OpenBOR, 2026-12-13
+- OpenBOR `.pak` games: the `OPENBOR` row was `via:portmaster`, but OpenBOR is not a PortMaster port. New
+  `tools/build-openbor.sh` cross-builds DCurrent/openbor at the commit ROCKNIX pins (BSD-3-Clause) into the
+  `reduxos-openbor` package (`OPENBOR_DEB=`, CI and device builds); `runners/openbor` runs a pak the way ROCKNIX's
+  `start_OpenBOR.sh` does, saves in `Roms/saves/openbor`. Desk test `tests/test-openbor-runner.sh`. Details:
+  [portmaster.md](portmaster.md#openbor). Not run on a device.
+
+## Device settings from ROCKNIX: menu requests and turbo, 2026-12-13
+- The Redux menu can now change the root-side device settings: it writes one line `KEY=VALUE` to
+  `/run/reduxos/request/setting` and `reduxos-settings-request.path` applies it as root after the same checks as
+  `set` (moved out of the player's reach first, 256 bytes at most, known keys only, never echoed back). The answer is
+  `/run/reduxos/setting.status`. `reduxos-settings choices KEY` lists the values a menu row may offer.
+  Protocol: [settings.md](settings.md).
+- New key `system.turbo` (`on`/`off`) switches the 1512 MHz turbo OPP through `cpufreq/boost`, like ROCKNIX's
+  `turbomode`; off by default, as the device tree leaves it.
+- Desk-tested (`tests/test-settings.sh`); not run on a device.
+
+## Device settings from ROCKNIX: settings store, 2026-12-13
+- `reduxos-settings` (root) keeps device settings in `/var/lib/reduxos/settings.cfg` and `reduxos-settings.service`
+  applies them at every boot, the way ROCKNIX's `system.cfg` and autostart scripts do. Keys: `system.cpugovernor`
+  (any governor the kernel lists; it only picks among the device tree's operating points and never changes a voltage),
+  `system.suspendmode` (`s2idle` or `off`; ReduxOS can only sleep in s2idle, so ROCKNIX's `mem`/`standby` are not
+  offered), `system.gpumaxfreq` (cap the GPU, like ROCKNIX's GPU overclock toggle) and `system.timezone`.
+- GPU: 648 MHz added at the same fixed 0.94 V rail as the other GPU clocks (`docs/hardware/h700-soc.md` S2: stock runs
+  648 MHz with DCDC2 at 0.94 V on this chip). ROCKNIX's 0.90 V GPU table is not taken.
+- Every value is checked before it is stored or applied. Admin use for now:
+  `sudo reduxos-settings set system.timezone Europe/London`; menu rows come with a later request-path PR.
+  Desk-tested (`tests/test-settings.sh`); not run on a device.
+
+## Device settings from ROCKNIX: hotkeys, 2026-12-13
+- **Menu + Vol** now sets the panel brightness everywhere (menu, games, shell), as on ROCKNIX's H700 builds and stock.
+  `redux-brightness` uses the Redux menu's own scale (levels 1-20, default 5) and its file `/var/lib/redux/brightness`,
+  so the menu and the hotkey show the same level. Plain Vol stays volume.
+- Hotkey commands now run as `player` instead of `nobody`: Ubuntu's triggerhappy unit drops to `nobody`, which can't
+  open the sound devices or the backlight, so the volume keys could not act outside RetroArch (found from source, not
+  seen on a bench). Desk-tested (`tests/test-brightness.sh`); not run on a device. Plan for the rest of ROCKNIX's
+  settings: project gap table (rocknix-settings).
+
+## Hardware bring-up from the hardware reference, 2026-12-13
+Each change follows a design in [`hardware/`](hardware/README.md) and cites its source there. Built and desk-checked
+locally (DTBs schema-checked, u-boot built, kernel config checked); not run on a device.
+- CPU voltages: the owner's chip (fuse 0x6C00, upstream grade `speed5`) now runs the stock b1 table: 1008/1104/1200/1416
+  MHz at 950/1000/1050/1150 mV instead of upstream's 900/950/1020/1100 mV, and 936 MHz is offered as stock does
+  (`sun50i-h700-redux-cpu-opp.dtsi`; [h700-soc.md](hardware/h700-soc.md) S1). Other grades are unchanged.
+- RTL8821CS power-up in the u-boot SPL, every boot (`uboot/patches/0002`): BT_DIS# (PG19) and device-wake (PG17) held
+  low, ALDO4 1.8 V, then Realtek's UART power-on sequence on CLDO4 (on, off 500 ms, on 3.3 V; datasheet 7.5.2). Replaces
+  the PREBOOT `gpio clear PG19`, which ran after the rail had already ramped ([rtl8821cs.md](hardware/rtl8821cs.md) S1).
+- Power key: the SPL writes AXP717 REG26 = 0x16 and REG22 long press = power off, the values stock writes (1 s on, 1.5 s
+  long, 6 s forced off). Before, these kept whatever the last OS left ([axp717-pmic.md](hardware/axp717-pmic.md)).
+- Wi-Fi in suspend: `keep-power-in-suspend` on `mmc1`, as the stock DT has, so rtw88 no longer aborts suspend with -22.
+  The `system-sleep` hook that unloaded rtw88 is removed ([rtl8821cs.md](hardware/rtl8821cs.md) S2).
+- Serial SysRq off (`# CONFIG_MAGIC_SYSRQ_SERIAL is not set`): noise on the debug RX wire can no longer run SysRq
+  commands ([uarts.md](hardware/uarts.md) U2).
+
+## PortMaster platform settings and the OSK shell seat, 2026-12-13
+- PortMaster: `mod_Ubuntu.txt` added to `/opt/tools/PortMaster` (PortMaster's `device_info.txt` reads
+  `CFW_NAME=Ubuntu` from os-release; every port sources `mod_${CFW_NAME}.txt`): Godot ports run full screen at the
+  panel mode, `PM_CAN_MOUNT=N`. `/etc/default/reduxos-portmaster` sets `LIBGL_DRMCARD` to the DRM card with a
+  connector, because gl4es otherwise opens `card0`, which can be the render-only Panfrost GPU. Contract and open
+  items: [portmaster.md](portmaster.md). Desk test `tests/test-portmaster-env.sh`; not run on a device.
+- OSK shell (`redux-shell`, cage): failed on every bench with libseat "Could not activate session: Permission
+  denied". Cause, from source: libseat's logind backend calls `Session.Activate`; logind checks it with polkit
+  (`org.freedesktop.login1.chvt`), and systemd's `bus-polkit.c` treats "polkit not on the bus" as access denied.
+  ReduxOS ships no polkitd. Fix: Ubuntu's `seatd` daemon (`seatd -g video`, as Debian's own unit) and
+  `LIBSEAT_BACKEND=seatd` in `redux-kbapp`. No polkit added. Not run on a device.
+
+## One gamepad, DraStic, 2026-12-13
+- One **ReduxOS Gamepad** (buttons + both sticks) via `interception-tools`, carried over from the H700 research
+  image's R34 (bench 3 [V]); RetroArch player 1 prefers it. Ports and gptokeyb now see the sticks.
+- NDS: `app:drastic`. DraStic (closed source, as ROCKNIX packages it; in every build for now, the maintainer 2026-12-13) when injected,
+  else RetroArch desmume. See [portmaster.md](portmaster.md). Desk and VM tests only; not run on a device.
+
+## Cores for every system, 2026-12-13
+- Every core in [`tools/cores.tsv`](../tools/cores.tsv) now goes into the CI and device images, not just PS1/N64/PSP:
+  [`lr-cores.yml`](../.github/workflows/lr-cores.yml) builds them in four parallel groups
+  ([`tools/image-cores.txt`](../tools/image-cores.txt)), each cached on its own pins, so a pin bump rebuilds one
+  group. Public images gain Atari 2600/5200/7800/800, Amiga, Atari ST, C64, VIC-20, DOS, Dreamcast, NAOMI,
+  Atomiswave, Saturn, Neo Geo CD, Lynx, NGP, Game & Watch, Pokemon Mini, Vectrex, PICO-8, EasyRPG, ONScripter
+  and Java ME.
+- **Fix:** PC Engine, PC Engine CD, Virtual Boy, WonderSwan and Super Nintendo were "no-core" on every image:
+  `systems.tsv` named `beetle-*`/`bsnes-mercury-performance`, but Ubuntu's packages install
+  `mednafen_pce_fast`, `mednafen_vb`, `mednafen_wswan` and `bsnes_mercury_performance` `.so` files (checked in
+  the noble arm64 `.deb`s). Two new guards: `tests/test-image-cores.sh` (desk, every PR) and
+  `tools/check-systems-cores.sh` (every built image: each system's core must be in the image).
+- Core fallbacks in `systems.tsv`: `a|b` = the first installed core wins (`redux-run`, `redux-scan-roms`).
+  SFC = `snes9x|bsnes_mercury_performance`, SMS/GG = `picodrive|gearsystem`.
+- New cores: `gearsystem` (SMS/GG/SG-1000, GPL-3.0; public images had no SMS/GG core, since `picodrive` is
+  non-commercial) and `snes9x` (non-commercial, private builds). Both pinned to ROCKNIX's H700 package commits;
+  Knulli's H700 defaults use snes9x for SNES. New system row: `ATOMISWAVE` (flycast, `awbios.zip`).
+- Card layout fixes from the owner's TF2 card and stock `CORES.txt`: `VARCADE` holds arcade sets (stock runs them
+  with fbneo), so it is now `fbneo|mame2003_plus` and Vectrex moves to a new `VECTREX` folder. New rows `COLECO`
+  (`gearcoleco`, GPL-3.0, BIOS `colecovision.rom`) and `HBMAME` (partial: sets FinalBurn Neo or MAME 2003+ know).
+  More extensions: Atari ST `stx;dim;ipf;m3u` (hatariB's list), Dreamcast `m3u` (flycast's list).
+- Port engines for the card's ports: `tyrquake` (Quake, GPL-2.0), `nxengine` (Cave Story, GPL-3.0), and, private
+  only, `ecwolf` (id licence), `xrick` (bundles Rick Dangerous data) and `dinothawr` (non-commercial).
+- `device-image` has a new `include_nc` input for the owner's **private** builds: it adds the non-commercial cores
+  (snes9x, picodrive, fbneo, mame2003_plus, bluemsx, ecwolf, xrick, dinothawr: Mega Drive, Sega CD, 32X, arcade, MSX, Wolf3D, Rick Dangerous, Dinothawr), names the artifact
+  `-PRIVATE-nc`, and lets the licence check accept them. Such an image is never a release.
+- Desk only: every core cross-builds and the QEMU smoke test loads it; none of the new cores has run on the H700.
 ## Open bench bugs: pin bias, TF slots, panel orientation, 2026-12-13
 - Panel orientation WARN (every boot since bench 4): new `kernel/patches/0014` makes `sun4i_rgb` set the connector's
   orientation from the panel right after `drm_connector_init()`, before `drm_dev_register()`, as `drm_panel_bridge`
@@ -89,6 +195,16 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   Metadata stripped; papers and a screen in the background cropped or blurred.
 - README banner: the turning gear's frames no longer cover the last letter of "YOU ALREADY OWN THE HARDWARE"
   (`docs/assets/ReduxOS-banner-turn.svg`, clip only).
+
+## A/B updates, phase 1, 2026-12-13
+- Updates with rollback for the read-only A/B image ([ro-root.md](ro-root.md)), desk / QEMU only: u-boot's own
+  RAUC bootmeth picks the slot from `BOOT_ORDER` / `BOOT_<slot>_LEFT` (3 tries) and boots the kernel from inside
+  the erofs slot; redundant environment (`uboot.env` + `uboot-redund.env`); `rauc` + `rauc-service` in the image,
+  `/etc/rauc/system.conf` only on A/B; `h700-boot-ok` marks the slot good; signed verity bundles
+  (`image/ro-root/build-bundle.sh`, throwaway development key unless a release key is given). `uboot/build-uboot.sh
+  --layout ab` for the device (config checked in CI, not booted). CI boots the A/B image through u-boot from an
+  emulated SD card and runs `image/qemu/ab-update-test.sh`: update into B, broken update into A, automatic
+  rollback to B after 3 tries, wrong-device and wrong-signer bundles refused, a corrupted environment copy.
 
 ## Bench build, 2026-12-10
 - `bench-bt` counts only a real discovery event as seen (#59). Desk only; needs a new bench build.

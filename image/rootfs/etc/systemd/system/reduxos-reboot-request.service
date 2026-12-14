@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Acts on /run/reduxos/request/reboot (see the .path unit). The request is removed first, so a reboot that
+# fails does not repeat on the next boot (/run is a tmpfs anyway).
+[Unit]
+Description=ReduxOS reboot (Redux menu request)
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /run/reduxos/request/reboot
+ExecStart=/bin/systemctl --no-block reboot

@@ -1,0 +1,33 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# runners/openbor PAK — the OpenBOR runner (systems.tsv core "app:openbor", launch contract). Runs as the player.
+# Source basis: ROCKNIX's start_OpenBOR.sh (packages/emulators/standalone/openbor): OpenBOR reads Paks/, Saves/,
+# Logs/ and ScreenShots/ from its working directory and skips its pak menu when Paks/ holds exactly one pak
+# (engine/sdl/menu.c Menu(): the menu shows only when findPaks() != 1). So the runner links the chosen pak alone
+# into Paks/ and runs OpenBOR there. ReduxOS keeps the folder per user and the saves on the games card.
+# Differences from ROCKNIX: no binary master.cfg is shipped (OpenBOR writes its own default config on first run)
+# and no gptokeyb (OpenBOR opens SDL game controllers itself, engine/sdl/control.c). The pak is not passed as
+# argv[1]: engine/sdl/sdlport.c copies it into a fixed-size buffer without a length check.
+set -u
+PAK=${1:?usage: openbor PAK}
+BIN=${REDUX_OPENBOR:-/usr/bin/OpenBOR}
+ROMS=${REDUX_ROMS:-/roms}
+[ -x "$BIN" ] || { echo "openbor: $BIN is not installed" >&2; exit 3; }
+[ -f "$PAK" ] || { echo "openbor: no such pak: $PAK" >&2; exit 4; }
+D=${XDG_DATA_HOME:-$HOME/.local/share}/openbor
+mkdir -p "$D/Paks" "$D/Logs" "$D/ScreenShots"
+# Paks/ holds only the runner's links: drop old links, never a real file the player put there
+for f in "$D"/Paks/* "$D"/Paks/.[!.]*; do [ -L "$f" ] && rm -f "$f"; done
+if find "$D/Paks" -mindepth 1 -maxdepth 1 ! -type l | grep -q .; then
+  echo "openbor: $D/Paks holds files that are not runner links; move them so only the chosen pak is listed" >&2
+  exit 5
+fi
+ln -s "$PAK" "$D/Paks/${PAK##*/}"
+# saves on the games card (like /roms/saves for RetroArch); local if the card is read-only
+t="$ROMS/saves/openbor"; l="$D/Saves"
+if [ -d "$l" ] && [ ! -L "$l" ]; then :   # never remove saves: a real folder from a read-only-card run stays
+elif mkdir -p "$t" 2>/dev/null && [ -w "$t" ]; then ln -sfn "$t" "$l"
+else rm -f "$l"; mkdir -p "$l"; fi
+cd "$D" || exit 2
+export SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-kmsdrm}
+exec "$BIN"

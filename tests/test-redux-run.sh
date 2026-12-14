@@ -20,7 +20,7 @@ echo "== --list"
 [ "$(st GBA)" = ready ] && ok "installed core -> ready" || bad GBA "$(st GBA)"
 [ "$(st PS)" = no-core ] && ok "core not installed -> no-core" || bad PS "$(st PS)"
 [ "$(st PORTS)" = ready ] && ok "redux_exec -> ready" || bad PORTS "$(st PORTS)"
-[ "$(st OPENBOR)" = portmaster ] && ok "via:portmaster -> portmaster" || bad OPENBOR "$(st OPENBOR)"
+[ "$(st SCUMMVM)" = portmaster ] && ok "via:portmaster -> portmaster" || bad SCUMMVM "$(st SCUMMVM)"
 [ "$(st PGM2)" = unsupported ] && ok "unsupported -> unsupported" || bad PGM2 "$(st PGM2)"
 n=$(r --list | wc -l); m=$(grep -cv '^\(#\|$\)' "$HERE/image/rootfs/usr/share/reduxos/systems.tsv")
 [ "$n" = "$m" ] && ok "one line per systems.tsv row ($n)" || bad count "$n != $m"
@@ -37,12 +37,22 @@ c=$(r --check GBA "$T/roms/GBA/Game One.gba"); [ $? = 0 ] && [[ "$c" == *mgba_li
 
 echo "== refusals"
 r PS "$T/roms/PS/disc.chd" 2>/dev/null; [ $? = 3 ] && ok "missing core -> exit 3" || bad "no core" "$?"
-r OPENBOR "$T/roms/GBA/Game One.gba" 2>/dev/null; [ $? = 3 ] && ok "portmaster system -> exit 3" || bad portmaster "$?"
+r SCUMMVM "$T/roms/GBA/Game One.gba" 2>/dev/null; [ $? = 3 ] && ok "portmaster system -> exit 3" || bad portmaster "$?"
 r GBA "$T/outside.gba" 2>/dev/null; [ $? = 4 ] && ok "ROM outside the system folder -> exit 4" || bad outside "$?"
 r GBA "$T/roms/GBA/notes.txt" 2>/dev/null; [ $? = 4 ] && ok "wrong extension -> exit 4" || bad ext "$?"
 r GBA "$T/roms/GBA/../GBA/nope.gba" 2>/dev/null; [ $? = 4 ] && ok "missing file -> exit 4" || bad missing "$?"
 r NOPE "$T/roms/GBA/Game One.gba" 2>/dev/null; [ $? = 2 ] && ok "unknown system -> exit 2" || bad unknown "$?"
 r ../GBA "$T/roms/GBA/Game One.gba" 2>/dev/null; [ $? = 2 ] && ok "system name with a slash -> exit 2" || bad slash "$?"
+
+echo "== core fallbacks (a|b: first installed wins)"
+[ "$(st SFC)" = no-core ] && ok "no fallback installed -> no-core" || bad "SFC none" "$(st SFC)"
+[ "$(r --list | awk -F'\t' '$1=="SFC"{print $4}')" = snes9x ] && ok "no-core names the first choice" || bad "SFC runner" "$(r --list | grep '^SFC')"
+mkdir -p "$T/roms/SFC"; touch "$T/roms/SFC/g.sfc" "$T/cores/bsnes_mercury_performance_libretro.so"
+c=$(r --check SFC "$T/roms/SFC/g.sfc"); [[ "$c" == *bsnes_mercury_performance_libretro.so* ]] &&
+  ok "public build -> second core" || bad "SFC fallback" "$c"
+touch "$T/cores/snes9x_libretro.so"
+c=$(r --check SFC "$T/roms/SFC/g.sfc"); [[ "$c" == *snes9x_libretro.so* ]] &&
+  ok "both installed -> first core" || bad "SFC first" "$c"
 
 echo "== app: runner"
 sed 's/^NDS\t\([^\t]*\)\t[^\t]*/NDS\t\1\tapp:drastic/' "$HERE/image/rootfs/usr/share/reduxos/systems.tsv" > "$T/sys.tsv"

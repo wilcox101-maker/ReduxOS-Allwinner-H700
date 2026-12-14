@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# R34: merge the front-panel buttons and both analog sticks into one pad ("ReduxOS Gamepad"), so RetroArch
+# gives player 1 the sticks. interception-tools (Ubuntu universe, GPL-3.0; better-wheel rule): udevmon grabs each
+# source device as it appears and muxes its events into the virtual device described in reduxos-gamepad.yaml.
+# Grabbed sources deliver nothing to other readers; redux-osk-pointer reads the combined pad instead.
+- CMD: mux -c reduxos-gamepad
+- JOB: mux -i reduxos-gamepad | uinput -c /etc/interception/reduxos-gamepad.yaml
+- JOB: interception -g $DEVNODE | mux -o reduxos-gamepad
+  DEVICE:
+    NAME: gpio-keys-gamepad
+- JOB: interception -g $DEVNODE | mux -o reduxos-gamepad
+  DEVICE:
+    NAME: adc-joystick

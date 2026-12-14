@@ -1,0 +1,66 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# tests/r34-port-order guest side: which input device does RetroArch give player 1? Two uinput pads stand in for
+# the RG34XX-SP's raw gpio-keys-gamepad (EVIOCGID 0001:0001, as mainline gpio-keys sets) and R34's combined
+# "ReduxOS Gamepad" (0000:0000, reduxos-gamepad.yaml). Four orders (cold start: devices before RetroArch, in each
+# order; hot plug: RetroArch first, then devices in each order), each with the R34 config as on main ("base",
+# no reservation) and with this branch's /etc/retroarch.cfg ("fix"). Player 1 = input_player1_joypad_index that
+# RetroArch saves on exit, mapped to a device through its "<name> configured in port <n>" log lines.
+python3 -I - <<'PY'
+import os, fcntl, struct, subprocess, time, re, signal
+UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045567
+UI_DEV_SETUP, UI_ABS_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY = 0x405c5503, 0x401c5504, 0x5501, 0x5502
+PAD = [0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x138, 0x139, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e, 0x220, 0x221, 0x222, 0x223]
+DEVS = {"raw": ("gpio-keys-gamepad", 0x19, 1, 1, False), "combined": ("ReduxOS Gamepad", 0x06, 0, 0, True)}
+def make(kind):
+    name, bus, vid, pid, axes = DEVS[kind]
+    fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+    fcntl.ioctl(fd, UI_SET_EVBIT, 1)
+    for k in PAD: fcntl.ioctl(fd, UI_SET_KEYBIT, k)
+    if axes:
+        fcntl.ioctl(fd, UI_SET_EVBIT, 3)
+        for a in (0, 1, 3, 4):
+            fcntl.ioctl(fd, UI_SET_ABSBIT, a)
+            fcntl.ioctl(fd, UI_ABS_SETUP, struct.pack("HHiiiiii", a, 0, 2048, 0, 4096, 32, 32, 0))
+    fcntl.ioctl(fd, UI_DEV_SETUP, struct.pack("HHHH80sI", bus, vid, pid, 1, name.encode(), 0))
+    fcntl.ioctl(fd, UI_DEV_CREATE)
+    return fd
+def run(cfgname, order, mode):
+    tag = "%s-%s-%s" % (cfgname, mode, "-".join(order))
+    cfg, log = "/tmp/%s.cfg" % tag, "/tmp/%s.log" % tag
+    with open(cfg, "w") as f:
+        f.write(open("/etc/r34po/%s.cfg" % cfgname).read())
+        f.write('\nvideo_driver = "null"\naudio_driver = "null"\nconfig_save_on_exit = "true"\n'
+                'log_to_file = "false"\nmenu_driver = "rgui"\n')
+    fds = []; ra = None
+    def start():
+        return subprocess.Popen(["/usr/local/bin/retroarch", "--verbose", "--config", cfg], stdout=open(log, "w"),
+                                stderr=subprocess.STDOUT)
+    if mode == "hot": ra = start(); time.sleep(8)
+    for kind in order: fds.append(make(kind)); time.sleep(2)
+    if mode == "cold": time.sleep(2); ra = start()
+    time.sleep(10)
+    ra.send_signal(signal.SIGTERM)
+    try: ra.wait(30)
+    except subprocess.TimeoutExpired: ra.kill(); ra.wait()
+    for fd in fds:
+        fcntl.ioctl(fd, UI_DEV_DESTROY); os.close(fd)
+    time.sleep(2)
+    text = open(log, errors="replace").read()
+    ports = {int(n) - 1: d for d, n in re.findall(r"\[Autoconf\] (.+?) configured in port (\d+)", text)}
+    m = re.search(r'^input_player1_joypad_index = "(\d+)"', open(cfg).read(), re.M)
+    p1 = ports.get(int(m.group(1))) if m else None
+    return tag, p1, ports
+res = {}
+for cfgname in ("base", "fix"):
+    for mode in ("cold", "hot"):
+        for order in (("raw", "combined"), ("combined", "raw")):
+            tag, p1, ports = run(cfgname, order, mode)
+            res[tag] = p1
+            print("== r34po %s: player1=%s ports=%s" % (tag, p1, ports), flush=True)
+fix = [v for k, v in res.items() if k.startswith("fix-")]
+base_raw = [k for k, v in res.items() if k.startswith("base-") and v == "gpio-keys-gamepad"]
+print("== r34po-fix: %s (player 1 is the combined pad in %d/4 orders)" % (
+    "ok" if fix == ["ReduxOS Gamepad"] * 4 else "FAIL", fix.count("ReduxOS Gamepad")), flush=True)
+print("== r34po-base: raw pad on player 1 in %s (the bench-3 race, reproduced without the fix)" % (base_raw or "no order"), flush=True)
+PY
