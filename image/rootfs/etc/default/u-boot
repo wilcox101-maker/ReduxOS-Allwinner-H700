@@ -8,7 +8,9 @@ U_BOOT_TIMEOUT="10"
 # root= is filled in by the image builder (PARTUUID of partition 2).
 U_BOOT_ROOT="@ROOT@"
 # 'ro': systemd-fsck checks the root fs, then remounts it rw (our kernel boots without an initramfs).
-U_BOOT_PARAMETERS="ro rootwait console=ttyS0,115200 panic=10 quiet"
+# mem_sleep_default=s2idle: the kernel would pick deep by itself once TF-A offers SYSTEM_SUSPEND
+# (kernel/power/suspend.c); deep stays opt-in (reduxos-settings system.suspendmode=deep, docs/hardware/sleep.md).
+U_BOOT_PARAMETERS="ro rootwait console=ttyS0,115200 panic=10 mem_sleep_default=s2idle quiet"
 # /boot is a separate FAT partition: copy each kernel's DTBs there as /dtb-<version>/ and use FDTDIR,
 # so u-boot's fdtfile (allwinner/<board>.dtb, set by the PE6 patch) resolves on the card.
 U_BOOT_SYNC_DTBS="true"

@@ -22,8 +22,8 @@
 #                       600 <-> 648 MHz) as a cap; every GPU OPP runs at the same 0.94 V rail, so no voltage changes.
 #   system.suspendmode  s2idle | deep | off. Written to /sys/power/mem_sleep at every apply. deep is offered only
 #                       when the kernel lists it (TF-A PSCI SYSTEM_SUSPEND + the suspend stub, uboot/build-uboot.sh);
-#                       ROCKNIX's mem. The kernel picks deep by itself once TF-A offers it, so the default writes
-#                       s2idle back until deep is proven on a bench (docs/hardware/sleep.md). standby is not offered
+#                       ROCKNIX's mem. The boot line pins mem_sleep_default=s2idle (/etc/default/u-boot); the
+#                       default here writes s2idle too, so an unset key undoes a deep chosen earlier this boot. standby is not offered
 #                       (TF-A has no standby state). off writes AllowSuspend=no to /run/systemd/sleep.conf.d/
 #                       (nothing under /etc changes).
 #   system.timezone     a zone under /usr/share/zoneinfo, e.g. America/New_York. Not set: /etc/localtime is left

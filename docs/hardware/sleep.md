@@ -27,8 +27,9 @@ Not here: the codec clocks across sleep (ROCKNIX 0163, its own PR) and any rail 
 alone, so every rail stays up in deep sleep too [D] [5] `src/clock.c`; `&mmc1 keep-power-in-suspend` still holds.
 
 **Default stays s2idle.** Once TF-A offers `SYSTEM_SUSPEND`, the kernel picks `deep` by itself
-(`kernel/power/suspend.c`, `mem_sleep_default`) [D]. `reduxos-settings` writes `s2idle` back at every boot until the
-owner sets `deep`, so a firmware update alone changes nothing. ROCKNIX's own figures: s2idle about 3.5 %/h, deep sleep
+(`kernel/power/suspend.c` L236-237) unless `mem_sleep_default=` says otherwise (`kernel-parameters.txt`) [D]. The boot
+line carries `mem_sleep_default=s2idle` (`image/rootfs/etc/default/u-boot`), so a firmware update alone changes
+nothing; `system.suspendmode=deep` switches to deep after boot. ROCKNIX's own figures: s2idle about 3.5 %/h, deep sleep
 about 3 %/h, dozens of cycles on RG35XX-H and RG34XX with LPDDR4; the LPDDR3 stub has not run on hardware [D] [4].
 
 ## Bench rows (deep sleep)
@@ -37,6 +38,7 @@ status codes, and ROCKNIX's test method in [4]. UART0 open for every row (the st
 
 | Row | Step | Pass |
 |---|---|---|
+| D0 | Panel up at boot, before any sleep row: cold boot, warm reboot, and blank/unblank (`echo 4 > /sys/class/graphics/fb0/blank`, then `0`). This change rewrites the H616 port D pinctrl and panel-mipi prepare/unprepare, which run on every boot | Image on every boot and after unblank; `cat /sys/kernel/debug/pinctrl/*/pinmux-pins` shows PD0-PD27 as lcd0 while the panel is on |
 | D1 | `cat /sys/power/mem_sleep` after boot | `[s2idle] deep`; boot log has `PSCI: System suspend available` from BL31 |
 | D2 | `reduxos-settings set system.suspendmode deep`, `rtcwake -m mem -s 30` | Resumes by itself; `dmesg` shows `suspend entry (deep)`; Wi-Fi reassociates; audio plays; panel image intact |
 | D3 | Same, wake by power key, then by opening the lid | Each wakes; no second suspend from the key (kernel patch 0008) |
@@ -44,7 +46,7 @@ status codes, and ROCKNIX's test method in [4]. UART0 open for every row (the st
 | D5 | 1 h sleep each in s2idle and deep, battery % before and after | Deep drains less; record both (compare ROCKNIX 3.5 vs 3 %/h) |
 | D6 | During deep sleep, the clock registers ROCKNIX measured (DE_CLK, TCON_LCD0_CLK, PD_CFG0-3) via `devmem` right after resume | Logged values; ROCKNIX's figures in the kernel patch messages |
 
-Only after D1-D5 pass does the default move to deep (owner's yes).
+D0 must pass before this change is merged (release captain, 2026-12-14). Only after D1-D5 pass does the default move to deep (owner's yes).
 
 ## Sources
 1. TF-A v2.14.0 `plat/allwinner/common/sunxi_native_pm.c` (no `.system_suspend`), `docs/porting-guide.rst`
