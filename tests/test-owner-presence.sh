@@ -18,7 +18,7 @@ mk devices/virtual/input/input9 event9 "$VOL"             # uinput / udevmon pad
 mk devices/platform/gpio-keys-gamepad/input/input0 event0 "7fff000000000000 0 0 0 0"   # buttons, no volume
 mk devices/platform/soc/usb1/1-1/1-1:1.0/input/input5 event5 "$VOL" 0003   # USB keyboard: not built in
 mk devices/platform/gpio-keys-volume/input/input2 event2 "$VOL"
-got=$(python3 -I - "$T" <<'PY'
+got=$(PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "$T" <<'PY'
 import importlib.machinery, sys
 m = importlib.machinery.SourceFileLoader("p", "image/rootfs/usr/local/libexec/reduxos-presence").load_module()
 print(",".join(m.physical_devices(sys.argv[1])))
@@ -26,7 +26,7 @@ PY
 )
 [ "$got" = event2 ] && ok "only the built-in volume keys count (uinput event9 and USB event5 refused)" || bad "devices: '$got'"
 rm "$T/sys/class/input/event2"
-got=$(python3 -I - "$T" <<'PY'
+got=$(PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "$T" <<'PY'
 import importlib.machinery, sys
 m = importlib.machinery.SourceFileLoader("p", "image/rootfs/usr/local/libexec/reduxos-presence").load_module()
 print(",".join(m.physical_devices(sys.argv[1])) or "none")
