@@ -14,6 +14,14 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   onto our display layer. `system.suspendmode=deep` turns it on; the default stays s2idle until bench rows D1-D5 in
   [hardware/sleep.md](hardware/sleep.md) pass. Desk only: built and checked here, not run on a device.
 
+## Shaders, overlays and per-game settings, 2026-12-14
+- New `reduxos-ra-assets` package (`tools/build-ra-assets.sh`, CI and device builds): 273 GLSL presets from libretro
+  `glsl-shaders` (only those whose every file states a licence; 350 left out, listed in the package) and the
+  `common-overlays` borders and effects (CC-BY-4.0), at the commits ROCKNIX pins. `retroarch.cfg` points at them.
+- New `redux-game-settings` (player): shader, overlay, aspect ratio and smoothing per game, per system or global, as
+  ROCKNIX's game settings; `redux-run` applies them with `--appendconfig`/`--set-shader` ([settings.md](settings.md)).
+- Desk-tested (`tests/test-game-settings.sh`); not run on a device.
+
 ## Morrowind's Python, 2026-12-13
 - The Morrowind (openmw) port needs no `python_3.11` runtime on ReduxOS: its script mounts PortMaster's
   `python_3.11.squashfs` only when the system `python3` is older than 3.9, and ReduxOS has Ubuntu's 3.12. Checked by

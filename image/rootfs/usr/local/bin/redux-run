@@ -21,6 +21,7 @@ RUNNERS=${REDUX_RUNNERS:-/usr/share/reduxos/runners}
 ROMS=${REDUX_ROMS:-/roms}
 RA=${REDUX_RETROARCH:-retroarch}
 LAUNCH=${REDUX_LAUNCH:-redux-launch}
+GAMESET=${REDUX_GAMESET:-redux-game-settings}
 
 die() { echo "redux-run: $2" >&2; exit "$1"; }
 [ -r "$SYS" ] || die 2 "missing $SYS"
@@ -84,6 +85,17 @@ case "$core" in
   redux_exec) cmd=("$LAUNCH" "$p") ;;
   app:*)      cmd=("$runner" "$p") ;;
   *)          cmd=("$RA" -L "$runner" "$p") ;;
+esac
+# Per-game / per-system / global shader, overlay, ratio and smoothing (redux-game-settings; ROCKNIX setsettings.sh
+# scopes). Only for RetroArch runs; nothing set = the command above, unchanged.
+case "$core" in redux_exec|app:*) ;; *)
+  gs_out="${XDG_RUNTIME_DIR:-/tmp}/redux-run.append.cfg"
+  gs_err="$HOME/redux-run.log"
+  if [ $check = 1 ]; then gs_out=$(mktemp); gs_err=/dev/null; fi
+  shader=$("$GAMESET" appendconfig "$folder" "$p" "$gs_out" 2>>"$gs_err") || shader=
+  if [ -s "$gs_out" ]; then cmd+=(--appendconfig "$gs_out"); fi
+  if [ -n "$shader" ]; then cmd+=(--set-shader "$shader"); fi
+  if [ $check = 1 ]; then rm -f "$gs_out"; fi ;;
 esac
 if [ $check = 1 ]; then printf '%q ' "${cmd[@]}"; echo; exit 0; fi
 

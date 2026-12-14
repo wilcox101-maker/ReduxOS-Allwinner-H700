@@ -136,6 +136,16 @@ jobs:
       - name: Build OpenBOR (pinned upstream, SDL2)
         if: steps.want.outputs.go == '1' && steps.obcache.outputs.cache-hit != 'true'
         run: ./tools/build-openbor.sh "$ART/openbor" "$RUNNER_TEMP/openbor"
+      - name: Restore RetroArch shaders + overlays package
+        if: steps.want.outputs.go == '1'
+        id: racache2
+        uses: actions/cache@v4
+        with:
+          path: artifacts/ra-assets
+          key: ra-assets-${{ hashFiles('tools/build-ra-assets.sh', 'tools/ra-assets-select.py') }}
+      - name: Build RetroArch shaders + overlays package (pinned upstream)
+        if: steps.want.outputs.go == '1' && steps.racache2.outputs.cache-hit != 'true'
+        run: ./tools/build-ra-assets.sh "$ART/ra-assets" "$RUNNER_TEMP/ra-assets"
       - uses: actions/download-artifact@v4
         if: steps.want.outputs.go == '1'
         with: { pattern: lr-cores-*, path: artifacts/lr-cores, merge-multiple: true }
@@ -167,7 +177,8 @@ jobs:
             CORES_DIR="$ART/cores" OSK_POINTER="$ART/osk/redux-osk-pointer" \
             REDUX_MENU_DEB="$(ls "$ART"/menu/reduxos-menu_*_arm64.deb)" \
             PORTMASTER_ZIP="$ART/portmaster/PortMaster.zip" DRASTIC_TGZ="$ART/drastic/drastic.tar.gz" \
-            OPENBOR_DEB="$(ls "$ART"/openbor/reduxos-openbor_*_arm64.deb)" ./image/build-image.sh --dram ${{ matrix.dram }}
+            OPENBOR_DEB="$(ls "$ART"/openbor/reduxos-openbor_*_arm64.deb)" \
+            RA_ASSETS_DEB="$(ls "$ART"/ra-assets/reduxos-ra-assets_*_all.deb)" ./image/build-image.sh --dram ${{ matrix.dram }}
       - name: Hardening + licence checks
         if: steps.want.outputs.go == '1'
         run: |
