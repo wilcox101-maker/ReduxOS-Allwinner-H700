@@ -208,7 +208,11 @@ ch systemctl disable motd-news.timer e2scrub_all.timer e2scrub_reap.service 2>/d
 #   player: unprivileged, autologin on tty1 only (RetroArch); not in sudo
 #   redux:  admin (sudo); key-only once the owner provisions /boot/reduxos/authorized_keys
 grp() { for g in "$@"; do ch getent group "$g" >/dev/null && printf '%s,' "$g"; done; }
-G=$(grp video render input audio); ch useradd -m -s /bin/bash -G "${G%,}" player
+# netdev: iwd's D-Bus policy (iwd-dbus.conf) lets only root, sudo and netdev talk to net.connman.iwd; Ubuntu ships
+# no netdev group, so make it. bluetooth: made by bluez's postinst. Both for the menu's Network Setup and Bluetooth
+# tools (maintainer 2026-12-14, decision card "Add player to netdev, bluetooth").
+ch getent group netdev >/dev/null || ch groupadd --system netdev
+G=$(grp video render input audio netdev bluetooth); ch useradd -m -s /bin/bash -G "${G%,}" player
 ch passwd -l player >/dev/null
 install -m 0644 "$R/etc/reduxos-skel-player/.bash_profile" "$R/home/player/.bash_profile"
 ch chown player:player /home/player/.bash_profile; rm -rf "$R/etc/reduxos-skel-player"

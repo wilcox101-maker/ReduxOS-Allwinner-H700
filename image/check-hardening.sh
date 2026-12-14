@@ -52,6 +52,7 @@ t "forward policy drop" grep -q 'type filter hook forward priority filter; polic
 echo "== least privilege, no world-writable code"
 t "player is not in adm (journal stays admin-only)" bash -c "! awk -F: '/^adm:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
 t "player is not in sudo" bash -c "! awk -F: '/^sudo:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
+t "player is in netdev (iwd D-Bus policy: menu Network Setup)" bash -c "awk -F: '/^netdev:/{print \$4}' \"\$R/etc/group\" | grep -qw player"
 t "only redux has a sudoers rule" bash -c '! grep -rlsE "^[^#]*ALL" "$R"/etc/sudoers.d/ | grep -v 60-reduxos-admin | grep -q .'
 ww=$(find "$R/usr" "$R/etc" "$R/opt" "$R/boot" -xdev \( -type f -o -type d \) -perm -0002 ! -perm -1000 2>/dev/null | sed "s|^$R||" | head -5)
 t "no world-writable file or dir under /usr /etc /opt /boot" test -z "$ww"; [ -z "$ww" ] || echo "        $ww"
