@@ -26,7 +26,6 @@ master, because this tree binds the R40/H6 TCON compatibles.
 sun4i_tcon_suspend/resume are exported, since sun4i-drm and sun4i-tcon
 are separate modules here (CONFIG_DRM_SUN4I=m).]
 ---
- arch/arm64/boot/dts/allwinner/Makefile |  4 ++
  drivers/clk/sunxi-ng/ccu-sun8i-de2.c   | 57 +++++++++++++++
  drivers/gpu/drm/sun4i/sun4i_drv.c      | 52 +++++++++++++-
  drivers/gpu/drm/sun4i/sun4i_drv.h      |  1 +
@@ -37,20 +36,8 @@ are separate modules here (CONFIG_DRM_SUN4I=m).]
  drivers/gpu/drm/sun4i/sun8i_tcon_top.c | 42 ++++++++++-
  drivers/gpu/drm/sun4i/sun8i_tcon_top.h |  2 +
  drivers/gpu/drm/sun4i/sunxi_engine.h   | 12 ++++
- 11 files changed, 356 insertions(+), 11 deletions(-)
+ 10 files changed, 352 insertions(+), 11 deletions(-)
 
-diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
-index ecf362c0d..8416f0daa 100644
---- a/arch/arm64/boot/dts/allwinner/Makefile
-+++ b/arch/arm64/boot/dts/allwinner/Makefile
-@@ -69,3 +69,7 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
- dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
- dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-avaota-a1.dtb
- dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-orangepi-4a.dtb
-+dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg34xx-sp-redux.dtb
-+dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg34xx-sp-redux-panel.dtb
-+dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg34xx-sp-redux-v2-panel.dtb
-+dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg34xx-sp-redux-panel-iommu-off.dtb
 diff --git a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c b/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
 index a6cd0f988..936898167 100644
 --- a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
