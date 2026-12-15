@@ -7,6 +7,12 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## CPU frequency scaling runs at boot, 2026-12-15
+- Bench 10 [V] (PR 110 image): `sun50i-cpufreq-nvmem` was a module (arm64 defconfig `=m`) that nothing loaded: its
+  OF table matches the root node's machine compatible, which raises no uevent, so udev never autoloads it. The CPU
+  stayed at 1008 MHz on 0.90 V and the PR 86 speed5 OPP table was never used. Now built in
+  (`CONFIG_ARM_ALLWINNER_SUN50I_CPUFREQ_NVMEM=y`), as ROCKNIX H700 and Armbian sunxi64 do. Desk only.
+
 ## Menu no longer waits for the playlist scan, 2026-12-15
 - Bench 10 [V] (PR 110 image, full ~55k-file TF2): the screen stayed black about 2 min 25 s after power-on on every
   boot, because `reduxos-playlists.service` (RetroArch playlists) was ordered `Before=getty@tty1` and took 1 min 45 s,
