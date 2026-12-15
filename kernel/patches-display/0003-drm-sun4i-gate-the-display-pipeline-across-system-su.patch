@@ -22,20 +22,35 @@ the ReduxOS pin rejects it).
 
 [ReduxOS: rebased onto 97d73c8 with the ReduxOS display layer; tcon and
 tcon-top key system_pm on the allwinner,sun50i-h616-display-engine DRM
-master, because this tree binds the R40/H6 TCON compatibles.]
+master, because this tree binds the R40/H6 TCON compatibles.
+sun4i_tcon_suspend/resume are exported, since sun4i-drm and sun4i-tcon
+are separate modules here (CONFIG_DRM_SUN4I=m).]
 ---
- drivers/clk/sunxi-ng/ccu-sun8i-de2.c   | 57 ++++++++++++++++
+ arch/arm64/boot/dts/allwinner/Makefile |  4 ++
+ drivers/clk/sunxi-ng/ccu-sun8i-de2.c   | 57 +++++++++++++++
  drivers/gpu/drm/sun4i/sun4i_drv.c      | 52 +++++++++++++-
  drivers/gpu/drm/sun4i/sun4i_drv.h      |  1 +
- drivers/gpu/drm/sun4i/sun4i_tcon.c     | 94 ++++++++++++++++++++++++--
+ drivers/gpu/drm/sun4i/sun4i_tcon.c     | 96 ++++++++++++++++++++++++--
  drivers/gpu/drm/sun4i/sun4i_tcon.h     |  3 +
- drivers/gpu/drm/sun4i/sun8i_mixer.c    | 94 ++++++++++++++++++++++++--
+ drivers/gpu/drm/sun4i/sun8i_mixer.c    | 94 +++++++++++++++++++++++--
  drivers/gpu/drm/sun4i/sun8i_mixer.h    |  4 ++
- drivers/gpu/drm/sun4i/sun8i_tcon_top.c | 42 +++++++++++-
+ drivers/gpu/drm/sun4i/sun8i_tcon_top.c | 42 ++++++++++-
  drivers/gpu/drm/sun4i/sun8i_tcon_top.h |  2 +
  drivers/gpu/drm/sun4i/sunxi_engine.h   | 12 ++++
- 10 files changed, 350 insertions(+), 11 deletions(-)
+ 11 files changed, 356 insertions(+), 11 deletions(-)
 
+diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
+index ecf362c0d..8416f0daa 100644
+--- a/arch/arm64/boot/dts/allwinner/Makefile
++++ b/arch/arm64/boot/dts/allwinner/Makefile
+@@ -69,3 +69,7 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-avaota-a1.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-orangepi-4a.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg34xx-sp-redux.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg34xx-sp-redux-panel.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg34xx-sp-redux-v2-panel.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg34xx-sp-redux-panel-iommu-off.dtb
 diff --git a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c b/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
 index a6cd0f988..936898167 100644
 --- a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
@@ -225,7 +240,7 @@ index b7ba08061..9abbd697a 100644
  	struct list_head	tcon_list;
  };
 diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon.c b/drivers/gpu/drm/sun4i/sun4i_tcon.c
-index 3bbf99222..0466989d9 100644
+index 3bbf99222..6cabfba09 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
 @@ -40,6 +40,20 @@
@@ -249,7 +264,7 @@ index 3bbf99222..0466989d9 100644
  static struct drm_connector *sun4i_tcon_get_connector(const struct drm_encoder *encoder)
  {
  	struct drm_connector *connector;
-@@ -783,17 +797,74 @@ static irqreturn_t sun4i_tcon_handler(int irq, void *private)
+@@ -783,17 +797,76 @@ static irqreturn_t sun4i_tcon_handler(int irq, void *private)
  	return IRQ_HANDLED;
  }
  
@@ -293,6 +308,7 @@ index 3bbf99222..0466989d9 100644
 +	sun4i_tcon_disable_clocks(tcon);
 +	sun4i_tcon_pm(tcon)->clocks_suspended = true;
 +}
++EXPORT_SYMBOL(sun4i_tcon_suspend);
 +
 +int sun4i_tcon_resume(struct sun4i_tcon *tcon)
 +{
@@ -307,6 +323,7 @@ index 3bbf99222..0466989d9 100644
 +	enable_irq(sun4i_tcon_pm(tcon)->irq);
 +	return 0;
 +}
++EXPORT_SYMBOL(sun4i_tcon_resume);
 +
  static int sun4i_tcon_init_clocks(struct device *dev,
  				  struct sun4i_tcon *tcon)
@@ -326,7 +343,7 @@ index 3bbf99222..0466989d9 100644
  		if (IS_ERR(tcon->sclk0)) {
  			dev_err(dev, "Couldn't get the TCON channel 0 clock\n");
  			return PTR_ERR(tcon->sclk0);
-@@ -808,7 +879,11 @@ static int sun4i_tcon_init_clocks(struct device *dev,
+@@ -808,7 +881,11 @@ static int sun4i_tcon_init_clocks(struct device *dev,
  		}
  	}
  
@@ -339,7 +356,7 @@ index 3bbf99222..0466989d9 100644
  }
  
  static int sun4i_tcon_init_irq(struct device *dev,
-@@ -828,6 +903,7 @@ static int sun4i_tcon_init_irq(struct device *dev,
+@@ -828,6 +905,7 @@ static int sun4i_tcon_init_irq(struct device *dev,
  		return ret;
  	}
  
@@ -347,7 +364,7 @@ index 3bbf99222..0466989d9 100644
  	return 0;
  }
  
-@@ -1117,6 +1193,7 @@ static int sun4i_tcon_bind(struct device *dev, struct device *master,
+@@ -1117,6 +1195,7 @@ static int sun4i_tcon_bind(struct device *dev, struct device *master,
  	struct sunxi_engine *engine;
  	struct device_node *remote;
  	struct sun4i_tcon *tcon;
@@ -355,7 +372,7 @@ index 3bbf99222..0466989d9 100644
  	struct reset_control *edp_rstc;
  	bool has_lvds_rst, has_lvds_alt, can_lvds;
  	int ret;
-@@ -1127,9 +1204,16 @@ static int sun4i_tcon_bind(struct device *dev, struct device *master,
+@@ -1127,9 +1206,16 @@ static int sun4i_tcon_bind(struct device *dev, struct device *master,
  		return -EPROBE_DEFER;
  	}
  
