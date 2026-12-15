@@ -7,6 +7,15 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Menu no longer waits for the playlist scan, 2026-12-15
+- Bench 10 [V] (PR 110 image, full ~55k-file TF2): the screen stayed black about 2 min 25 s after power-on on every
+  boot, because `reduxos-playlists.service` (RetroArch playlists) was ordered `Before=getty@tty1` and took 1 min 45 s,
+  rescanning the whole card each time. The Redux menu scans `/roms` itself and never reads those playlists.
+- The unit is no longer ordered before tty1 and runs at low CPU and idle I/O priority. `redux-scan-roms` skips the
+  scan when nothing it reads has changed (stamp of systems.tsv, installed cores, card state, folder mtimes;
+  `--force` rescans), and builds entries without a subshell per game. Output is byte-identical to the old script.
+  Desk-tested (`tests/test-scan-roms.sh`: 20,000 games in about 1.5 s on the CI host); not yet run on a device.
+
 ## File sharing (Samba), 2026-12-14
 - The games folder (`/roms`: ROMs, saves, states, BIOS) can be opened from a PC as `\\<handheld>\roms`. Off by
   default; switch it with the new `samba.enabled` setting. Player only, with its own password

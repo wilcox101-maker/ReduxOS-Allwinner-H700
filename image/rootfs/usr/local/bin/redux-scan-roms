@@ -1,16 +1,32 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
-# redux-scan-roms [ROMS] [PLAYLIST_DIR] — write one RetroArch playlist per system folder, so each
+# redux-scan-roms [--force] [ROMS] [PLAYLIST_DIR] — write one RetroArch playlist per system folder, so each
 # game opens with the core systems.tsv names (no "pick a core" step). Only systems whose core is
 # installed get a playlist; ports and apps use the redux_exec launcher core. Rerun after adding games.
 # Defaults: ROMS=/roms, PLAYLIST_DIR=~/.config/retroarch/playlists. Never touches the games themselves.
+# Boot speed (bench 10, 2026-12-15 [V]: 1 min 45 s on a ~55k-file TF2 on every boot, menu blocked behind it):
+# - skips the scan when nothing it reads has changed: a stamp of systems.tsv, the installed cores, the games
+#   card state and the mtime of every folder down to the scan depth (adding, removing or renaming a game
+#   changes its folder's mtime). --force rescans anyway.
+# - builds each entry with printf -v: no subshell per game (the old $(printf)/$(esc) forked several times a game).
 set -u
+force=0; [ "${1:-}" = --force ] && { force=1; shift; }
 SYS=${REDUX_SYSTEMS:-/usr/share/reduxos/systems.tsv}
 CORES=${REDUX_CORES:-/usr/lib/aarch64-linux-gnu/libretro}
 R=${1:-/roms}; PL=${2:-$HOME/.config/retroarch/playlists}
 [ -f "$SYS" ] || { echo "missing $SYS" >&2; exit 1; }
 mkdir -p "$PL" || exit 1
-esc() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/\\t}; printf '%s' "$s"; }
+# escv VAR STRING: JSON-escape STRING into VAR without a fork
+escv() { local s=${2//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/\\t}; printf -v "$1" '%s' "$s"; }
+st=$(sed -n 's/^state=//p' "${REDUX_CARD_STATUS:-/run/reduxos/games-card}" 2>/dev/null)
+# Folder mtimes to depth 3 below ROMS cover every file the scan lists (find -maxdepth 2 below ROMS/SYS).
+stamp_file=$PL/.redux-scan-roms.stamp
+stamp=$( { echo "v1 $R $st"; stat -c '%n %s %Y' "$SYS" 2>/dev/null
+	find "$CORES" -maxdepth 1 -name '*_libretro.so' -printf '%f %s %T@\n' 2>/dev/null | sort
+	find "$R/" -mindepth 1 -maxdepth 3 -type d ! -path '*/PortMaster/*' -printf '%P %T@\n' 2>/dev/null | sort; } | md5sum)
+if [ $force -eq 0 ] && [ -f "$stamp_file" ] && [ "$(cat "$stamp_file" 2>/dev/null)" = "$stamp" ]; then
+  echo "redux-scan-roms: unchanged since the last scan, playlists kept ($PL)${st:+; games card: $st}"; exit 0
+fi
 total=0; lists=0
 while IFS=$'\t' read -r folder label core bios exts; do
   case "$folder" in ''|\#*) continue;; esac
@@ -20,25 +36,27 @@ while IFS=$'\t' read -r folder label core bios exts; do
   for c in "${alt[@]}"; do [ -f "$CORES/${c}_libretro.so" ] && { so=$CORES/${c}_libretro.so; core=$c; break; }; done
   [ -n "$so" ] || continue
   d=$R/$folder; [ -d "$d" ] || continue
-  name=$(printf '%s' "$label" | tr '/:' '--'); out="$PL/$name.lpl"
+  name=${label//[\/:]/-}; out="$PL/$name.lpl"
   pat=(); IFS=';' read -ra ex <<< "$exts"
   for e in "${ex[@]}"; do [ ${#pat[@]} -gt 0 ] && pat+=(-o); pat+=(-iname "*.$e"); done
-  items=(); n=0
+  items=(); n=0; escv edb "$name.lpl"
   while IFS= read -r -d '' f; do
     case "$f" in *$'\n'*) continue;; esac
-    b=${f##*/}; items+=("$(printf '    {"path": "%s", "label": "%s", "core_path": "%s", "core_name": "%s", "crc32": "DETECT", "db_name": "%s"}' \
-      "$(esc "$f")" "$(esc "${b%.*}")" "$so" "$core" "$(esc "$name.lpl")")"); n=$((n+1))
+    b=${f##*/}; escv ef "$f"; escv eb "${b%.*}"
+    printf -v line '    {"path": "%s", "label": "%s", "core_path": "%s", "core_name": "%s", "crc32": "DETECT", "db_name": "%s"}' \
+      "$ef" "$eb" "$so" "$core" "$edb"
+    items+=("$line"); n=$((n+1))
   done < <(find "$d" -maxdepth "$depth" -type f \( "${pat[@]}" \) ! -path '*/PortMaster/*' ! -name '.*' -print0 2>/dev/null | sort -z)
   if [ $n -eq 0 ]; then rm -f "$out"; continue; fi
   { printf '{\n  "version": "1.5",\n  "default_core_path": "%s",\n  "default_core_name": "%s",\n' "$so" "$core"
     printf '  "label_display_mode": 0,\n  "right_thumbnail_mode": 0,\n  "left_thumbnail_mode": 0,\n  "sort_mode": 0,\n  "items": [\n'
-    for i in "${!items[@]}"; do printf '%s' "${items[$i]}"; [ "$i" -lt $((n-1)) ] && printf ','; printf '\n'; done
+    last=$((n-1)); for i in "${!items[@]}"; do printf '%s' "${items[$i]}"; [ "$i" -lt $last ] && printf ','; printf '\n'; done
     printf '  ]\n}\n'; } > "$out.tmp" && mv "$out.tmp" "$out"
   total=$((total+n)); lists=$((lists+1))
 done < "$SYS"
 # R39: a "Games card" list whenever the TF2 card isn't mounted normally: "No games card", or a read-only
 # card that needs a check (status + "Repair games card"). Entries run through the redux_exec launcher core.
-gc="$PL/ReduxOS - Games card.lpl"; st=$(sed -n 's/^state=//p' "${REDUX_CARD_STATUS:-/run/reduxos/games-card}" 2>/dev/null)
+gc="$PL/ReduxOS - Games card.lpl"
 xc=$CORES/redux_exec_libretro.so; A=${REDUX_CARD_APPS:-/usr/share/reduxos/card-apps}
 case "$st" in
   nocard) ents=("No games card") ;;
@@ -48,8 +66,10 @@ esac
 if [ ${#ents[@]} -gt 0 ] && [ -f "$xc" ]; then
   { printf '{\n  "version": "1.5",\n  "default_core_path": "%s",\n  "default_core_name": "redux_exec",\n  "items": [\n' "$xc"
     for i in "${!ents[@]}"; do
+      escv ep "$A/${ents[$i]}.sh"; escv el "${ents[$i]}"
       printf '    {"path": "%s", "label": "%s", "core_path": "%s", "core_name": "redux_exec", "crc32": "DETECT", "db_name": "ReduxOS - Games card.lpl"}' \
-        "$(esc "$A/${ents[$i]}.sh")" "$(esc "${ents[$i]}")" "$xc"; [ "$i" -lt $((${#ents[@]}-1)) ] && printf ','; printf '\n'
+        "$ep" "$el" "$xc"; [ "$i" -lt $((${#ents[@]}-1)) ] && printf ','; printf '\n'
     done; printf '  ]\n}\n'; } > "$gc.tmp" && mv "$gc.tmp" "$gc"
 else rm -f "$gc"; fi
+printf '%s' "$stamp" > "$stamp_file.tmp" && mv "$stamp_file.tmp" "$stamp_file"
 echo "redux-scan-roms: $total games in $lists playlists ($PL)${st:+; games card: $st}"
