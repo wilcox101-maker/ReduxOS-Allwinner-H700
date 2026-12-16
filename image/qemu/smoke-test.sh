@@ -11,6 +11,7 @@
 #   KMODE  deb (ReduxOS kernel) or ubuntu (QEMU-only kernel); taken from the image name.
 # Writes <image>.smoke-<MB>.txt (and appends to $GITHUB_STEP_SUMMARY when set). Exit 0 = all checks passed.
 # Virtual RG34XX-SP screen: a 720x480 virtio-gpu output; the Redux menu must draw on it (screenshot kept).
+# Virtual controls: the handheld's input devices (vpad.py); a short menu walk compared screen by screen.
 # QEMU is not the H700: GPU rendering, panel, audio, input and speed need the device.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -121,6 +122,24 @@ scr=$(cat "${LOG%.log}.screen.txt" 2>/dev/null); ncol=$(printf '%s' "$scr" | sed
 lit=$(printf '%s' "$scr" | sed -n 's/.*lit=\([0-9]*\)%.*/\1/p')
 [[ "$scr" == screen=720x480* ]] && [ "${ncol:-0}" -ge 3 ] && [ "${lit:-0}" -ge 50 ]
 check "menu drew its screen (QMP grab 720x480, ≥3 colours, ≥50% lit, not console text; PNG in the CI artifact)" $? "${scr:-no screenshot}"
+# --- virtual controls (vpad.py): the handheld's input devices through uinput, merged by the image's udevmon ---
+inp=$(val inputs)
+ok=0; for d in gpio-keys-gamepad adc-joystick gpio-keys-volume gpio-keys-lid axp20x-pek; do printf '%s' "$inp" | grep -q "$d" || ok=1; done
+check "virtual controls: the handheld's 5 input devices exist (gamepad, sticks, volume, lid, power key)" $ok "${inp%% vpad=*}"
+printf '%s' "$inp" | grep -q 'ReduxOS Gamepad'
+check "udevmon merged buttons + sticks into 'ReduxOS Gamepad' (R34)" $? "$(printf '%s' "$inp" | grep -o 'vpad=.*')"
+! printf '%s\n' "$OUT" | grep -q '^== menu-log: input: no device for role'
+check "Redux menu found an input device for every role" $? "$(printf '%s\n' "$OUT" | sed -n 's/^== menu-log: input: //p' | paste -sd';' || true)"
+SB="${LOG%.log}.screen"
+sdiff() { [ -f "$SB.png" ] && [ -f "$SB-$1.png" ] && python3 -I "$HERE/screen.py" diff "$SB.png" "$SB-$1.png" || echo missing; }
+dn=$(sdiff down); up=$(sdiff up); da=$(sdiff a); db=$(sdiff b); st=$(sdiff stick)
+dst=$( [ -f "$SB-down.png" ] && [ -f "$SB-stick.png" ] && python3 -I "$HERE/screen.py" diff "$SB-down.png" "$SB-stick.png" || echo missing)
+[[ "$dn" =~ ^[0-9]+$ ]] && [ "$dn" -ge 1 ] && [[ "$up" =~ ^[0-9]+$ ]] && [ "$up" -eq 0 ]
+check "D-pad Down moves the menu cursor, Up moves it back (screens differ, then match)" $? "down ${dn}‰, up ${up}‰ of the screen below the title bar"
+[[ "$da" =~ ^[0-9]+$ ]] && [ "$da" -ge 50 ] && [[ "$db" =~ ^[0-9]+$ ]] && [ "$db" -eq 0 ]
+check "A opens Game Room, B returns to the main menu" $? "A ${da}‰ changed, B ${db}‰ from the start screen; $(val walk)"
+[[ "$dst" =~ ^[0-9]+$ ]] && [ "$dst" -eq 0 ] && [[ "$st" =~ ^[0-9]+$ ]] && [ "$st" -ge 1 ]
+check "left stick down moves the cursor like D-pad Down (sticks reach the menu through the pad)" $? "stick vs D-pad Down ${dst}‰, vs start ${st}‰"
 ms=$(printf '%s' "$dsp" | sed -n 's/.*menu-start=\([0-9]*s\).*/\1/p')
 RESULTS+="| info | Redux menu started after kernel start (TCG; not device speed) | ${ms:-?} |"$'\n'
 

@@ -204,6 +204,7 @@ jobs:
             out/*.smoke-*.txt
             out/*.qemu-*.screen.png
             out/*.qemu-*.screen.txt
+            out/*.qemu-*.screen-*.png
             out/*.ro-test.txt
             out/*.ab-update.txt
             out/*.erofs-size.txt

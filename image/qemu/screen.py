@@ -4,6 +4,8 @@
 #   screen.py grab QMP_SOCKET OUT.ppm        ask QEMU (QMP screendump) for the guest screen as a PPM
 #   screen.py check IN.ppm OUT.png REPORT    write a PNG copy and a one-line report:
 #                                            "screen=<W>x<H> colours=<N> lit=<P>%"  (lit = pixels not near-black)
+#   screen.py diff A.png B.png [Y0]          per mille of pixels that differ at or below row Y0 (default 40,
+#                                            under the menu's title bar and its clock); PNGs written by check
 # The screen is a virtio-gpu output sized like the RG34XX-SP panel (720x480, docs/hardware/panel.md); it is
 # not the H700 display engine, TCON or panel: it proves what the software draws, not how the panel shows it.
 import json, socket, struct, sys, zlib
@@ -69,6 +71,32 @@ def write_png(path, w, h, px):
                 + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
+def read_png(path):  # only the PNGs write_png makes: 8-bit RGB, one IDAT, filter 0 on every row
+    d = open(path, "rb").read()
+    w, h = struct.unpack(">II", d[16:24])
+    pos, idat = 8, b""
+    while pos < len(d):
+        n, t = struct.unpack(">I4s", d[pos:pos + 8])
+        if t == b"IDAT":
+            idat += d[pos + 8:pos + 8 + n]
+        pos += 12 + n
+    raw = zlib.decompress(idat)
+    stride = w * 3 + 1
+    if any(raw[y * stride] for y in range(h)):
+        raise ValueError("unsupported PNG filter")
+    return w, h, b"".join(raw[y * stride + 1:(y + 1) * stride] for y in range(h))
+
+
+def diff(a, b, y0=40):
+    wa, ha, pa = read_png(a)
+    wb, hb, pb = read_png(b)
+    if (wa, ha) != (wb, hb):
+        return 1000
+    start = y0 * wa * 3
+    n = sum(1 for i in range(start, len(pa), 3) if pa[i:i + 3] != pb[i:i + 3])
+    return 1000 * n // max(1, wa * (ha - y0))
+
+
 def stats(w, h, px):
     colours = len({px[i:i + 3] for i in range(0, len(px), 3)})
     lit = sum(1 for i in range(0, len(px), 3) if max(px[i], px[i + 1], px[i + 2]) > 24)
@@ -84,5 +112,7 @@ if __name__ == "__main__":
         line = stats(w, h, px)
         open(sys.argv[4], "w").write(line + "\n")
         print(line)
+    elif len(sys.argv) in (4, 5) and sys.argv[1] == "diff":
+        print(diff(sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) == 5 else 40))
     else:
-        sys.exit(__doc__ or "usage: screen.py grab SOCK OUT.ppm | check IN.ppm OUT.png REPORT")
+        sys.exit(__doc__ or "usage: screen.py grab SOCK OUT.ppm | check IN.ppm OUT.png REPORT | diff A.png B.png [Y0]")
