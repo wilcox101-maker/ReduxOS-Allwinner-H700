@@ -6,6 +6,6 @@
   "latest": "Bench 10",
   "status": "Early. Bench 10 (2026-12-15): Wi-Fi got an address on 5 of 5 cold boots and Bluetooth came up on 10 of 10 cold boots (0 of 17 on benches 8-9). The Redux menu takes button input and launched a game in RetroArch and returned. Games card repair ran from the device.",
   "next": "Bench 11, planned, no date (bench testing paused). No download yet; you build the image yourself.",
-  "chip": "Bench 10 · cold boot Wi-Fi 5/5 · BT 10/10",
+  "chip": "Bench 10 · Wi-Fi 5/5 · BT 10/10",
   "source": "docs/status.md"
 }
