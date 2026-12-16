@@ -62,7 +62,8 @@
         including a 60-minute game session with no freeze; five issues stay open. Bench 7 (same day) found that
         Bluetooth comes up at boot on about half of boots. <strong>Bench 8 (2026-12-11)</strong> found why: it fails only on
         a cold power-up, and the boot-time retry brings it back on its first try. Bench 8b ran ROCKNIX on the same unit:
-        Bluetooth failed there too, and a deep suspend brought it back.</p>
+        Bluetooth failed there too, and a deep suspend brought it back. <strong>Bench 10 (2026-12-15)</strong>: Wi-Fi and
+        Bluetooth both come up on every cold boot, and the Redux menu takes button input and launches a game.</p>
       <p>There is no download yet: today you build the image yourself. Every claim on this page is marked
         <span class="tag v">[V]</span> when it was checked on a real device; everything else is desk or QEMU work.</p>
     </div>
@@ -212,11 +213,23 @@
         <p>For comparison, ROCKNIX's Bluetooth failed on all 5 boots, warm and cold, with the same silent chip. A deep
           suspend and resume brought it back both times, so a power cycle of the chip joins the bench 9 candidates.</p>
       </li>
+      <li>
+        <span class="when">2026-12-12</span>
+        <h3>Bench 9: no candidate fixes cold start <span class="tag v">[V]</span></h3>
+        <p>Two enable-timing options and a 32 kHz clock from the PLL each failed on every cold power-up. The chip still
+          never answered on a cold start, and a manual re-bind still brought it up at once.</p>
+      </li>
+      <li>
+        <span class="when">2026-12-15</span>
+        <h3>Bench 10: Wi-Fi and Bluetooth on every cold boot <span class="tag v">[V]</span></h3>
+        <p>Wi-Fi got an address on the first probe on 5 of 5 cold boots (#110). Bluetooth came up on 10 of 10 cold
+          boots, after 0 of 17 on benches 8 and 9. The Redux menu takes button input, and RetroArch launched an Atari
+          2600 game and returned to the menu. Serial SysRq is off, and the games card repair ran from the device.</p>
+      </li>
       <li class="next">
         <span class="when">Next</span>
-        <h3>Bench 9 <span class="tag d">planned</span></h3>
-        <p>Candidate fixes for Bluetooth on a cold start, each run on its own: 5 cold and 5 warm boots with no
-          retry needed.</p>
+        <h3>Bench 11 <span class="tag d">planned</span></h3>
+        <p>The next round of image fixes, not on a device yet. Bench testing is paused.</p>
       </li>
     </ol>
 
@@ -229,9 +242,11 @@
           <tr><td>GPU (Panfrost GLES), firewall</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
           <tr><td>Games card, real-time clock, Wi-Fi, speaker, headphones, backlight</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span></td></tr>
           <tr><td>Menu display keeps updating</td><td class="state"><span class="ok">no freeze since bench 3</span> <span class="tag v">[V]</span></td></tr>
-          <tr><td>Bluetooth keyboard with Wi-Fi</td><td class="state"><span class="wip">in progress</span> works together <span class="tag v">[V]</span>; up on every warm reboot, cold power-up needs the retry</td></tr>
+          <tr><td>Wi-Fi and Bluetooth at cold boot</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span> bench 10</td></tr>
+          <tr><td>Bluetooth keyboard with Wi-Fi</td><td class="state"><span class="wip">in progress</span> works together <span class="tag v">[V]</span>; reconnect can fail while Wi-Fi drops</td></tr>
+          <tr><td>Redux menu: buttons, launch a game and return</td><td class="state"><span class="ok">works</span> <span class="tag v">[V]</span> bench 10</td></tr>
           <tr><td>Suspend; on-screen keyboard shell</td><td class="state"><span class="wip">in progress</span></td></tr>
-          <tr><td>Release image built by this repo</td><td class="state"><span class="wip">in progress</span> (bench builds ran benches 4 to 8)</td></tr>
+          <tr><td>Release image built by this repo</td><td class="state"><span class="wip">in progress</span> (bench builds ran benches 4 to 10)</td></tr>
           <tr><td>Other H700 models, other RG34XX-SP panels</td><td class="state"><span class="no">not yet</span></td></tr>
         </tbody>
       </table>

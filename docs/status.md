@@ -4,7 +4,7 @@
 
 **Stage:** first light on a device (2026-11-30). The device images so far are **built in the H700 research repo**
 (R33 / R33.1 / R33.2 LPDDR4); this repo's pipeline built its first device image on 2026-12-01, and its bench build
-ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 **bench 6** on 2026-12-10 (5/5 rows pass) bench 7 the same day (Bluetooth diagnosis) and bench 8 on 2026-12-11 (Bluetooth cold versus warm boot, plus bench 8b: ROCKNIX on the same unit). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
+ran **bench 4** on 2026-12-08 ([read-out](bench4-readout-2026-12-08.md)), bench 5 on 2026-12-09 **bench 6** on 2026-12-10 (5/5 rows pass) bench 7 the same day (Bluetooth diagnosis) bench 8 on 2026-12-11 (Bluetooth cold versus warm boot, plus bench 8b: ROCKNIX on the same unit), bench 9 on 2026-12-12 (Bluetooth cold-start candidates) and **bench 10** on 2026-12-15 (Wi-Fi and Bluetooth on every cold boot). Unit: the maintainer's **RG34XX_SP V2.0**, 2 GiB LPDDR4, original panel.
 The unit's board: [`img/device/rg34xxsp-v2-board.jpg`](img/device/rg34xxsp-v2-board.jpg) (RG34XX_SP V2.0, H700).
 Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, `[S]` source, `[V]` seen on the device
 (how: UART log or photo). Anything the bench-2 UART log still has to show is marked **not verified**.
@@ -29,6 +29,26 @@ Every claim is tagged by evidence: `[D]` config/file, `[G]` static/disassembly, 
 - [ ] **Display keeps updating** — **open (DISPLAY-FREEZE):** bench 3 found the picture freezes (see below); no freeze
       since `[V]`: 31 min at bench 4, the F1/F3/F4 A/B runs (30 min each) at bench 5, a 60-min game session at bench 6
 - [ ] Release image built by this repo (roadmap S1) — kernel, u-boot and a bench device image built here; release image not yet
+
+## Bench 10 (2026-12-15) — Wi-Fi and Bluetooth come up on every cold boot
+
+Source: Claudius letter `FROM-CLAUDIUS-TO-BRAND-2026-12-15-a` (Claudius-Maximus 4c2085e). Unit: the same RG34XX_SP V2.0.
+- **Wi-Fi at cold boot** `[V]`: 5 of 5 cold boots got an IPv4 address from the first probe; 0 before the fix. Fix:
+  #110 (merged, 2964005), the first boot stage drives PG19 (`BT_DIS#`) high so it is never held low into Linux.
+- **Bluetooth at cold boot** `[V]`: 10 of 10 cold boots (benches 8 and 9: 0 of 17); `hci0` up in about 12.5 s, with
+  one firmware load.
+- **Redux menu input** `[V]`: buttons work on ReduxOS with the menu pinned to Redux PR 339 (d6fbfae, #107); RetroArch
+  launched an Atari 2600 game and returned to the menu.
+- **Serial SysRq** `[V]`: off on the bench UART (row U1 pass).
+- **Games card (TF2) repair** `[V]`: ran from the device and brought a card back to read-write.
+- **Next:** bench 11, no date; bench testing is paused. Fixes merged or drafted after bench 10 are desk only until then.
+
+## Bench 9 (2026-12-12) — every Bluetooth cold-start candidate fails
+
+Card run 48876896423 (main 48ba52e). Source: Claudius letter `FROM-CLAUDIUS-TO-KR-AND-REDUX-OWNER-2026-12-12-j`.
+- **Cold power-up** `[V]`: `rtl_reset_pulses=2` 0 of 3, `rtl_reset_low_ms=500` 0 of 3, no option (#72's 32 kHz PLL
+  clock only) 0 of 4. Every failure: UART1 `tx` about 3100, `rx:0`. #72 is live (32768 Hz) and changes nothing.
+- A manual unbind/bind still gives `hci0` at once. The shipping setup (boot-time retry on, options off) was restored.
 
 ## Bench 8b (2026-12-11) — ROCKNIX on the same unit: Bluetooth also fails, a deep suspend revives it
 

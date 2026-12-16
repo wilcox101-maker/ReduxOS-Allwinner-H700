@@ -127,7 +127,10 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | 2026-12-11 | **Bench 8** (bench build run 48644854655, main 8e9baea, kernel 7.4), Bluetooth at boot: **up on 14 of 14 warm reboots, 0 of 5 cold power-ups**, with or without #67. On a cold power-up the chip never answers the host (serial `rx:0`); waiting 5 minutes does not help, a re-bind brings it up in 2 s. The boot-time retry (#64) rescued every cold boot it ran on, on its first try. The 32 kHz Bluetooth clock reads the same cold and warm, so it is not the split. A keyboard reconnect passed twice, then failed on the third try while Wi-Fi dropped and rejoined every 40–110 s. App side: PS1 `.PBP` files are rejected, PS1 `.chd` games fail with no message when no BIOS is present, no N64 core, on-screen keyboard shell still can't start. Results for the other rows are not published yet | `[V]` UART + Wi-Fi |
 | 2026-12-11 | **Bench 8b**, comparison on the same unit: ROCKNIX 20261201 (kernel 7.2.0, original-panel device tree). **Bluetooth at boot 0 of 5** (3 warm, 2 cold): the same chip-side silence as ReduxOS (serial `rx` near 0, no firmware load), but ROCKNIX fails warm too. **A deep suspend and resume brought Bluetooth up 2 of 2 times** (`hci0` about 0.6 s after resume, firmware loaded); restarting the Bluetooth service alone did not. Reading: the chip needs a power cycle or second reset after start-up. Also seen on ROCKNIX: a GPU clock lock warning at about 11–26 s on every boot | `[V]` UART + SSH |
 | 2026-12-11 | Merged for bench 9: Bluetooth 32 kHz clock taken from the PLL (#72); Bluetooth enable timing as module options, defaults unchanged (#73) | desk |
-| next | Bench 9: the two Bluetooth cold-start candidates (#73 timing variants first, then #72), each 5 cold and 5 warm boots with no retry; a chip power-cycle recovery is proposed as a third | planned, no date |
+| 2026-12-12 | **Bench 9** (card run 48876896423, main 48ba52e), Bluetooth on a cold power-up: **every candidate failed**: two enable-timing options from #73 (0 of 3 each) and the 32 kHz clock from the PLL (#72, 0 of 4). The chip still never answers on a cold start; a manual re-bind still brings it up at once | `[V]` UART |
+| 2026-12-14 | Merged for bench 10: Wi-Fi chip power left to the SDIO power sequence and the Redux menu pinned to the build that reads the ReduxOS gamepad (#107); Bluetooth disable line held high from the first boot stage, so it is never held low into Linux (#110) | desk |
+| 2026-12-15 | **Bench 10**: **Wi-Fi at cold boot 5 of 5** (got an address on the first probe; 0 before #110). **Bluetooth at cold boot 10 of 10** (benches 8–9: 0 of 17), up in about 12.5 s with one firmware load. **Redux menu takes button input**, and RetroArch launched an Atari 2600 game and returned to the menu (Redux PR 339). Serial SysRq is off on the bench serial port. The games card (TF2) repair ran from the device and brought a card back to read-write | `[V]` device |
+| next | Bench 11: the next round of image fixes, not on a device yet. Bench testing is paused | planned, no date |
 
 | Area | State |
 |---|---|
@@ -137,9 +140,12 @@ Allwinner H700 on the RG34XX_SP V2.0 board (right).</sub></p>
 | TF2 games card, PCF8563 clock, Wi-Fi (iwd), speaker, debug boot entry | **works** `[V]` (bench 3) |
 | Panel set up from this repo's tree + panel file, backlight, right-stick X, headphones, shared audio | **works** `[V]` (bench 4) |
 | Menu display keeps updating | **no freeze seen since bench 3** `[V]`: 31 min at bench 4, three 30-min A/B runs at bench 5, a 60-min game session at bench 6 |
-| Bluetooth keyboard with Wi-Fi | in progress: works together `[V]` (bench 6); controller up on every warm reboot but no cold power-up without the boot-time retry (bench 8); keyboard reconnect can fail while Wi-Fi drops (bench 8) |
+| Wi-Fi and Bluetooth at cold boot | **works** `[V]` (bench 10): Wi-Fi 5 of 5 on the first probe, Bluetooth 10 of 10 |
+| Bluetooth keyboard with Wi-Fi | in progress: works together `[V]` (bench 6); keyboard reconnect can fail while Wi-Fi drops (bench 8) |
+| Redux menu: buttons, launch a game and return | **works** `[V]` (bench 10, Redux PR 339) |
+| Games card (TF2) repair from the device | **works** `[V]` (bench 10) |
 | Suspend; on-screen keyboard shell | in progress: suspend with Wi-Fi up works `[V]` (bench 5), but light sleep only (`s2idle`) and the panel stays lit; shell fails to start (benches 4 and 6) |
-| Device image built by this repo's own pipeline | bench builds ran benches 4–8 `[V]`; release image (S1) and Redux frontend (S4) in progress |
+| Device image built by this repo's own pipeline | bench builds ran benches 4–10 `[V]`; release image (S1) in progress |
 | Other H700 models, other RG34XX-SP panels; ReduxDS (planned, separate) | not yet |
 
 Detail: [`docs/status.md`](docs/status.md) · [`docs/changelog.md`](docs/changelog.md) · [`docs/roadmap.md`](docs/roadmap.md)
