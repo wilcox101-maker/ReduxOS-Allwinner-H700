@@ -27,7 +27,7 @@ for _ in $(seq 1 180); do pgrep -u player -x redux-menu >/dev/null && break; sle
 echo "== virtio: $(for d in /sys/bus/virtio/devices/*; do printf '%s=%s ' "${d##*/}" "$(basename "$(readlink "$d/driver" 2>/dev/null || echo none)")"; done)"
 sleep 15
 mp=$(pgrep -u player -x redux-menu | head -1); c=$(ls -d /sys/class/drm/card*-Virtual-* 2>/dev/null | head -1)
-echo "== display: drm=$(basename "$(readlink -f /sys/class/drm/card0/device/driver)" 2>/dev/null) connector=${c##*/} status=$(cat "$c/status" 2>/dev/null) mode=$(head -1 "$c/modes" 2>/dev/null) menu=$([ -n "$mp" ] && echo running || echo none) menu-start=$( [ -n "$mp" ] && awk -v e="$(ps -o etimes= -p "$mp")" '{printf "%d", $1 - e}' /proc/uptime)s"
+echo "== display: connector=${c##*/} status=$(cat "$c/status" 2>/dev/null) mode=$(head -1 "$c/modes" 2>/dev/null) menu=$([ -n "$mp" ] && echo running || echo none) menu-start=$( [ -n "$mp" ] && awk -v e="$(ps -o etimes= -p "$mp")" '{printf "%d", $1 - e}' /proc/uptime)s"
 echo "== screen-ready"
 tail -5 /home/player/redux-menu.log 2>/dev/null | sed 's/^/== menu-log: /'
 sleep 5	# the host grabs the screen now
