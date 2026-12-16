@@ -168,7 +168,7 @@ jobs:
           sudo ./tools/check-licences.sh "$OUT"
           sudo ./tools/check-systems-cores.sh "$OUT"
 
-      - name: QEMU smoke test (512 MB, cortex-a53)
+      - name: QEMU smoke test (512 MB, cortex-a53, virtual 720x480 screen)
         run: sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" ./image/qemu/smoke-test.sh "$(ls "$OUT"/*.img)" 512
 
       # Read-only system and A/B updates (docs/ro-root.md): the same rootfs as an erofs system slot in the A/B
@@ -202,6 +202,8 @@ jobs:
           path: |
             out/*.qemu-*.log
             out/*.smoke-*.txt
+            out/*.qemu-*.screen.png
+            out/*.qemu-*.screen.txt
             out/*.ro-test.txt
             out/*.ab-update.txt
             out/*.erofs-size.txt

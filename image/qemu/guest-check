@@ -21,6 +21,15 @@ echo "== samba: active=$(systemctl is-active smbd nmbd 2>/dev/null | paste -sd,)
 echo "== creds: root=$(passwd -S root | awk '{print $2}') player=$(passwd -S player | awk '{print $2}') redux=$(passwd -S redux | awk '{print $2}') keys=$(find /root /home -name 'authorized_keys*' 2>/dev/null | wc -l)"
 echo "== frontend: player=$(getent passwd player >/dev/null && echo yes || echo no) ra=$(command -v retroarch >/dev/null && echo yes || echo no) cores=$(ls /usr/lib/aarch64-linux-gnu/libretro/*.so 2>/dev/null | wc -l) autologin=$(grep -ho 'autologin player' /etc/systemd/system/getty@tty1.service.d/*.conf 2>/dev/null | head -1) thd=$(systemctl is-active triggerhappy) audio=$(systemctl is-active reduxos-audio-init)"
 echo "== ra-closure: $(ldd "$(command -v retroarch)" 2>/dev/null | awk '{print $1}' | grep -E 'Qt[56]|libX|libxcb|wayland|pulse|jack|SDL|vulkan' | tr '\n' ' ')"
+# Virtual RG34XX-SP screen (QEMU virtio-gpu, 720x480): wait up to 3 min for the Redux menu on tty1, give it
+# 15 s to draw under TCG, then ask the host to grab the screen (image/qemu/screen.py).
+for _ in $(seq 1 180); do pgrep -u player -x redux-menu >/dev/null && break; sleep 1; done
+sleep 15
+mp=$(pgrep -u player -x redux-menu | head -1); c=$(ls -d /sys/class/drm/card*-Virtual-* 2>/dev/null | head -1)
+echo "== display: drm=$(basename "$(readlink -f /sys/class/drm/card0/device/driver)" 2>/dev/null) connector=${c##*/} status=$(cat "$c/status" 2>/dev/null) mode=$(head -1 "$c/modes" 2>/dev/null) menu=$([ -n "$mp" ] && echo running || echo none) menu-start=$( [ -n "$mp" ] && awk -v e="$(ps -o etimes= -p "$mp")" '{printf "%d", $1 - e}' /proc/uptime)s"
+echo "== screen-ready"
+[ -n "$mp" ] || tail -5 /home/player/redux-menu.log 2>/dev/null | sed 's/^/== menu-log: /'
+sleep 5	# the host grabs the screen now
 command -v python3 >/dev/null && [ -x /usr/local/sbin/frontend-check.py ] && timeout 900 /usr/local/sbin/frontend-check.py 2>&1 | grep "^== fe"
 [ -x /usr/local/sbin/r39-check ] && timeout 1500 /usr/local/sbin/r39-check 2>&1 | grep "^== r39"
 echo "== ra-features: $(retroarch --features 2>/dev/null | tr -d ' \t' | grep -iE '^(KMS|EGL|OpenGLES|udev|ALSA|FFmpeg|Qt|X11|Wayland|PulseAudio|JACK|SDL2?|Vulkan)[^:]*:' | tr '\n' ' ')"

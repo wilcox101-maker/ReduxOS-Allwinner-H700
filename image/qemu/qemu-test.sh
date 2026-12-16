@@ -6,6 +6,9 @@
 # gets guest-check + frontend-check.py injected (debugfs) so it reports and powers off. The original image
 # is never changed and nothing touches a block device. QEMU is not the H700: this proves userspace, first
 # boot and image layout, not the board's hardware.
+# Virtual RG34XX-SP screen: a virtio-gpu output the size of the panel (720x480). When guest-check prints
+# "== screen-ready", screen.py grabs it over QMP into <image>.qemu-<MB>.screen.png/.txt. It proves what the
+# software draws on KMS, not the H700 display engine, TCON or panel.
 set -euo pipefail
 IMG=$(readlink -f "$1"); MB=${2:-512}; HERE=$(cd "$(dirname "$0")" && pwd)
 for t in qemu-system-aarch64 sfdisk mcopy mtype mdir debugfs; do
@@ -50,11 +53,20 @@ dd if="$W/c1p" of="$W/card-vfat.img" bs=1M seek=1 conv=notrunc status=none; rm -
 truncate -s 256M "$W/card-exfat.img"; mkfs.exfat -L TF2 "$W/card-exfat.img" >/dev/null
 CARDS=(-drive "file=$W/card-vfat.img,format=raw,if=none,id=c1" -device virtio-blk-device,drive=c1,serial=tf2vfat
        -drive "file=$W/card-exfat.img,format=raw,if=none,id=c2" -device virtio-blk-device,drive=c2,serial=tf2exfat)
-OUTLOG="${IMG%.img}.qemu-$MB.log"
+OUTLOG="${IMG%.img}.qemu-$MB.log"; : > "$OUTLOG"
 echo "kernel $K${INITRD:+, initrd $I}; append: $APPEND"
+QMP="$W/qmp.sock"; SHOT="${IMG%.img}.qemu-$MB.screen"; rm -f "$SHOT.ppm" "$SHOT.png" "$SHOT.txt"
+( for _ in $(seq 1 1800); do
+	if grep -qa '== screen-ready' "$OUTLOG"; then
+		python3 -I "$HERE/screen.py" grab "$QMP" "$SHOT.ppm" && python3 -I "$HERE/screen.py" check "$SHOT.ppm" "$SHOT.png" "$SHOT.txt"
+		rm -f "$SHOT.ppm"; break
+	fi; sleep 2
+  done ) & WATCH=$!
 # R41: start the guest clock where the device's sun6i RTC starts (bench 1: 1970-02-10), not at the host's time.
 timeout 3600 qemu-system-aarch64 -M virt -cpu cortex-a53 -smp 4 -m "$MB" -nographic -no-reboot -rtc base=1970-02-10T11:00:51 \
   -kernel "$W/vmlinuz" "${INITRD[@]}" -append "$APPEND" \
   -drive "file=$W/disk.img,format=raw,if=none,id=hd0" -device virtio-blk-device,drive=hd0,serial=root "${CARDS[@]}" \
-  -netdev user,id=n0 -device virtio-net-device,netdev=n0 > "$OUTLOG" 2>&1 || true
+  -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
+  -device virtio-gpu-device,xres=720,yres=480 -qmp "unix:$QMP,server=on,wait=off" > "$OUTLOG" 2>&1 || true
+kill "$WATCH" 2>/dev/null || true; wait "$WATCH" 2>/dev/null || true
 echo "log: $OUTLOG"
