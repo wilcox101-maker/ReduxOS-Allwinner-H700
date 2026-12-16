@@ -24,9 +24,7 @@ echo "== ra-closure: $(ldd "$(command -v retroarch)" 2>/dev/null | awk '{print $
 # Virtual RG34XX-SP screen (QEMU virtio-gpu, 720x480): wait up to 3 min for the Redux menu on tty1, give it
 # 15 s to draw under TCG, then ask the host to grab the screen (image/qemu/screen.py).
 for _ in $(seq 1 180); do pgrep -u player -x redux-menu >/dev/null && break; sleep 1; done
-for d in /sys/bus/virtio/devices/*; do echo "== virtio-dev: ${d##*/} $(cat "$d/modalias") driver=$(basename "$(readlink -f "$d/driver")" 2>/dev/null)"; done
-echo "== virtio-mods: $(lsmod | awk '/virtio|drm/ {print $1}' | paste -sd,) printk=$(cat /proc/sys/kernel/printk | tr '\t' ' ')"
-dmesg | grep -iE 'virtio.gpu|virtio_gpu|\[drm\]' | tail -5 | sed 's/^/== drm-dmesg: /'
+echo "== virtio: $(for d in /sys/bus/virtio/devices/*; do printf '%s=%s ' "${d##*/}" "$(basename "$(readlink "$d/driver" 2>/dev/null || echo none)")"; done)"
 sleep 15
 mp=$(pgrep -u player -x redux-menu | head -1); c=$(ls -d /sys/class/drm/card*-Virtual-* 2>/dev/null | head -1)
 echo "== display: drm=$(basename "$(readlink -f /sys/class/drm/card0/device/driver)" 2>/dev/null) connector=${c##*/} status=$(cat "$c/status" 2>/dev/null) mode=$(head -1 "$c/modes" 2>/dev/null) menu=$([ -n "$mp" ] && echo running || echo none) menu-start=$( [ -n "$mp" ] && awk -v e="$(ps -o etimes= -p "$mp")" '{printf "%d", $1 - e}' /proc/uptime)s"

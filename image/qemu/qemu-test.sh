@@ -8,7 +8,8 @@
 # boot and image layout, not the board's hardware.
 # Virtual RG34XX-SP screen: a virtio-gpu output the size of the panel (720x480). When guest-check prints
 # "== screen-ready", screen.py grabs it over QMP into <image>.qemu-<MB>.screen.png/.txt. It proves what the
-# software draws on KMS, not the H700 display engine, TCON or panel.
+# software draws on KMS, not the H700 display engine, TCON or panel. virtio-mmio runs in virtio 1.0 (modern) mode:
+# QEMU's mmio default is legacy, and the virtio_gpu driver refuses a device without VIRTIO_F_VERSION_1 (-ENODEV).
 set -euo pipefail
 IMG=$(readlink -f "$1"); MB=${2:-512}; HERE=$(cd "$(dirname "$0")" && pwd)
 for t in qemu-system-aarch64 sfdisk mcopy mtype mdir debugfs; do
@@ -67,6 +68,6 @@ timeout 3600 qemu-system-aarch64 -M virt -cpu cortex-a53 -smp 4 -m "$MB" -nograp
   -kernel "$W/vmlinuz" "${INITRD[@]}" -append "$APPEND" \
   -drive "file=$W/disk.img,format=raw,if=none,id=hd0" -device virtio-blk-device,drive=hd0,serial=root "${CARDS[@]}" \
   -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
-  -device virtio-gpu-device,xres=720,yres=480 -qmp "unix:$QMP,server=on,wait=off" > "$OUTLOG" 2>&1 || true
+  -global virtio-mmio.force-legacy=false -device virtio-gpu-device,xres=720,yres=480 -qmp "unix:$QMP,server=on,wait=off" > "$OUTLOG" 2>&1 || true
 kill "$WATCH" 2>/dev/null || true; wait "$WATCH" 2>/dev/null || true
 echo "log: $OUTLOG"
