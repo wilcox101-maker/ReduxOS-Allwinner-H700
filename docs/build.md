@@ -32,6 +32,11 @@ tools, QEMU, the arm64 multiarch `-dev` packages and the aarch64 binfmt handler.
 5. `sudo ./image/qemu/smoke-test.sh ./out/<image>.img` — boots a copy in QEMU (`virt`, `-cpu cortex-a53`, 512 MB)
    and checks first boot, per-unit identity, SSH off, firewall, no shipped credential, `retroarch --features`
    on the A53, every core loading, and no desktop stack in RetroArch's load closure. ~25 min under TCG.
+   It also gives the guest a 720x480 screen (virtio-gpu) and virtual controls (`image/qemu/vpad.py`: uinput
+   devices named like the device's inputs, with buttons and sticks fed through the image's own
+   `mux -o reduxos-gamepad`), walks the menu with them and compares screenshots. udevmon never grabs a
+   uinput-made device, so the grab of the real `gpio-keys` and `adc-joystick` devices is not covered here,
+   and neither is anything below user space: this is not H700 hardware.
 6. Writing to an SD card is manual and deliberate (see below) — the repo never writes a card for you.
 
 ## Kernel (`kernel/`)
