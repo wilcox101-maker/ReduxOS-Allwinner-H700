@@ -83,6 +83,7 @@ Other things a test can change while the machine runs (`h700ctl.py set QMP OBJEC
 | `pmic` | `battery-percent`, `battery-mv`, `vbus` | AXP717 fuel gauge, battery voltage, USB power present |
 | `thermal` | `temperature` | SoC temperature in millidegrees, as `sun8i_thermal` will report it |
 | `controls` | `lid-closed` | `true` shuts the lid |
+| `codec` | `starts`, `frames` (read only), `late-max-us` | counters for a test, not hardware: streams started, frames taken from the DMA, and the longest a sample pull ran after it was due (write 0 to start a new measurement) |
 
 ## What is modelled
 
@@ -123,6 +124,14 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
   are accepted and ignored. IOMMU faults are reported only while a frame is being composed.
 - **Cards:** the SD host inherits two QEMU quirks (an SDIO interrupt after each DMA transfer; a DMA read with
   no data raises nothing). The image's drivers cope with both.
+- **Card transfers hold the whole emulator up.** QEMU's SD host and card models (`hw/sd/allwinner-sdhost.c`,
+  `hw/sd/sd.c`, used unchanged) do a whole transfer inside the register write that starts it, with QEMU's
+  one big lock held: the card reads at about 4 MB/s on the desk, and while the guest reads or writes it the
+  other models' timers run late, up to about a second measured, while guest time goes on. The codec model
+  then catches up, so no stream time is lost, but a guest that was held up longer than its ALSA buffer still
+  miscounts (as it would after any such stall). `h700-test.sh` therefore holds each control until the guest
+  reports it, and leaves out a playback-rate window in which the codec's `late-max-us` shows a hold-up the
+  guest's count cannot survive. A GitHub runner's own pauses have the same effect.
 
 ## Files
 

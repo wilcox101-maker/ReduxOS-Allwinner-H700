@@ -89,9 +89,14 @@ class Qmp:
         return self.cmd("qom-get", {"path": "/machine/" + obj, "property": prop})
 
     def codec(self):
-        """The codec model's counters: 'codec: starts=1 frames=... slips=0 slip-frames=0 late-max-us=...'."""
-        return "codec: " + " ".join("%s=%d" % (n, self.get("codec", n))
-                                    for n in ("starts", "frames", "slips", "slip-frames", "late-max-us"))
+        """The codec model's counters: 'codec: starts=1 frames=...' (streams started, frames taken from the DMA)."""
+        return "codec: " + " ".join("%s=%d" % (n, self.get("codec", n)) for n in ("starts", "frames"))
+
+    def codec_late(self):
+        """Microseconds the codec model's latest pull ran after it was due since the last call (reads, then clears)."""
+        late = self.get("codec", "late-max-us")
+        self.set("codec", "late-max-us", 0)
+        return late
 
     def shot(self, png):
         """Save the panel picture; returns (one-line report, (width, height, RGB bytes))."""
@@ -270,6 +275,10 @@ def watch(log, qmp_path, wav, prefix):
                     # QEMU makes the file when the codec first plays; none yet means nothing has played
                     tone_start = os.path.getsize(wav) if os.path.exists(wav) else 0
                     note(q.codec())
+                elif w[0] == "pcm-mark":
+                    # the emulator was held up this long at most since the mark before: h700-test.sh leaves out
+                    # a rate window with a hold-up the guest's own frame count cannot survive
+                    note("pcm-late: %d" % q.codec_late())
                 elif w[0] == "tone-end" and tone_start is not None:
                     time.sleep(1)
                     note(tone(wav, tone_start, os.path.getsize(wav)))
@@ -291,7 +300,8 @@ def watch(log, qmp_path, wav, prefix):
 PARTS = ["controls", "pio", "r-pio", "nmi", "pmic", "gpadc", "thermal", "sid", "rtc", "syscon", "ppu", "pwm",
          "display", "dma", "codec", "cpu[0]", "cpu[1]", "cpu[2]", "cpu[3]"]
 HOST_PROPS = {"controls": ["left-x", "left-y", "right-x", "right-y", "lid-closed", "power"],
-              "pmic": ["battery-percent", "battery-mv", "vbus"], "thermal": ["temperature"]}
+              "pmic": ["battery-percent", "battery-mv", "vbus"], "thermal": ["temperature"],
+              "codec": ["starts", "frames", "late-max-us"]}
 
 
 def selftest(qemu):
@@ -316,12 +326,13 @@ def selftest(qemu):
                     "VOLUP": "vol-up", "VOLDOWN": "vol-down"}
             want = [pads.get(c[0], "btn-" + c[0].lower()) for c in CONTROLS] + HOST_PROPS["controls"]
             bad += ["no controls." + n for n in want if n not in ctl]
-            for obj in ("pmic", "thermal"):
+            for obj in ("pmic", "thermal", "codec"):
                 props = names("/machine/" + obj) if obj in have else []
                 bad += ["no %s.%s" % (obj, n) for n in HOST_PROPS[obj] if n not in props]
             if not bad:
                 for obj, prop, val in (("pmic", "battery-percent", 42), ("thermal", "temperature", 71000),
-                                       ("controls", "lid-closed", True), ("controls", "left-x", 4095)):
+                                       ("controls", "lid-closed", True), ("controls", "left-x", 4095),
+                                       ("codec", "late-max-us", 7)):
                     q.set(obj, prop, val)
                     got = q.cmd("qom-get", {"path": "/machine/" + obj, "property": prop})
                     if got != val:

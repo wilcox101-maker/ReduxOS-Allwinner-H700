@@ -190,11 +190,9 @@ struct RgCodecState {
     uint64_t pulled;            /* frames taken from the DMA since then */
     int64_t armed_ns;           /* when the timer was last set to run */
 
-    /* Counters for the host (QOM, read-only); they are not guest state */
+    /* Counters for the host (QOM); they are not guest state */
     uint64_t stat_starts;       /* streams started */
     uint64_t stat_frames;       /* frames taken from the DMA, all streams */
-    uint64_t stat_slips;        /* times the stream gave up catching up */
-    uint64_t stat_slip_frames;  /* frames of stream time given up that way */
     uint64_t stat_late_max_us;  /* latest a pull ran after it was due */
 
     uint32_t ring_rd;
@@ -1051,7 +1049,6 @@ static void rg_codec_tick(void *opaque)
     uint32_t max_frames = RG_CODEC_CHUNK / s->frame_bytes;
     uint64_t wanted, todo;
     uint32_t got;
-    bool slip;
 
     if (!s->running) {
         return;
@@ -1062,23 +1059,18 @@ static void rg_codec_tick(void *opaque)
                       NANOSECONDS_PER_SECOND);
     todo = wanted > s->pulled ? wanted - s->pulled : 0;
     /*
-     * Too far behind (the host stalled, or the guest's list is made of tiny
-     * items and the DMA cut the pulls short): do a bounded amount and let
-     * the stream slip rather than catch up in one long burst.
+     * Behind by more than a chunk: the host stalled while the virtual clock
+     * went on. The DAC's clock and the guest's clock come from one crystal,
+     * so no stream time is given up: take a chunk now and let
+     * rg_codec_arm() run the timer again at once until the stream is level
+     * with guest time (hw/audio/hda-codec.c hda_audio_output_timer() also
+     * counts from the stream's start and catches up). What the backend
+     * cannot take of such a burst is dropped in rg_codec_ring_push().
      */
-    slip = todo > max_frames;
-    if (slip) {
-        s->stat_slips++;
-        s->stat_slip_frames += todo - max_frames;
-        todo = max_frames;
-    }
+    todo = MIN(todo, max_frames);
     got = rg_dma_codec_pull(s->dma, s->chunk, todo * s->frame_bytes);
     s->pulled += got / s->frame_bytes;
     s->stat_frames += got / s->frame_bytes;
-    if (slip) {
-        s->base_ns = now;
-        s->pulled = 0;
-    }
     if (s->voice) {
         rg_codec_ring_push(s, s->chunk, got);
     }
@@ -1240,16 +1232,13 @@ static void rg_codec_init(Object *obj)
                           RG_CODEC_MMIO_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
     qdev_init_gpio_in_named(DEVICE(obj), rg_codec_set_amp, "amp", 1);
+    /* for the host: h700ctl.py reads them, and sets late-max-us back to 0 */
     object_property_add_uint64_ptr(obj, "starts", &s->stat_starts,
                                    OBJ_PROP_FLAG_READ);
     object_property_add_uint64_ptr(obj, "frames", &s->stat_frames,
                                    OBJ_PROP_FLAG_READ);
-    object_property_add_uint64_ptr(obj, "slips", &s->stat_slips,
-                                   OBJ_PROP_FLAG_READ);
-    object_property_add_uint64_ptr(obj, "slip-frames", &s->stat_slip_frames,
-                                   OBJ_PROP_FLAG_READ);
     object_property_add_uint64_ptr(obj, "late-max-us", &s->stat_late_max_us,
-                                   OBJ_PROP_FLAG_READ);
+                                   OBJ_PROP_FLAG_READWRITE);
 }
 
 static const Property rg_codec_props[] = {

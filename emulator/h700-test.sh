@@ -153,16 +153,37 @@ t0=$(field "$s0" temp); t1=$(field "$s1" temp)
 num "$t0" && [ "$t0" -ge 44800 ] && [ "$t0" -le 45200 ] && num "$t1" && [ "$t1" -ge 70800 ] && [ "$t1" -le 71200 ]
 check "thermal sensor: 45 °C at start, 71 °C after the host set it (sun8i_thermal H616 formula)" $? "start ${t0:-?} m°C, then ${t1:-?} m°C"
 ck=$(val clock); r=$(field "$ck" ratio); awk -v r="${r:-0}" 'BEGIN{ exit !(r >= 0.997 && r <= 1.003) }'
-check "guest clock keeps step with the modelled RTC over the run (±0.3 %)" $? "${ck:-none}"
+check "guest clock keeps step with the modelled RTC over the run (±0.3 %; each end read within the bracket shown)" $? "${ck:-none}"
 
 # --- sound ---
 tn=$(printf '%s\n' "$HOST" | grep -m1 '^tone: ')
 okf() { local f=${1%%/*} p=${1##*/}; awk -v f="${f:-0}" -v p="${p:-0}" 'BEGIN{ exit !(f >= 997 && f <= 1003 && p >= 100) }'; }
 okf "$(field "$tn" L)" && okf "$(field "$tn" R)"
 check "1 kHz test tone played through the image's ALSA default reaches the modelled codec on both channels" $? "${tn:-no capture} (Hz/peak of 32767)"
-pc=$(val pcm); pr=$(field "$pc" rate); ps=$(field "$pc" state)
-[ "$ps" = RUNNING/RUNNING ] && num "$pr" && [ "$pr" -ge 47760 ] && [ "$pr" -le 48240 ]
-check "playback runs at 48 kHz against the guest clock while the stream is running (DMA period interrupts, ±0.5 %)" $? "${pc:-none}"
+# Playback pace: frames ALSA counted (hw_ptr, from the DMA position at each period interrupt) per second of
+# guest time, in six 2 s windows. The emulator's clock follows the host's, so when the host holds the emulator
+# up, guest time jumps. The codec model then catches up (no stream time is lost), but ALSA's own count does not
+# survive a jump of a whole buffer: with period interrupts, snd_pcm_update_hw_ptr0() (sound/core/pcm_lib.c) sees
+# only the position inside the buffer and makes up for one missed lap at most. So a window is left out when the
+# model's worst pull in it ran later than (buffer - period) / rate, the longest hold-up after which the position
+# has surely not lapped since the last period interrupt (64 ms for the image's dmix: 4096 and 1024 frames).
+pc=$(val pcm); prate=$(field "$pc" rate); pper=$(field "$pc" period); pbuf=$(field "$pc" buffer)
+mapfile -t LATE < <(printf '%s\n' "$HOST" | sed -n 's/^pcm-late: //p')
+good=0; bad=0; void=0; wins=; lim=0
+if num "$prate" && num "$pper" && num "$pbuf" && [ "$prate" -gt 0 ] && [ "$pbuf" -gt "$pper" ]; then
+	lim=$(( (pbuf - pper) * 1000000 / prate ))
+	for n in 1 2 3 4 5 6; do
+		w=$(val "pcm-w$n"); [ -n "$w" ] || continue
+		r=$(field "$w" rate); late=${LATE[$n]:-}
+		if ! num "$late"; then void=$((void + 1)); wins+="$r(no host note) "
+		elif [ "$late" -ge "$lim" ]; then void=$((void + 1)); wins+="left-out:$r(host ${late}us late) "
+		elif [ "$(field "$w" state)" = RUNNING/RUNNING ] && num "$r" && [ "$r" -ge $((prate * 995 / 1000)) ] && [ "$r" -le $((prate * 1005 / 1000)) ]; then
+			good=$((good + 1)); wins+="$r "
+		else bad=$((bad + 1)); wins+="WRONG:$r($(field "$w" state)) "; fi
+	done
+fi
+[ "$prate" = 48000 ] && [ "$good" -ge 1 ] && [ "$bad" -eq 0 ]
+check "playback runs at 48 kHz against the guest clock (DMA period interrupts, ±0.5 %) in every 2 s window the host did not hold the emulator up in" $? "$good in step, $bad wrong, $void left out (limit ${lim} us): ${wins:-no windows}; ${pc:-none}"
 
 # --- kernel health, power-off ---
 bad=$(val dmesg-bad); [ "$bad" = 0 ] && ! grep -aqE 'Kernel panic|Unable to handle kernel|Internal error: Oops' "$LOG"
