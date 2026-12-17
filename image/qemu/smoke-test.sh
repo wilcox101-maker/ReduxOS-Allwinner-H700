@@ -10,6 +10,7 @@
 #        image/qemu/smoke-test.sh --check-log LOG [KMODE]   only check an existing qemu-test.sh log
 #   KMODE  deb (ReduxOS kernel) or ubuntu (QEMU-only kernel); taken from the image name.
 # Writes <image>.smoke-<MB>.txt (and appends to $GITHUB_STEP_SUMMARY when set). Exit 0 = all checks passed.
+# Virtual RG34XX-SP screen: a 720x480 virtio-gpu output; the Redux menu must draw on it (screenshot kept).
 # QEMU is not the H700: GPU rendering, panel, audio, input and speed need the device.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -106,6 +107,22 @@ if printf '%s' "$fec" | grep -q 'cores='; then
 else
 	check "frontend core check ran" 1 "no '== fe:' line (python3 or frontend-check.py missing?)"
 fi
+
+# --- virtual RG34XX-SP screen: virtio-gpu at the panel's 720x480 (not the H700 display engine or panel) ---
+dsp=$(val display)
+vio=$(val virtio)
+printf '%s' "$vio" | grep -q '=virtio_gpu' && printf '%s' "$dsp" | grep -q 'connector=card[0-9]*-Virtual-' &&
+	printf '%s' "$dsp" | grep -q 'status=connected' && printf '%s' "$dsp" | grep -q 'mode=720x480'
+check "virtual screen: virtio_gpu bound, KMS output connected at the panel's 720x480" $? "$(printf '%s' "$dsp" | grep -o 'connector=.*mode=[0-9x]*') $(printf '%s' "$vio" | grep -o '[a-z0-9]*=virtio_gpu' || echo 'virtio_gpu not bound')"
+printf '%s' "$dsp" | grep -q 'menu=running'
+check "Redux menu running on tty1 as the player" $? "$(printf '%s' "$dsp" | grep -o 'menu=.*' || echo 'no == display line') $(printf '%s\n' "$OUT" | sed -n 's/^== menu-log: //p' | tail -2 | paste -sd';')"
+# The menu fills the screen with its own palette (4 colours, all lit); console text is a mostly black screen.
+scr=$(cat "${LOG%.log}.screen.txt" 2>/dev/null); ncol=$(printf '%s' "$scr" | sed -n 's/.*colours=\([0-9]*\).*/\1/p')
+lit=$(printf '%s' "$scr" | sed -n 's/.*lit=\([0-9]*\)%.*/\1/p')
+[[ "$scr" == screen=720x480* ]] && [ "${ncol:-0}" -ge 3 ] && [ "${lit:-0}" -ge 50 ]
+check "menu drew its screen (QMP grab 720x480, ≥3 colours, ≥50% lit, not console text; PNG in the CI artifact)" $? "${scr:-no screenshot}"
+ms=$(printf '%s' "$dsp" | sed -n 's/.*menu-start=\([0-9]*s\).*/\1/p')
+RESULTS+="| info | Redux menu started after kernel start (TCG; not device speed) | ${ms:-?} |"$'\n'
 
 # --- TF2 games card (R39): virtio test cards given the TF2 slot path; hot-remove = virtio unbind ---
 r39() { printf '%s\n' "$OUT" | sed -n "s/^== r39-$1: //p" | head -1; }
