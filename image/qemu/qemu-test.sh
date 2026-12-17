@@ -7,7 +7,7 @@
 # is never changed and nothing touches a block device. QEMU is not the H700: this proves userspace, first
 # boot and image layout, not the board's hardware.
 # Virtual RG34XX-SP screen: a virtio-gpu output the size of the panel (720x480). When guest-check prints
-# "== screen-ready", screen.py grabs it over QMP into <image>.qemu-<MB>.screen.png/.txt. It proves what the
+# "== shot: NAME", screen.py grabs it over QMP into <image>.qemu-<MB>.screen.png/.txt. It proves what the
 # software draws on KMS, not the H700 display engine, TCON or panel. virtio-mmio runs in virtio 1.0 (modern) mode:
 # QEMU's mmio default is legacy, and the virtio_gpu driver refuses a device without VIRTIO_F_VERSION_1 (-ENODEV).
 set -euo pipefail
@@ -29,6 +29,13 @@ inject() { debugfs -w -R "write $1 $2" "$W/p2" >/dev/null 2>&1; debugfs -w -R "s
 inject "$HERE/guest-check" /usr/local/sbin/guest-check
 inject "$HERE/frontend-check.py" /usr/local/sbin/frontend-check.py
 inject "$HERE/r39-check" /usr/local/sbin/r39-check
+# Virtual controls (vpad.py): the handheld's five input devices through uinput, created before the player's
+# session starts so the menu finds them as it does on the device; guest-check drives them through /run/vpad.
+# Buttons and sticks enter through the image's mux (udevmon does not grab uinput-made devices; vpad.py header).
+inject "$HERE/vpad.py" /usr/local/sbin/vpad
+printf '[Unit]\nDescription=QEMU test: virtual RG34XX-SP controls\nAfter=systemd-udevd.service udevmon.service\nBefore=getty@tty1.service\n[Service]\nType=notify\nTimeoutStartSec=90\nExecStart=/usr/local/sbin/vpad\nStandardOutput=journal+console\n[Install]\nWantedBy=multi-user.target\n' > "$W/vpad.service"
+debugfs -w -R "write $W/vpad.service /etc/systemd/system/vpad.service" "$W/p2" >/dev/null 2>&1
+debugfs -w -R "symlink /etc/systemd/system/multi-user.target.wants/vpad.service /etc/systemd/system/vpad.service" "$W/p2" >/dev/null 2>&1
 # R41: the image's fstab, to prove first boot leaves it unchanged
 debugfs -R "cat /etc/fstab" "$W/p2" 2>/dev/null | sha256sum | cut -c1-64 > "$W/fstab.sha"
 debugfs -w -R "write $W/fstab.sha /usr/local/sbin/r41-fstab.sha" "$W/p2" >/dev/null 2>&1
@@ -56,12 +63,17 @@ CARDS=(-drive "file=$W/card-vfat.img,format=raw,if=none,id=c1" -device virtio-bl
        -drive "file=$W/card-exfat.img,format=raw,if=none,id=c2" -device virtio-blk-device,drive=c2,serial=tf2exfat)
 OUTLOG="${IMG%.img}.qemu-$MB.log"; : > "$OUTLOG"
 echo "kernel $K${INITRD:+, initrd $I}; append: $APPEND"
-QMP="$W/qmp.sock"; SHOT="${IMG%.img}.qemu-$MB.screen"; rm -f "$SHOT.ppm" "$SHOT.png" "$SHOT.txt"
-( for _ in $(seq 1 1800); do
-	if grep -qa '== screen-ready' "$OUTLOG"; then
-		python3 -I "$HERE/screen.py" grab "$QMP" "$SHOT.ppm" && python3 -I "$HERE/screen.py" check "$SHOT.ppm" "$SHOT.png" "$SHOT.txt"
-		rm -f "$SHOT.ppm"; break
-	fi; sleep 2
+QMP="$W/qmp.sock"; SHOT="${IMG%.img}.qemu-$MB.screen"; rm -f "$SHOT".ppm "$SHOT".png "$SHOT".txt "$SHOT"-*.png "$SHOT"-*.txt
+# guest-check prints "== shot: NAME" and waits; each new NAME is grabbed once ("menu" -> .screen.png, others
+# -> .screen-NAME.png). Shots: menu, then the controls walk (down, up, a, b, stick).
+( done_=" "; for _ in $(seq 1 1800); do
+	for n in $(grep -ao '== shot: [a-z0-9-]*' "$OUTLOG" | awk '{print $3}'); do
+		case "$done_" in *" $n "*) continue ;; esac; done_="$done_$n "
+		f="$SHOT"; [ "$n" = menu ] || f="$SHOT-$n"
+		python3 -I "$HERE/screen.py" grab "$QMP" "$f.ppm" && python3 -I "$HERE/screen.py" check "$f.ppm" "$f.png" "$f.txt" >/dev/null
+		rm -f "$f.ppm"
+	done
+	case "$done_" in *" stick "*) break ;; esac; sleep 1
   done ) & WATCH=$!
 # R41: start the guest clock where the device's sun6i RTC starts (bench 1: 1970-02-10), not at the host's time.
 timeout 3600 qemu-system-aarch64 -M virt -cpu cortex-a53 -smp 4 -m "$MB" -nographic -no-reboot -rtc base=1970-02-10T11:00:51 \

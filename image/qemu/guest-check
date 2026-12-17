@@ -28,9 +28,24 @@ echo "== virtio: $(for d in /sys/bus/virtio/devices/*; do printf '%s=%s ' "${d##
 sleep 15
 mp=$(pgrep -u player -x redux-menu | head -1); c=$(ls -d /sys/class/drm/card*-Virtual-* 2>/dev/null | head -1)
 echo "== display: connector=${c##*/} status=$(cat "$c/status" 2>/dev/null) mode=$(head -1 "$c/modes" 2>/dev/null) menu=$([ -n "$mp" ] && echo running || echo none) menu-start=$( [ -n "$mp" ] && awk -v e="$(ps -o etimes= -p "$mp")" '{printf "%d", $1 - e}' /proc/uptime)s"
-echo "== screen-ready"
+shot() { echo "== shot: $1"; sleep 5; }	# the host grabs the screen (qemu-test.sh), then the walk goes on
+shot menu
 tail -5 /home/player/redux-menu.log 2>/dev/null | sed 's/^/== menu-log: /'
-sleep 5	# the host grabs the screen now
+# Virtual controls (vpad.py, /run/vpad): the five handheld input devices, the merged pad, then a short menu walk
+# with a screenshot after each step; smoke-test.sh compares them. Desk only: no H700 GPIO, GPADC or mux.
+echo "== inputs: $(sed -n 's/^N: Name="\(.*\)"$/\1/p' /proc/bus/input/devices | grep -xE 'gpio-keys-gamepad|adc-joystick|gpio-keys-volume|gpio-keys-lid|axp20x-pek|ReduxOS Gamepad' | sort | paste -sd, -) vpad=$(systemctl is-active vpad) udevmon=$(systemctl is-active udevmon)"
+vp() { [ -p /run/vpad ] && timeout 10 sh -c "echo '$*' > /run/vpad"; sleep 3; }
+if [ -n "$mp" ] && [ -p /run/vpad ]; then
+	vp tap DOWN; shot down
+	vp tap UP; shot up
+	vp tap A; sleep 5; shot a
+	vp tap B; sleep 3; shot b
+	vp flick LY 4096; shot stick
+	vp flick LY 0
+	echo "== walk: done menu=$(pgrep -u player -x redux-menu >/dev/null && echo running || echo gone)"
+else
+	echo "== walk: skipped menu=${mp:-none} fifo=$([ -p /run/vpad ] && echo yes || echo no)"; shot stick
+fi
 command -v python3 >/dev/null && [ -x /usr/local/sbin/frontend-check.py ] && timeout 900 /usr/local/sbin/frontend-check.py 2>&1 | grep "^== fe"
 [ -x /usr/local/sbin/r39-check ] && timeout 1500 /usr/local/sbin/r39-check 2>&1 | grep "^== r39"
 echo "== ra-features: $(retroarch --features 2>/dev/null | tr -d ' \t' | grep -iE '^(KMS|EGL|OpenGLES|udev|ALSA|FFmpeg|Qt|X11|Wayland|PulseAudio|JACK|SDL2?|Vulkan)[^:]*:' | tr '\n' ' ')"
