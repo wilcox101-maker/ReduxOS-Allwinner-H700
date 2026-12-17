@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Redux_Kernel_Research <redux@invalid>
+Date: Thu, 17 Dec 2026 08:00:00 -0500
+Subject: [PATCH] Bluetooth: hci_serdev: set PROTO_READY after the HCI device
+ is set up
+
+hci_uart_register_device_priv() sets HCI_UART_PROTO_READY right after
+the protocol's open(), and only then allocates the HCI device, stores
+it in hu->hdev and initialises hu->init_ready and hu->write_work.
+
+From the moment PROTO_READY is set, hci_uart_tx_wakeup() schedules
+hu->write_work. hci_h5's open() arms its timer one jiffy ahead
+(h5_open(): "Wait one jiffy because the UART layer won't set
+HCI_UART_PROTO_READY ... until this function returns"), and
+h5_timed_event() ends in hci_uart_tx_wakeup(). If the timer fires
+before INIT_WORK() has run, schedule_work() is given a work item that
+was never initialised:
+
+  WARNING: kernel/workqueue.c:2516 at __queue_work
+
+HCI_UART_SENDING stays set, nothing is ever written again, the three-
+wire link never syncs and no hci device appears in that boot. Had the
+work been initialised but hu->hdev not yet assigned,
+hci_uart_write_work() would dereference a NULL hdev instead.
+
+Set PROTO_READY only after hu->hdev is assigned and both work items
+are initialised. A timer that fires earlier finds the flag clear, so
+hci_uart_tx_wakeup() does nothing; the queued sync request goes out
+with the next one, H5_SYNC_TIMEOUT (100 ms) later. hci_ldisc is not
+affected: hci_uart_tty_open() initialises the work items before any
+protocol can be opened.
+
+Seen with an RTL8821CS (hci_h5 over serdev) on an emulated Anbernic
+RG34XX-SP, in 2 of about 8 boots; not yet reproduced on the hardware.
+To make it certain, an mdelay(20) was put just before "Initialize and
+register HCI device" in a test build: without this patch every load
+printed the warning and no hci0 appeared (3 of 3); with this patch and
+the same delay, no warning and hci0 came up (3 of 3).
+No Fixes: tag is given: find the commit that introduced the ordering
+and add it, with a Signed-off-by, before any upstream posting.
+---
+ drivers/bluetooth/hci_serdev.c | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/bluetooth/hci_serdev.c b/drivers/bluetooth/hci_serdev.c
+index 48ba017..ff00cba 100644
+--- a/drivers/bluetooth/hci_serdev.c
++++ b/drivers/bluetooth/hci_serdev.c
+@@ -323,7 +323,6 @@ int hci_uart_register_device_priv(struct hci_uart *hu,
+ 		goto err_open;
+ 
+ 	hu->proto = p;
+-	set_bit(HCI_UART_PROTO_READY, &hu->flags);
+ 
+ 	/* Initialize and register HCI device */
+ 	hdev = hci_alloc_dev_priv(sizeof_priv);
+@@ -341,6 +340,14 @@ int hci_uart_register_device_priv(struct hci_uart *hu,
+ 	INIT_WORK(&hu->init_ready, hci_uart_init_work);
+ 	INIT_WORK(&hu->write_work, hci_uart_write_work);
+ 
++	/*
++	 * Only now may the protocol transmit: hci_uart_tx_wakeup() queues
++	 * write_work once HCI_UART_PROTO_READY is set, and the work uses
++	 * hu->hdev. A protocol whose open() arms a timer (hci_h5 does, one
++	 * jiffy ahead) could otherwise get there first.
++	 */
++	set_bit(HCI_UART_PROTO_READY, &hu->flags);
++
+ 	/* Only when vendor specific setup callback is provided, consider
+ 	 * the manufacturer information valid. This avoids filling in the
+ 	 * value for Ericsson when nothing is specified.
+-- 
+2.43.0
+

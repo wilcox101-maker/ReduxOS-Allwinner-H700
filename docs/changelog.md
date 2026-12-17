@@ -7,6 +7,12 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Bluetooth start-up race, 2026-12-17
+- Kernel patch 0020: the serdev UART layer let the H5 timer queue its transmit work before that work was set up
+  (`WARNING ... __queue_work`, no hci0 in that boot). The ready flag is now set last
+  ([rtl8821cs.md](hardware/rtl8821cs.md) S5). Found and checked on the virtual RG34XX-SP only; W=1 clean; not run
+  on a device.
+
 ## File sharing (Samba), 2026-12-14
 - The games folder (`/roms`: ROMs, saves, states, BIOS) can be opened from a PC as `\\<handheld>\roms`. Off by
   default; switch it with the new `samba.enabled` setting. Player only, with its own password
