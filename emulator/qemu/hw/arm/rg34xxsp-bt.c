@@ -328,6 +328,7 @@ struct RgBtState {
     bool ready;                 /* boot time is over */
     uint32_t chip_baud;
     uint32_t next_baud;
+    bool baud_after_reply;     /* 0xfc17 taken: the switch waits until its reply has left */
     /* three-wire link */
     uint8_t link;
     uint8_t tx_seq;             /* sequence number of the next reliable packet */
@@ -428,6 +429,11 @@ static void rg_bt_flush(RgBtState *s)
         s->out_len -= n;
         memmove(s->out, s->out + n, s->out_len);
         qemu_chr_be_write(s->chr, chunk, n);
+    }
+    if (s->baud_after_reply && !s->evq_len) {
+        /* the reply to 0xfc17 has left at the old rate: count the chip's switch time from here */
+        s->baud_after_reply = false;
+        timer_mod(s->baud_timer, qemu_clock_get_us(QEMU_CLOCK_VIRTUAL) + s->baud_switch_us);
     }
 }
 
@@ -813,14 +819,18 @@ static bool rg_bt_vendor(RgBtState *s, uint16_t op, const uint8_t *p, unsigned l
          * then the driver waits 10 to 20 ms ("Give the device some time to set up the new baudrate")
          * before it changes its own UART. inferred: the chip changes "baud-switch-us" after the reply,
          * late enough for the host's acknowledgement of that reply and inside the driver's wait.
+         * The time counts from the reply's last byte, not from the command: when the SoC's receive
+         * FIFO is full the reply waits in the chip, and a switch while it waits would cut it off
+         * (seen on the desk: the driver's "command 0xfc17 tx timeout", one byte lost).
          */
         if (len < 4) {
             rg_bt_cc_status(s, op, HCI_ERR_INVALID_PARAMS);
             return true;
         }
         s->next_baud = rg_bt_rtl_baud(ldl_le_p(p));
-        timer_mod(s->baud_timer, qemu_clock_get_us(QEMU_CLOCK_VIRTUAL) + s->baud_switch_us);
+        timer_del(s->baud_timer);
         rg_bt_cc_status(s, op, HCI_OK);
+        s->baud_after_reply = true;     /* rg_bt_flush() arms the timer once the reply is out */
         return true;
     case 0xfc20: {
         /*
@@ -1467,6 +1477,7 @@ static void rg_bt_chip_off(RgBtState *s)
 {
     timer_del(s->boot_timer);
     timer_del(s->baud_timer);
+    s->baud_after_reply = false;
     s->powered = s->ready = false;
     s->chip_baud = s->next_baud = 115200;
     rg_bt_link_reset(s);
@@ -1698,6 +1709,7 @@ static const VMStateDescription vmstate_rg_bt = {
         VMSTATE_BOOL(ready, RgBtState),
         VMSTATE_UINT32(chip_baud, RgBtState),
         VMSTATE_UINT32(next_baud, RgBtState),
+        VMSTATE_BOOL(baud_after_reply, RgBtState),
         VMSTATE_UINT8(link, RgBtState),
         VMSTATE_UINT8(tx_seq, RgBtState),
         VMSTATE_UINT8(rx_seq, RgBtState),
