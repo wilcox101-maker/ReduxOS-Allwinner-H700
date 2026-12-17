@@ -85,6 +85,14 @@ class Qmp:
     def set(self, obj, prop, value):
         self.cmd("qom-set", {"path": "/machine/" + obj, "property": prop, "value": value})
 
+    def get(self, obj, prop):
+        return self.cmd("qom-get", {"path": "/machine/" + obj, "property": prop})
+
+    def codec(self):
+        """The codec model's counters: 'codec: starts=1 frames=... slips=0 slip-frames=0 late-max-us=...'."""
+        return "codec: " + " ".join("%s=%d" % (n, self.get("codec", n))
+                                    for n in ("starts", "frames", "slips", "slip-frames", "late-max-us"))
+
     def shot(self, png):
         """Save the panel picture; returns (one-line report, (width, height, RGB bytes))."""
         ppm = png + ".ppm"
@@ -261,9 +269,11 @@ def watch(log, qmp_path, wav, prefix):
                 elif w[0] == "tone-start":
                     # QEMU makes the file when the codec first plays; none yet means nothing has played
                     tone_start = os.path.getsize(wav) if os.path.exists(wav) else 0
+                    note(q.codec())
                 elif w[0] == "tone-end" and tone_start is not None:
                     time.sleep(1)
                     note(tone(wav, tone_start, os.path.getsize(wav)))
+                    note(q.codec())
                 elif w[0] == "power-key":
                     q.tap("POWER", 600)
                 note("did " + " ".join(w))

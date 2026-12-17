@@ -188,6 +188,14 @@ struct RgCodecState {
     uint32_t frame_bytes;
     int64_t base_ns;            /* virtual time the frame count starts at */
     uint64_t pulled;            /* frames taken from the DMA since then */
+    int64_t armed_ns;           /* when the timer was last set to run */
+
+    /* Counters for the host (QOM, read-only); they are not guest state */
+    uint64_t stat_starts;       /* streams started */
+    uint64_t stat_frames;       /* frames taken from the DMA, all streams */
+    uint64_t stat_slips;        /* times the stream gave up catching up */
+    uint64_t stat_slip_frames;  /* frames of stream time given up that way */
+    uint64_t stat_late_max_us;  /* latest a pull ran after it was due */
 
     uint32_t ring_rd;
     uint32_t ring_len;
@@ -960,7 +968,8 @@ static void rg_codec_arm(RgCodecState *s, int64_t now)
     when = s->base_ns + muldiv64(s->pulled + frames, NANOSECONDS_PER_SECOND,
                                  s->as.freq) + 1;
     /* never faster than RG_CODEC_MIN_NS, whatever item sizes the guest set */
-    timer_mod_ns(s->timer, MAX(when, now + RG_CODEC_MIN_NS));
+    s->armed_ns = MAX(when, now + RG_CODEC_MIN_NS);
+    timer_mod_ns(s->timer, s->armed_ns);
 }
 
 static void rg_codec_stop(RgCodecState *s)
@@ -991,6 +1000,7 @@ static void rg_codec_start(RgCodecState *s, const struct audsettings *as)
     s->base_ns = now;
     s->pulled = 0;
     s->running = true;
+    s->stat_starts++;
     if (s->voice) {
         /* a reopened voice starts at nominal volume */
         rg_codec_update_volume(s);
@@ -1046,6 +1056,8 @@ static void rg_codec_tick(void *opaque)
     if (!s->running) {
         return;
     }
+    s->stat_late_max_us = MAX(s->stat_late_max_us,
+                              (uint64_t)MAX(now - s->armed_ns, 0) / 1000);
     wanted = muldiv64(MAX(now - s->base_ns, 0), s->as.freq,
                       NANOSECONDS_PER_SECOND);
     todo = wanted > s->pulled ? wanted - s->pulled : 0;
@@ -1056,10 +1068,13 @@ static void rg_codec_tick(void *opaque)
      */
     slip = todo > max_frames;
     if (slip) {
+        s->stat_slips++;
+        s->stat_slip_frames += todo - max_frames;
         todo = max_frames;
     }
     got = rg_dma_codec_pull(s->dma, s->chunk, todo * s->frame_bytes);
     s->pulled += got / s->frame_bytes;
+    s->stat_frames += got / s->frame_bytes;
     if (slip) {
         s->base_ns = now;
         s->pulled = 0;
@@ -1225,6 +1240,16 @@ static void rg_codec_init(Object *obj)
                           RG_CODEC_MMIO_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
     qdev_init_gpio_in_named(DEVICE(obj), rg_codec_set_amp, "amp", 1);
+    object_property_add_uint64_ptr(obj, "starts", &s->stat_starts,
+                                   OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "frames", &s->stat_frames,
+                                   OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "slips", &s->stat_slips,
+                                   OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "slip-frames", &s->stat_slip_frames,
+                                   OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "late-max-us", &s->stat_late_max_us,
+                                   OBJ_PROP_FLAG_READ);
 }
 
 static const Property rg_codec_props[] = {
