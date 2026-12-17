@@ -137,8 +137,13 @@ dn=$(sdiff down); up=$(sdiff up); da=$(sdiff a); db=$(sdiff b); st=$(sdiff stick
 dst=$( [ -f "$SB-down.png" ] && [ -f "$SB-stick.png" ] && python3 -I "$HERE/screen.py" diff "$SB-down.png" "$SB-stick.png" || echo missing)
 [[ "$dn" =~ ^[0-9]+$ ]] && [ "$dn" -ge 1 ] && [[ "$up" =~ ^[0-9]+$ ]] && [ "$up" -eq 0 ]
 check "D-pad Down moves the menu cursor, Up moves it back (screens differ, then match)" $? "down ${dn}‰, up ${up}‰ of the screen below the title bar"
-[[ "$da" =~ ^[0-9]+$ ]] && [ "$da" -ge 50 ] && [[ "$db" =~ ^[0-9]+$ ]] && [ "$db" -eq 0 ]
-check "A opens Game Room, B returns to the main menu" $? "A ${da}‰ changed, B ${db}‰ from the start screen; $(val walk)"
+# A page change shows in the title bar: the menu writes "RG34XXSP Redux Setup Utility  -  <page>" there (Redux
+# frontend/src/grid.c, the Setup Utility frame). A cursor move leaves it alone, so the title tells the two apart.
+tdiff() { [ -f "$SB.png" ] && [ -f "$SB-$1.png" ] && python3 -I "$HERE/screen.py" title "$SB.png" "$SB-$1.png" || echo missing; }
+ta=$(tdiff a); tb=$(tdiff b); tdn=$(tdiff down)
+[[ "$da" =~ ^[0-9]+$ ]] && [ "$da" -ge 1 ] && [[ "$ta" =~ ^[0-9]+$ ]] && [ "$ta" -ge 1 ] && [ "$tdn" = 0 ] &&
+	[[ "$db" =~ ^[0-9]+$ ]] && [ "$db" -eq 0 ] && [ "$tb" = 0 ]
+check "A opens Game Room (the title bar names a new page), B returns to the main menu" $? "A: title ${ta}‰, screen ${da}‰ changed; B: title ${tb}‰, screen ${db}‰ from the start; D-pad Down: title ${tdn}‰; $(val walk)"
 [[ "$dst" =~ ^[0-9]+$ ]] && [ "$dst" -eq 0 ] && [[ "$st" =~ ^[0-9]+$ ]] && [ "$st" -ge 1 ]
 check "left stick down moves the cursor like D-pad Down (sticks reach the menu through the pad)" $? "stick vs D-pad Down ${dst}‰, vs start ${st}‰"
 ms=$(printf '%s' "$dsp" | sed -n 's/.*menu-start=\([0-9]*s\).*/\1/p')
