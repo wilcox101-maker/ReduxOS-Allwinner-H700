@@ -76,4 +76,5 @@ its folder. The presets and overlays come from the `reduxos-ra-assets` package (
 `glsl-shaders` presets whose every file states a licence (the list is
 `/usr/share/doc/reduxos-ra-assets/glsl-presets.txt`), and `common-overlays` borders and effects (CC-BY-4.0).
 
-Desk-tested (`tests/test-game-settings.sh`); no shader has run on the Mali-G31 yet.
+Desk-tested (`tests/test-game-settings.sh`). Nine presets also run on the virtual RG34XX-SP (`emulator/h700-test.sh`
+rows S: llvmpipe, and the Mali-G31 model with `--gpu`); no shader has run on a real Mali-G31 yet.

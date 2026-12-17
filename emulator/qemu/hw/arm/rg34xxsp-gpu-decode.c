@@ -159,7 +159,8 @@ int rg_render_bi_err(RgGpuRender *r, int err, const RgBiThread *t, const char *w
         return 0;
     }
     if (err == RG_BI_UNSUPPORTED) {
-        rg_render_drop(r, RG_DROP_SHADER, "%s: clause or message mode not modelled", what);
+        rg_render_drop(r, RG_DROP_SHADER, "%s: clause or message mode not modelled (ADD 0x%05x)", what,
+                       t ? t->cur_add : 0);
         return 0;
     }
     return err;

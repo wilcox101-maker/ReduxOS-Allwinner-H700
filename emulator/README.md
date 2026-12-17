@@ -46,7 +46,7 @@ modelled which the image touched, most frequent first). `--card-boot` and `--gpu
 
 ### What the test checks
 
-The normal run starts the image's kernel directly (`-kernel`) and makes 63 checks. `h700-guest-check`, put
+The normal run starts the image's kernel directly (`-kernel`) and makes 64 checks. `h700-guest-check`, put
 into the copy, reports what the kernel and drivers see; `h700ctl.py watch` does the outside events it asks for
 through QMP, and holds or repeats each one until the guest reports it, so a slow host does not change a result.
 
@@ -117,14 +117,15 @@ small panfrost client (`guest/gputest.py`) runs null, write-value and clear-colo
 chains and a heap-growth fault through the driver's ioctls while the frontend is held (rows C).
 `guest/gltest.py` then draws through the image's own Mesa (EGL on GBM, GLES 2 and 3, a 64x64 framebuffer
 object) and compares `glReadPixels` with values it computes itself from the OpenGL ES specification, never
-from a renderer (rows E, 26 of them, 33 tests: coverage and fill rule, fans and strips, smooth and
+from a renderer (rows E, 27 of them, 34 tests: coverage and fill rule, fans and strips, smooth and
 perspective-correct interpolation, nearest and linear textures, repeat, packed texture formats, blending,
-scissor, mediump, branches, discard; a shader with an instruction the model lacks must be dropped whole and
-counted, not half-drawn; then depth on D16 and D24S8 targets and the depth write mask, stencil, clipping at
+scissor, mediump, branches, discard; a shader with an instruction the model lacks (`bitCount`) must be dropped
+whole and counted, not half-drawn; then depth on D16 and D24S8 targets and the depth write mask, stencil, clipping at
 the near and far planes, behind the eye and at the sides, face culling, polygon offset, mipmaps (nearest,
 trilinear, LOD clamp), flat varyings, `gl_FragCoord`, the shader arithmetic, integer attributes and
 `texelFetch` that the 3D core's shaders need; E26 checks that the model's own depth, stencil, clipping,
-culling and mip counters saw those draws). Then a job at an unmapped address, a job of an unknown type and a
+culling and mip counters saw those draws; E27 draws `sin`, `cos`, `inversesqrt` and a mediump `max` within the
+GLSL ES 3.00 precision of section 4.5.1). Then a job at an unmapped address, a job of an unknown type and a
 chain the host makes hang must each end with the driver's error line and leave the GPU usable (rows D). The
 kernel-log check of those allows exactly the ten lines the three cause and no other line of level warning or
 worse. Last (rows G), the image's own RetroArch runs its `mupen64plus_next` core (GLideN64 on GLES 3) on an
@@ -137,6 +138,15 @@ normal run's llvmpipe picture of the same program is an `info` row with no thres
 second `info` row gives the frame times and any "gpu sched timeout" of the driver during the core's run. An
 image without the core gets `info` rows saying so. On Beta 1 the frontend is RetroArch (its `rgui` menu
 through `gl` on `kms`): the same rows apply; both images have the core.
+
+Then (rows S) RetroArch draws the same program through nine of the image's shader presets (`reduxos-ra-assets`,
+the folder `redux-game-settings` offers), launched as `redux-run` does (`video_shader_enable` in an
+`--appendconfig` file, the preset with `--set-shader`): sharp-bilinear-simple, zfast-crt, zfast-lcd, crt-pi,
+crt-easymode, crt-lottes-fast (Knulli's default shader sets), lcd3x, bevel and crt-geom (the Retro Game Corps
+handheld guide). S1: each preset's programs link with no GLSL error and no fall-back to the stock shader; S2:
+each preset's draws run in the model and none is dropped; S3 (`info`): each picture against the normal run's,
+which runs the same nine on llvmpipe (its own S1 row). A file `/usr/local/lib/h700/shaders` in the copy (one
+preset per line) replaces the list. The presets add about 8 minutes to each of the two runs.
 
 ### By hand
 
@@ -244,7 +254,7 @@ hardware:
 | Thermal sensor, SID, RTC, PPU, system control, PWM | register models; PWM channel 2 is the vibration motor | `sun8i_thermal.c`, `sunxi_sid.c`, `rtc-sun6i.c`, `sun50i-h6-prcm-ppu.c`, `pwm-sun8i.c` (the ReduxOS kernel's driver), `pwm-vibra.c` |
 | Display: DE33 mixer, TCON TOP, TCON0, IOMMU | composes the UI layers the mixer is given, through the IOMMU page tables, onto a 720x480 console; the PWM backlight darkens it | `sun8i_mixer.c`, `sun8i_ui_layer.c`, `sun4i_tcon.c`, `sun50i-iommu.c`, the display patches under `kernel/` |
 | Video engine (`video-codec@1c0e000`) | register file behind its clock gate and reset; the MPEG-2 engine decodes frame pictures for real (I, P, B; frame and field prediction, frame and field DCT; 4:2:0, Main profile); the H.264 engine decodes frame pictures of progressive 4:2:0 streams for real, one slice per trigger as `cedrus` sends them: CAVLC and CABAC, I, P and B slices, all intra modes and I_PCM, all partition sizes, the 4x4 and 8x8 transforms with scaling lists, spatial and temporal direct prediction, default, explicit and implicit weighted prediction, up to 16 references, several slices per picture, the deblocking filter (modes 0, 1 and 2); both write NV12, NV21, planar or 32x32 tiled NV12 buffers through the IOMMU, with status bits and interrupt; the VP8 and HEVC engines keep their registers and end every decode with the error status | `drivers/staging/media/sunxi/cedrus/` (`cedrus_hw.c`, `cedrus_mpeg2.c`, `cedrus_h264.c`, `cedrus_h265.c`, `cedrus_vp8.c`, `cedrus_regs.h`), `pixfmt-yuv-planar.rst`, `ext-ctrls-codec-stateless.rst`; the decoding processes from ISO/IEC 13818-2 (clauses 6.2, 7.2 to 7.6, Annex A, Tables B-1 to B-4, B-9, B-10, B-12 to B-15) and ITU-T H.264 (clauses 6.4, 7.3, 8.3 to 8.5, 8.7, 9.2, 9.3 and their tables) |
-| Mali-G31 GPU (`gpu@1800000`), only with `gpu=on` | ID and feature registers, power, three interrupt groups, eight address spaces with a page-table walker and page faults, three job slots with a queue of two, soft and hard stop, reset; null, write-value and cache-flush jobs run. Draw calls are executed in software: vertex, tiler and indexed-vertex jobs are decoded, a Bifrost interpreter runs the position, varying and fragment shaders (the instructions and messages the two menus, the guest tests and the 3D core were seen to use: f32 and v2f16 arithmetic, compares, selects, shifts, integer arithmetic, conversions, rounding, FRCP/FRSQ, FLOGD/FEXP, branches, discard; attribute, varying (also flat and gl_FragCoord), texture (TEXS, VAR_TEX, TEXC fetch), ATEST, BLEND), and at fragment-job time a rasteriser draws the kept triangles: top-left fill rule with 8 sub-pixel bits, clipping, culling, scissor, perspective-correct varyings, depth and stencil tests with polygon offset on D16/D24/D32 and S8 targets, 2D textures with mipmaps (nearest and linear; repeat, clamp to edge, mirrored repeat; 8-bit, 16-bit, float and packed formats), fixed-function blending with colour mask, one 8-bit RGBA target (linear or u-interleaved); pre-frame reloads of colour and Z/S by Mesa's pattern. Without geometry a fragment job writes its clear colour | `drivers/gpu/drm/panfrost/` (`panfrost_gpu.c`, `panfrost_mmu.c`, `panfrost_job.c`), `io-pgtable-arm.c`; formats read from Mesa 25.2.8 `src/panfrost` (`genxml/v7.xml`, `lib/pan_*.c`, `shared/pan_tiling.c`, `compiler/bifrost/disassemble.c`, `compiler/bifrost.h`, `compiler/bifrost/ISA.xml`, `bifrost_compile.c`, `bi_pack.c`); behaviour from the OpenGL ES 3.0.6 specification (2.1.6.1, 2.13, 2.13.1, 3.6.1, 3.6.2, 3.8.7, 3.8.10, 3.8.11, 4.1.4, 4.1.5, 4.1.7); for the 3D part also `lib/pan_earlyzs.c`, gallium `pan_fb_preload.c`, `nir_lower_viewport_transform.c` |
+| Mali-G31 GPU (`gpu@1800000`), only with `gpu=on` | ID and feature registers, power, three interrupt groups, eight address spaces with a page-table walker and page faults, three job slots with a queue of two, soft and hard stop, reset; null, write-value and cache-flush jobs run. Draw calls are executed in software: vertex, tiler and indexed-vertex jobs are decoded, a Bifrost interpreter runs the position, varying and fragment shaders (the instructions and messages the two menus, the guest tests and the 3D core were seen to use: f32 and v2f16 arithmetic, compares, selects, shifts, integer arithmetic, conversions, rounding, FRCP/FRSQ, FLOGD/FEXP, the sin and cos tables (FSIN_TABLE, FCOS_TABLE), branches, discard; attribute, varying (also flat and gl_FragCoord), texture (TEXS, VAR_TEX, TEXC fetch), ATEST, BLEND), and at fragment-job time a rasteriser draws the kept triangles: top-left fill rule with 8 sub-pixel bits, clipping, culling, scissor, perspective-correct varyings, depth and stencil tests with polygon offset on D16/D24/D32 and S8 targets, 2D textures with mipmaps (nearest and linear; repeat, clamp to edge, mirrored repeat; 8-bit, 16-bit, float and packed formats), fixed-function blending with colour mask, one 8-bit RGBA target (linear or u-interleaved); pre-frame reloads of colour and Z/S by Mesa's pattern. Without geometry a fragment job writes its clear colour | `drivers/gpu/drm/panfrost/` (`panfrost_gpu.c`, `panfrost_mmu.c`, `panfrost_job.c`), `io-pgtable-arm.c`; formats read from Mesa 25.2.8 `src/panfrost` (`genxml/v7.xml`, `lib/pan_*.c`, `shared/pan_tiling.c`, `compiler/bifrost/disassemble.c`, `compiler/bifrost.h`, `compiler/bifrost/ISA.xml`, `bifrost_compile.c`, `bi_pack.c`); behaviour from the OpenGL ES 3.0.6 specification (2.1.6.1, 2.13, 2.13.1, 3.6.1, 3.6.2, 3.8.7, 3.8.10, 3.8.11, 4.1.4, 4.1.5, 4.1.7); for the 3D part also `lib/pan_earlyzs.c`, gallium `pan_fb_preload.c`, `nir_lower_viewport_transform.c` |
 | Sound: DMA + internal codec | the DMA engine moves samples from guest memory to the codec's FIFO; the codec plays them on a QEMU audio backend at the rate the driver set | `sun6i-dma.c`, `sun4i-codec.c` (H616 path) |
 
 The kernel sources are read at the ReduxOS pin (`torvalds/linux` 97d73c8) with the patches under `kernel/`;
@@ -259,8 +269,8 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
   (D16, D24X8, D24S8, D32, D32 with separate S8; linear and u-interleaved), polygon offset, early and late
   Z/S, clipping against the near and far planes, w > 0 and the sides, face culling, mipmaps (level
   selection, nearest and linear mip filter, LOD clamp, base level), flat varyings, integer attributes,
-  `gl_FragCoord`, `texelFetch` and the further Bifrost instructions the 3D core's shaders use. Checked against
-  values computed from the GLES specification (33 tests of `gltest.py`) and, for one N64 scene drawn by
+  `gl_FragCoord`, `texelFetch` and the further Bifrost instructions the 3D core's shaders and RetroArch's
+  shader presets use. Checked against values computed from the GLES specification (34 tests of `gltest.py`) and, for one N64 scene drawn by
   `mupen64plus_next`, against llvmpipe's picture of the same frame (the GPU worker's own run: 99.988 % of
   pixels equal, all within 2; this test reports the number and sets no bound). **What still does not draw,
   or draws approximately:**
@@ -270,8 +280,8 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
     computes use an analytic rho from the triangle's attribute gradients, where llvmpipe uses per-quad
     differences (GLES 3.8.10 allows both; up to 16 levels of a channel apart on a far mipmapped ground);
     implicit-LOD TEXS falls back to level 0 where the LOD matters and counts `approx-lod`.
-  - **Not modelled**, a counted drop of the whole draw where a draw needs it: FSIN/FCOS (their table
-    operations), TEXC beyond `texelFetch` (gather, explicit gradients, shadow compare), integer textures,
+  - **Not modelled**, a counted drop of the whole draw where a draw needs it: POPCOUNT (`bitCount`, E16's
+    intended drop), FSINCOS_OFFSET and the tables' "offset" form (Mesa 25.2.8 emits neither), TEXC beyond `texelFetch` (gather, explicit gradients, shadow compare), integer textures,
     shader-written depth (ZS_EMIT), multisampling and alpha to coverage, AFBC (the model reports it absent;
     a real G31 may have it), blend shaders, sRGB targets, more than one render target, 16-bit and float
     targets, post-frame shaders, occlusion queries; also no anisotropy, border colour, cube, 3D or array
