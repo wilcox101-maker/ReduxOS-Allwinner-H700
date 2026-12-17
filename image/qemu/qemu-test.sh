@@ -31,6 +31,7 @@ inject "$HERE/frontend-check.py" /usr/local/sbin/frontend-check.py
 inject "$HERE/r39-check" /usr/local/sbin/r39-check
 # Virtual controls (vpad.py): the handheld's five input devices through uinput, created before the player's
 # session starts so the menu finds them as it does on the device; guest-check drives them through /run/vpad.
+# Buttons and sticks enter through the image's mux (udevmon does not grab uinput-made devices; vpad.py header).
 inject "$HERE/vpad.py" /usr/local/sbin/vpad
 printf '[Unit]\nDescription=QEMU test: virtual RG34XX-SP controls\nAfter=systemd-udevd.service udevmon.service\nBefore=getty@tty1.service\n[Service]\nType=notify\nTimeoutStartSec=90\nExecStart=/usr/local/sbin/vpad\nStandardOutput=journal+console\n[Install]\nWantedBy=multi-user.target\n' > "$W/vpad.service"
 debugfs -w -R "write $W/vpad.service /etc/systemd/system/vpad.service" "$W/p2" >/dev/null 2>&1

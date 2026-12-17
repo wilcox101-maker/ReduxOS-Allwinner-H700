@@ -122,12 +122,13 @@ scr=$(cat "${LOG%.log}.screen.txt" 2>/dev/null); ncol=$(printf '%s' "$scr" | sed
 lit=$(printf '%s' "$scr" | sed -n 's/.*lit=\([0-9]*\)%.*/\1/p')
 [[ "$scr" == screen=720x480* ]] && [ "${ncol:-0}" -ge 3 ] && [ "${lit:-0}" -ge 50 ]
 check "menu drew its screen (QMP grab 720x480, ≥3 colours, ≥50% lit, not console text; PNG in the CI artifact)" $? "${scr:-no screenshot}"
-# --- virtual controls (vpad.py): the handheld's input devices through uinput, merged by the image's udevmon ---
+# --- virtual controls (vpad.py): the handheld's input devices through uinput; buttons and sticks go through the
+# image's own mux into udevmon's "ReduxOS Gamepad" (udevmon never grabs uinput-made sources: vpad.py header) ---
 inp=$(val inputs)
 ok=0; for d in gpio-keys-gamepad adc-joystick gpio-keys-volume gpio-keys-lid axp20x-pek; do printf '%s' "$inp" | grep -q "$d" || ok=1; done
 check "virtual controls: the handheld's 5 input devices exist (gamepad, sticks, volume, lid, power key)" $ok "${inp%% vpad=*}"
-printf '%s' "$inp" | grep -q 'ReduxOS Gamepad'
-check "udevmon merged buttons + sticks into 'ReduxOS Gamepad' (R34)" $? "$(printf '%s' "$inp" | grep -o 'vpad=.*')"
+printf '%s' "$inp" | grep -q 'ReduxOS Gamepad' && grep -aq 'vpad: 5 devices created; pad=mux' "$LOG"
+check "udevmon made 'ReduxOS Gamepad' and its mux takes the virtual buttons + sticks (R34; source grab not covered)" $? "$(printf '%s' "$inp" | grep -o 'vpad=.*') $(grep -ao 'pad=[a-z]*;' "$LOG" | head -1)"
 ! printf '%s\n' "$OUT" | grep -q '^== menu-log: input: no device for role'
 check "Redux menu found an input device for every role" $? "$(printf '%s\n' "$OUT" | sed -n 's/^== menu-log: input: //p' | paste -sd';' || true)"
 SB="${LOG%.log}.screen"
