@@ -80,6 +80,79 @@ jobs:
       - name: u-boot config checks, A/B layout (RAUC bootmeth, erofs, redundant env)
         run: WORK="$RUNNER_TEMP/u" ./uboot/build-uboot.sh --config-only --layout ab
 
+  # The virtual RG34XX-SP (emulator/): QEMU at its pin with the H700 machine model, built once per source
+  # state (cached), then the machine's self-test, which needs no image. When the emulator or its test changed,
+  # it also boots the newest device image that main built (device-image.yml's artifact) on the model, so a
+  # change to the model is tried against a real image before it merges. Desk only: a model, not the device.
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read          # to fetch main's device image artifact
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ninja-build python3-venv pkg-config \
+            libglib2.0-dev libpixman-1-dev libslirp-dev flex bison mtools fdisk zstd unzip
+      - name: Restore the emulator build
+        id: emu
+        uses: actions/cache@v4
+        with:
+          path: emulator/out
+          key: h700-emulator-${{ hashFiles('emulator/build-qemu.sh', 'emulator/qemu/**') }}
+      - name: Build QEMU (pinned) with the rg34xxsp machine
+        if: steps.emu.outputs.cache-hit != 'true'
+        run: ./emulator/build-qemu.sh
+      - name: Machine self-test (no image)
+        run: python3 emulator/h700ctl.py selftest emulator/out/qemu-system-aarch64
+      - name: Did the emulator or its test change?
+        id: chg
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if git fetch -q --depth=1 origin "$base" 2>/dev/null &&
+             git diff --quiet "$base" HEAD -- emulator image/qemu/screen.py; then
+            echo "run=0" >> "$GITHUB_OUTPUT"; echo "no change under emulator/: image test not needed"
+          else
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Newest device image from main
+        if: steps.chg.outputs.run == '1'
+        id: img
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"; d="$RUNNER_TEMP/img"; mkdir -p "$d"
+          # the newest successful device-image run on main that still has its plain LPDDR4 image (kept 14 days)
+          for run in $(gh api "repos/$repo/actions/workflows/device-image.yml/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[].id'); do
+            id=$(gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100" \
+              --jq '[.artifacts[] | select(.expired == false and (.name | test("^reduxos-device-lpddr4-[0-9]+$")))][0].id // empty')
+            [ -n "$id" ] || continue
+            gh api "repos/$repo/actions/artifacts/$id/zip" > "$RUNNER_TEMP/img.zip"
+            unzip -q -o "$RUNNER_TEMP/img.zip" '*.img.zst' '*.SHA256SUMS' -d "$d"
+            (cd "$d" && grep '\.img\.zst$' ./*.SHA256SUMS | sha256sum -c -)
+            echo "run=$run" >> "$GITHUB_OUTPUT"; echo "device image from device-image run $run"
+            break
+          done
+          ls "$d"/*.img.zst >/dev/null 2>&1 ||
+            echo "::notice::no device image from main is available (artifacts are kept 14 days): image test skipped"
+      - name: Boot that image on the virtual RG34XX-SP
+        if: steps.chg.outputs.run == '1' && steps.img.outputs.run != ''
+        run: ./emulator/h700-test.sh "$(ls "$RUNNER_TEMP"/img/*.img.zst)"
+      - name: Collect the report
+        if: always() && steps.img.outputs.run != ''
+        run: mkdir -p virtual-device && cp "$RUNNER_TEMP"/img/*.h700.* virtual-device/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.img.outputs.run != ''
+        with:
+          name: virtual-device-${{ github.run_id }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: virtual-device/
+
   # Build a CI-profile image (Ubuntu QEMU kernel, no bootloader) with the source-built RetroArch, the
   # launcher core, the OSK pointer and PortMaster injected, then boot it in QEMU (cortex-a53) and run the
   # hardening + licence checks. Every public core in tools/image-cores.txt comes from lr-cores.yml (parallel

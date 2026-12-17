@@ -8,6 +8,7 @@ used in these pages.
 | [`glossary.md`](glossary.md) | Codes (R33, B3-11, S1), evidence tags (`[V]`) and project roles |
 | [`build.md`](build.md) | Building an image; writing a card is a separate, manual step |
 | [`ro-root.md`](ro-root.md) | Read-only system in A/B slots: plan, layout, phase 0 QEMU test |
+| [`../emulator/README.md`](../emulator/README.md) | The virtual RG34XX-SP: a device image booted on a model of the H700 hardware (desk only) |
 | [`hardware.md`](hardware.md) | The H700 family, known units and device safety rules |
 | [`hardware/`](hardware/README.md) | RG34XX-SP hardware reference, one page per component, source-backed |
 | [`status.md`](status.md) | What works today, bench by bench, with evidence |
