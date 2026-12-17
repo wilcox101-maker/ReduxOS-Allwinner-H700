@@ -40,6 +40,8 @@ jobs:
         run: bash tests/test-openbor-runner.sh
       - name: Desk tests (Bluetooth started once, after Wi-Fi)
         run: bash tests/test-bt-start.sh
+      - name: "Desk tests (RetroArch playlists: valid, skipped when unchanged, no fork per game)"
+        run: bash tests/test-scan-roms.sh
       - name: Desk tests (device settings store, applied at boot)
         run: bash tests/test-settings.sh
       - name: "Desk tests (file sharing: smb.conf, firewall, password helper)"
