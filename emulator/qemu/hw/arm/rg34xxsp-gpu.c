@@ -73,6 +73,9 @@
 #include "migration/vmstate.h"
 #include "system/address-spaces.h"
 #include "system/dma.h"
+#include "system/cpu-timers.h"
+#include "system/runstate.h"
+#include "exec/icount.h"
 #include "hw/arm/rg34xxsp.h"
 #include "rg34xxsp-gpu-render.h"
 
@@ -378,6 +381,8 @@ typedef struct RgGpuSlot {
     bool active;                /* a chain is in the slot (JS_STATE bit js) */
     bool stalled;               /* ... waiting for the driver after a page fault */
     bool hung;                  /* ... and will never finish (test property "hang-jobs") */
+    bool finish_due;            /* the chain ran; it ends when the timer fires (finish_status) */
+    uint32_t finish_status;
     QEMUTimer *timer;
     RgGpuState *gpu;
 } RgGpuSlot;
@@ -432,6 +437,9 @@ struct RgGpuState {
     uint32_t job_ns;
     uint32_t clock_hz;
     uint32_t hang_jobs;
+    bool freeze_clock;          /* guest time stands still while a chain runs */
+    uint32_t job_time_max_ms;   /* ... and the chain then takes its host time, at most this, of guest time */
+    uint32_t host_delay_us;     /* test aid: host time each chain takes on top */
     bool render_on;             /* property "render": execute draw calls (rg34xxsp-gpu-decode.c and friends) */
     RgGpuRender *render;
 
@@ -704,7 +712,7 @@ static int rg_gpu_fragment_job(RgGpuState *s, unsigned as, uint64_t job)
      * dropped, or "render" off) or the target is one it cannot write; then
      * the clear path below applies as before.
      */
-    if (s->render_on && (fb[FBD_TILER / 4] | fb[FBD_TILER / 4 + 1])) {
+    if (s->render_on) {     /* also without a tiler context: a cleared depth/stencil target (raster.c) */
         r = rg_gpu_render_frame(s->render, as, job);
         if (r == RG_RENDER_OK) {
             rendered = true;
@@ -1097,7 +1105,7 @@ static void rg_gpu_slot_finish(RgGpuState *s, unsigned js, uint32_t status)
     RgGpuSlot *sl = &s->slot[js];
 
     timer_del(sl->timer);
-    sl->active = sl->stalled = sl->hung = false;
+    sl->active = sl->stalled = sl->hung = sl->finish_due = false;
     sl->status = status;
     if (status == EXC_DONE) {
         s->job_rawstat |= BIT(js);
@@ -1123,15 +1131,67 @@ static void rg_gpu_slot_finish(RgGpuState *s, unsigned js, uint32_t status)
  * the header's dependency fields are not looked at (the list Mesa builds is
  * already in a valid order: pan_jc.h pan_jc_add_job()).
  */
+static int64_t rg_gpu_slot_run_chain(RgGpuSlot *sl);
+
+/*
+ * The renderer runs a chain inside this timer callback, with QEMU's big lock
+ * held, and a frame can take a second of host time (720x480 with every pixel
+ * shaded). Were guest time to go on meanwhile, it would pass panfrost's 500 ms
+ * job timeout (panfrost_job.c JOB_TIMEOUT_MS): the driver then finds the chain
+ * DONE but its interrupt not yet taken, prints "gpu sched timeout" and resets
+ * the GPU. So the model stops the guest's clock while it works (as vm_stop()
+ * does: cpu_disable_ticks()) and then lets the chain end after the host time it
+ * took, but at most "job-time-max-ms" (default 100) of guest time. Frames still
+ * cost the guest time as before, short of the timeout. inferred: 100 ms is far
+ * above what the hardware needs for such a frame and far below the timeout.
+ * "freeze-clock" (default on) switches this; under icount the clock follows
+ * instructions and is left alone.
+ */
 static void rg_gpu_slot_run(void *opaque)
 {
     RgGpuSlot *sl = opaque;
     RgGpuState *s = sl->gpu;
-    unsigned js = sl - s->slot, n = 0;
+    unsigned js = sl - s->slot;
+    bool freeze = s->freeze_clock && !icount_enabled() && runstate_is_running();
+    int64_t t0, status, took_ns;
 
     if (!sl->active || sl->hung) {
         return;
     }
+    if (sl->finish_due) {
+        sl->finish_due = false;
+        rg_gpu_slot_finish(s, js, sl->finish_status);
+        return;
+    }
+    t0 = get_clock();
+    if (freeze) {
+        cpu_disable_ticks();
+    }
+    if (s->host_delay_us) {
+        g_usleep(s->host_delay_us);
+    }
+    status = rg_gpu_slot_run_chain(sl);
+    if (freeze) {
+        cpu_enable_ticks();
+    }
+    if (status < 0) {
+        return;         /* stalled: the driver's answer to the fault resumes it */
+    }
+    took_ns = MIN(get_clock() - t0, (int64_t)s->job_time_max_ms * SCALE_MS);
+    if (!freeze || took_ns <= 0) {
+        rg_gpu_slot_finish(s, js, status);
+        return;
+    }
+    sl->finish_due = true;
+    sl->finish_status = status;
+    timer_mod(sl->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + took_ns);
+}
+
+static int64_t rg_gpu_slot_run_chain(RgGpuSlot *sl)
+{
+    RgGpuState *s = sl->gpu;
+    unsigned js = sl - s->slot, n = 0;
+
     sl->stalled = false;
     while (sl->tail) {
         uint64_t next = 0;
@@ -1142,7 +1202,7 @@ static void rg_gpu_slot_run(void *opaque)
         if (r == RG_GPU_MEM_FAULT) {
             /* the driver maps the page (a growable heap) or switches the address space off */
             sl->stalled = true;
-            return;
+            return -1;
         }
         if (r != RG_GPU_MEM_OK) {
             /*
@@ -1152,12 +1212,11 @@ static void rg_gpu_slot_run(void *opaque)
              * driver treats every code above 0x3f alike
              * (panfrost_exception_is_fault()).
              */
-            rg_gpu_slot_finish(s, js, r == RG_GPU_MEM_DEAD ? EXC_DATA_INVALID_FAULT : -r);
-            return;
+            return r == RG_GPU_MEM_DEAD ? EXC_DATA_INVALID_FAULT : -r;
         }
         sl->tail = next;
     }
-    rg_gpu_slot_finish(s, js, EXC_DONE);
+    return EXC_DONE;
 }
 
 /*
@@ -1787,6 +1846,8 @@ static const VMStateDescription vmstate_rg_gpu_slot = {
         VMSTATE_BOOL(active, RgGpuSlot),
         VMSTATE_BOOL(stalled, RgGpuSlot),
         VMSTATE_BOOL(hung, RgGpuSlot),
+        VMSTATE_BOOL(finish_due, RgGpuSlot),
+        VMSTATE_UINT32(finish_status, RgGpuSlot),
         VMSTATE_END_OF_LIST()
     },
 };
@@ -1833,6 +1894,7 @@ static const VMStateDescription vmstate_rg_gpu = {
         VMSTATE_INT64(cycle_start_ns, RgGpuState),
         VMSTATE_UINT64(cycle_base, RgGpuState),
         VMSTATE_UINT32(hang_jobs, RgGpuState),
+        VMSTATE_UINT32(host_delay_us, RgGpuState),
         VMSTATE_STRUCT_ARRAY(slot, RgGpuState, RG_GPU_NUM_JS, 1, vmstate_rg_gpu_slot, RgGpuSlot),
         VMSTATE_STRUCT_ARRAY(as, RgGpuState, RG_GPU_NUM_AS, 1, vmstate_rg_gpu_as, RgGpuAs),
         VMSTATE_END_OF_LIST()
@@ -1923,6 +1985,7 @@ static void rg_gpu_init(Object *obj)
     rg_gpu_render_add_props(s->render, obj);
     /* test aid, run time: the next <n> chains that start never finish (a hung GPU) */
     object_property_add_uint32_ptr(obj, "hang-jobs", &s->hang_jobs, OBJ_PROP_FLAG_READWRITE);
+    object_property_add_uint32_ptr(obj, "host-delay-us", &s->host_delay_us, OBJ_PROP_FLAG_READWRITE);
 }
 
 static const Property rg_gpu_props[] = {
@@ -1930,6 +1993,8 @@ static const Property rg_gpu_props[] = {
     DEFINE_PROP_UINT32("job-ns", RgGpuState, job_ns, 50000),
     DEFINE_PROP_UINT32("clock-hz", RgGpuState, clock_hz, 648000000),
     DEFINE_PROP_BOOL("render", RgGpuState, render_on, true),
+    DEFINE_PROP_BOOL("freeze-clock", RgGpuState, freeze_clock, true),
+    DEFINE_PROP_UINT32("job-time-max-ms", RgGpuState, job_time_max_ms, 100),
 };
 
 static void rg_gpu_class_init(ObjectClass *klass, const void *data)

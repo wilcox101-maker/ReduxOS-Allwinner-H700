@@ -229,7 +229,15 @@ MALI_RENDER = (["draws-executed", "draws-kept-lost"]
                + ["unknown-opcodes", "unknown-opcode-list", "last-drop", "vertices-shaded", "triangles-in",
                   "triangles-drawn", "triangles-culled", "instructions-executed", "texels-fetched",
                   "pixels-shaded", "pixels-written", "frames-rendered", "frames-render-fallback", "frame-ms-last",
-                  "frame-ms-max", "approx-lod", "tie-break-other"])
+                  "frame-ms-max", "approx-lod", "tie-break-other"]
+               # the 3D part (rg34xxsp-gpu-zs.c, -clip.c, -raster.c): depth and stencil tests, Z/S targets, clipping,
+               # mipmap levels, pre-frame shaders recognised, quad lane operations approximated
+               + ["depth-tests-passed", "depth-tests-failed", "stencil-tests-passed", "stencil-tests-failed",
+                  "zs-early-killed", "zs-frames-written", "zs-frames-preloaded", "zs-unsupported",
+                  "zs-cleared-without-draws", "primitives-clipped", "primitives-clipped-away", "clip-vertices"]
+               + ["mip-samples-level%d" % i for i in range(3)]
+               + ["mip-samples-level3-up", "mip-level-max", "frame-shaders-recognised", "frame-shaders-unknown",
+                  "lane-ops-approx", "frame-ms-max-what"])
 PROPS = {
     "bt": ("bt", ["link-state", "enable", "baud", "uart-baud", "firmware-loaded", "firmware-fragments",
                   "firmware-bytes", "firmware-sequence-errors", "firmware-version", "commands", "unknown-commands",
@@ -258,7 +266,7 @@ PROPS = {
 }
 # steps the guest waits for an answer to (h700-guest-check ask())
 ASKED = ("props", "usb-cable", "usb-gadget", "tf2-insert", "tf2-eject", "battery-percent",
-         "gpu-machine", "gpu-menu", "gpu-shot", "gpu-hang")
+         "gpu-machine", "gpu-menu", "gpu-shot", "gpu-hang", "content-shot")
 
 
 def show(v):
@@ -479,6 +487,24 @@ def watch(log, qmp_path, wav, prefix, tf2=None):
                             note("same %s gpu-off-menu: unreadable (%s)" % (w[1], e))
                     else:
                         note("same %s gpu-off-menu: none" % w[1])
+                elif w[0] == "content-shot":
+                    # a program the guest started in a frontend (the 3D core's test program): let it run w[2]
+                    # seconds, then save the panel picture; with gpu=on also how many frames the model rendered
+                    # meanwhile, and how much of the picture equals the one the normal run (gpu=off) took
+                    f0 = q.get("mali", "frames-rendered") if prefix.endswith("-gpu") else None
+                    time.sleep(float(w[2]))
+                    line1, shots[w[1]] = q.shot("%s.screen-%s.png" % (prefix, w[1]))
+                    note("shot %s: %s" % (w[1], line1))
+                    if f0 is not None:
+                        note("frames %s: rendered=%d" % (w[1], q.get("mali", "frames-rendered") - f0))
+                        other = prefix[:-len("-gpu")] + ".screen-%s.png" % w[1]
+                        if os.path.exists(other):
+                            try:
+                                note("same %s gpu-off: %s" % (w[1], same(shots[w[1]], read_png(other))))
+                            except (ValueError, zlib.error, struct.error) as e:
+                                note("same %s gpu-off: unreadable (%s)" % (w[1], e))
+                        else:
+                            note("same %s gpu-off: none" % w[1])
                 elif w[0] == "gpu-hang":
                     # test aid of the GPU model: the next chain the driver starts never finishes
                     q.set("mali", "hang-jobs", 1)
@@ -634,11 +660,14 @@ def selftest(qemu):
                 # the renderer is on with gpu=on (device property "render"), and nothing has been drawn yet
                 if q.get("mali", "render") is not True:
                     bad.append("mali.render is not true with gpu=on")
-                for n in ("draws-executed", "frames-rendered", "unknown-opcodes"):
+                for n in ("draws-executed", "frames-rendered", "unknown-opcodes", "depth-tests-passed",
+                          "stencil-tests-passed", "primitives-clipped", "mip-level-max", "frame-shaders-recognised",
+                          "frame-shaders-unknown", "lane-ops-approx", "zs-unsupported"):
                     if q.get("mali", n) != 0:
                         bad.append("mali.%s is not 0 before the guest runs" % n)
-                if q.get("mali", "unknown-opcode-list") != "" or q.get("mali", "last-drop") != "":
-                    bad.append("mali.unknown-opcode-list or last-drop is not empty before the guest runs")
+                if any(q.get("mali", n) != "" for n in ("unknown-opcode-list", "last-drop", "frame-ms-max-what")):
+                    bad.append("mali.unknown-opcode-list, last-drop or frame-ms-max-what is not empty before the "
+                               "guest runs")
             q.cmd("quit")
         except (OSError, RuntimeError) as e:
             bad.append("QMP (gpu=on): %s" % e)

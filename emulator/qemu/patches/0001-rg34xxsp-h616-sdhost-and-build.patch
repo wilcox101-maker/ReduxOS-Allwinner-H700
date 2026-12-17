@@ -46,10 +46,10 @@ index 6f5b2ad..eb03fc1 100644
 +    select UNIMP
 +    select SD
 diff --git a/hw/arm/meson.build b/hw/arm/meson.build
-index 4233a80..0168928 100644
+index 4233a80..93ffdcb 100644
 --- a/hw/arm/meson.build
 +++ b/hw/arm/meson.build
-@@ -24,6 +24,29 @@ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic.c'))
+@@ -24,6 +24,31 @@ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic.c'))
  arm_common_ss.add(when: 'CONFIG_OMAP', if_true: files('omap1.c'))
  arm_common_ss.add(when: 'CONFIG_ALLWINNER_A10', if_true: files('allwinner-a10.c', 'cubieboard.c'))
  arm_common_ss.add(when: 'CONFIG_ALLWINNER_H3', if_true: files('allwinner-h3.c', 'orangepi.c'))
@@ -65,6 +65,8 @@ index 4233a80..0168928 100644
 +  'rg34xxsp-gpu-bifrost.c',
 +  'rg34xxsp-gpu-decode.c',
 +  'rg34xxsp-gpu-raster.c',
++  'rg34xxsp-gpu-zs.c',
++  'rg34xxsp-gpu-clip.c',
 +  'rg34xxsp-misc.c',
 +  'rg34xxsp-pio.c',
 +  'rg34xxsp-power.c',

@@ -116,32 +116,38 @@ void rg_render_drop(RgGpuRender *r, unsigned reason, const char *fmt, ...)
 }
 
 /*
- * An instruction the interpreter does not know: counted, and logged once per
- * distinct opcode. "Distinct" ignores the three source fields of the usual
- * layout (bits 0-8), which is the closest thing to an opcode an unknown word
- * has.
+ * An instruction the interpreter does not know (rg34xxsp-gpu-bifrost.c
+ * reports each one of a shader it fails to load): logged once per distinct
+ * opcode and counted per occurrence in "unknown-opcode-list". "Distinct"
+ * ignores the three source fields of the usual layout (bits 0-8), which is
+ * the closest thing to an opcode an unknown word has.
  */
-void rg_render_unknown(RgGpuRender *r, const RgBiThread *t)
+void rg_render_note_unknown(RgGpuRender *r, bool add, uint32_t bits)
 {
-    uint32_t key = t->bad_bits & ~0x1ffu;
+    uint32_t key = bits & ~0x1ffu;
     unsigned i;
 
-    r->unknown_opcodes++;
     for (i = 0; i < RG_RENDER_MAX_UNKNOWN; i++) {
-        if (r->unknown[i].count && r->unknown[i].add == t->bad_add && r->unknown[i].bits == key) {
+        if (r->unknown[i].count && r->unknown[i].add == add && r->unknown[i].bits == key) {
             r->unknown[i].count++;
             return;
         }
         if (!r->unknown[i].count) {
-            r->unknown[i].add = t->bad_add;
+            r->unknown[i].add = add;
             r->unknown[i].bits = key;
             r->unknown[i].count = 1;
             qemu_log_mask(LOG_UNIMP, "rg34xxsp-gpu: Bifrost instruction not modelled: %s 0x%06x (first seen as "
-                          "0x%06x)\n", t->bad_add ? "ADD" : "FMA", key, t->bad_bits);
+                          "0x%06x)\n", add ? "ADD" : "FMA", key, bits);
             return;
         }
     }
     r->unknown[RG_RENDER_MAX_UNKNOWN - 1].count++;      /* table full: the last entry collects the rest */
+}
+
+/* a shader load or run that met an unknown instruction ("unknown-opcodes") */
+void rg_render_unknown(RgGpuRender *r, const RgBiThread *t)
+{
+    r->unknown_opcodes++;
 }
 
 /* An interpreter failure: 0 = the draw is dropped (and counted), else a memory failure for the job */
@@ -201,6 +207,21 @@ static bool rg_format_info(uint32_t pixfmt, unsigned *comps, unsigned *bits, cha
     default:
         return false;
     }
+}
+
+/*
+ * A 32-bit integer format (R32UI ... RGBA32I) in order RGBA or RGB1: Mesa stores
+ * 32-bit varyings with register format "auto" (bifrost_compile.c
+ * bi_emit_store_vary(): "force .u32 for flat varyings"), so these hold the
+ * registers' bits unchanged and are read back flat.
+ */
+bool rg_render_is_raw32(uint32_t pixfmt)
+{
+    unsigned comps, bits;
+    char kind;
+
+    return rg_format_info(pixfmt, &comps, &bits, &kind) && bits == 32 && (kind == 'u' || kind == 'i') &&
+           ((pixfmt & 0xfff) == 0 || (pixfmt & 0xfff) == 16);
 }
 
 unsigned rg_render_format_bytes(uint32_t pixfmt)
@@ -327,6 +348,8 @@ typedef struct RgVtx {
     const uint32_t *draw;       /* vertex-side "Draw" */
     unsigned nattr, nvary;      /* "Shader": attribute count, varying count */
     bool unsupported_format;
+    char bad_what;              /* the failing message: 'a' LD_ATTR, 'l' LEA_ATTR, 's' ST_CVT */
+    uint32_t bad_fmt, bad_reg;  /* its format word and register format */
 } RgVtx;
 
 /*
@@ -370,6 +393,49 @@ static int rg_vtx_element(RgVtx *v, bool varying, unsigned index, uint32_t verte
     return RG_BI_OK;
 }
 
+/*
+ * Integer attribute formats (v7.xml "...UI", "...I", order RGBA): to s32/u32
+ * registers as they are (sign or zero extended); to f32 registers converted
+ * to float, as OpenGL ES 3.0.6 section 2.9 does for a non-normalized
+ * integer array read by a float attribute (glVertexAttribPointer with
+ * normalized false; Mesa then picks the integer format and an f32 register
+ * format, inferred from the formats seen). Missing components are 0, 0, 0, 1.
+ * false: not an integer format of this kind.
+ */
+static bool rg_vtx_int_attr(uint32_t pixfmt, const uint8_t *raw, unsigned regfmt, unsigned ncomp, uint32_t *out)
+{
+    unsigned comps, bits, i;
+    int64_t c[4] = { 0, 0, 0, 1 };
+    char kind;
+
+    if (!rg_format_info(pixfmt, &comps, &bits, &kind) || (kind != 'i' && kind != 'u') ||
+        ((pixfmt & 0xfff) != 0 && (pixfmt & 0xfff) != 16) || regfmt == RG_BI_AUTO) {
+        return false;
+    }
+    for (i = 0; i < comps; i++) {
+        if (bits == 8) {
+            c[i] = kind == 'i' ? (int8_t)raw[i] : raw[i];
+        } else if (bits == 16) {
+            c[i] = kind == 'i' ? (int16_t)lduw_le_p(raw + 2 * i) : lduw_le_p(raw + 2 * i);
+        } else {
+            c[i] = kind == 'i' ? (int32_t)ldl_le_p(raw + 4 * i) : ldl_le_p(raw + 4 * i);
+        }
+    }
+    if ((pixfmt & 0xfff) == 16) {
+        c[3] = 1;
+    }
+    for (i = 0; i < ncomp; i++) {
+        if (regfmt == RG_BI_F32) {
+            float fv = (float)c[i];
+
+            memcpy(&out[i], &fv, 4);
+        } else {
+            out[i] = (uint32_t)c[i];
+        }
+    }
+    return true;
+}
+
 static int rg_vtx_ld_attr(RgBiThread *t, unsigned index, uint32_t vertex, uint32_t instance, unsigned regfmt,
                           unsigned ncomp, uint32_t *out)
 {
@@ -385,17 +451,23 @@ static int rg_vtx_ld_attr(RgBiThread *t, unsigned index, uint32_t vertex, uint32
         return e;
     }
     bytes = rg_render_format_bytes(pixfmt);
-    /* float registers only: integer attributes and 16-bit registers are not modelled */
-    if (!bytes || bytes > 16 || (regfmt != RG_BI_F32 && regfmt != RG_BI_AUTO)) {
+    /* 32-bit registers only: 16-bit registers are not modelled */
+    if (!bytes || bytes > 16 || (regfmt != RG_BI_F32 && regfmt != RG_BI_AUTO && regfmt != RG_BI_S32 &&
+                                 regfmt != RG_BI_U32)) {
         v->unsupported_format = true;
+        v->bad_what = 'a', v->bad_fmt = pixfmt, v->bad_reg = regfmt;
         return RG_BI_UNSUPPORTED;
     }
     rg_render_rd(v->r, v->as, addr, raw, bytes);
     if (v->r->mem_err) {
         return v->r->mem_err;
     }
-    if (!rg_render_fetch(pixfmt, raw, f)) {
+    if (rg_vtx_int_attr(pixfmt, raw, regfmt, ncomp, out)) {
+        return RG_BI_OK;
+    }
+    if (regfmt == RG_BI_S32 || regfmt == RG_BI_U32 || !rg_render_fetch(pixfmt, raw, f)) {
         v->unsupported_format = true;
+        v->bad_what = 'a', v->bad_fmt = pixfmt, v->bad_reg = regfmt;
         return RG_BI_UNSUPPORTED;
     }
     for (i = 0; i < ncomp; i++) {
@@ -428,11 +500,13 @@ static int rg_vtx_lea_attr(RgBiThread *t, unsigned index, uint32_t vertex, uint3
     }
     if (regfmt != RG_BI_F32 && regfmt != RG_BI_AUTO) {
         v->unsupported_format = true;
+        v->bad_what = 'l', v->bad_fmt = pixfmt, v->bad_reg = regfmt;
         return RG_BI_UNSUPPORTED;
     }
     out[0] = addr;
     out[1] = addr >> 32;
-    out[2] = pixfmt | 1u << 24;
+    /* "auto" with a 32-bit integer format: u32 registers, stored as they are (see rg_render_is_raw32()) */
+    out[2] = pixfmt | (regfmt == RG_BI_AUTO && rg_render_is_raw32(pixfmt) ? RG_BI_U32 : RG_BI_F32) << 24;
     return RG_BI_OK;
 }
 
@@ -454,8 +528,17 @@ static int rg_vtx_st_cvt(RgBiThread *t, uint64_t addr, uint32_t conv, unsigned n
     float f[4] = { 0, 0, 0, 1 };
     char kind;
 
+    if (extract32(conv, 24, 3) == RG_BI_U32 && !(conv & BIT(22)) && rg_render_is_raw32(conv) &&
+        ncomp * 4 <= rg_render_format_bytes(conv)) {
+        for (i = 0; i < ncomp; i++) {
+            outw[i] = cpu_to_le32(in[i]);
+        }
+        rg_render_wr(v->r, v->as, addr, outw, 4 * ncomp);
+        return v->r->mem_err;
+    }
     if (extract32(conv, 24, 3) != 1 || (conv & BIT(22))) {      /* register format F32, not "raw" */
         v->unsupported_format = true;
+        v->bad_what = 's', v->bad_fmt = conv, v->bad_reg = extract32(conv, 24, 3);
         return RG_BI_UNSUPPORTED;
     }
     for (i = 0; i < ncomp; i++) {
@@ -468,6 +551,7 @@ static int rg_vtx_st_cvt(RgBiThread *t, uint64_t addr, uint32_t conv, unsigned n
     } else if (!rg_format_info(conv, &comps, &bits, &kind) || kind != 'f' || bits != 32 ||
                ((conv & 0xfff) != 0 && (conv & 0xfff) != 16)) {
         v->unsupported_format = true;
+        v->bad_what = 's', v->bad_fmt = conv, v->bad_reg = extract32(conv, 24, 3);
         return RG_BI_UNSUPPORTED;
     }
     for (i = 0; i < comps; i++) {
@@ -562,7 +646,9 @@ static int rg_render_vertices(RgGpuRender *r, unsigned as, const uint32_t *draw,
         }
         if (e) {
             if (v.unsupported_format) {
-                rg_render_drop(r, RG_DROP_FORMAT, "vertex stage: attribute or varying format not modelled");
+                rg_render_drop(r, RG_DROP_FORMAT, "vertex stage: %s format 0x%x, register format %u not modelled",
+                               v.bad_what == 'a' ? "attribute" : v.bad_what == 'l' ? "varying" : "store",
+                               v.bad_fmt, v.bad_reg);
             } else {
                 rg_render_drop(r, RG_DROP_MODE, "vertex stage: attribute buffer type or message not modelled");
             }
@@ -634,7 +720,7 @@ static int rg_render_keep(RgGpuRender *r, unsigned as, const uint32_t *prim, uin
     unsigned mode = extract32(prim[0], 0, 8), itype = extract32(prim[0], 8, 3);
     uint32_t count = prim[3] + 1, i;
     RgGpuKeptCtx *c;
-    RgGpuKeptDraw d = { .as = as, .mode = mode, .count = count };
+    RgGpuKeptDraw d = { .as = as, .mode = mode, .count = count, .prim0 = prim[0] };
     g_autofree uint8_t *raw = NULL;
 
     if (mode != MODE_TRIANGLES && mode != MODE_TRIANGLE_STRIP && mode != MODE_TRIANGLE_FAN) {
@@ -784,6 +870,8 @@ static void rg_render_get_str(Object *obj, Visitor *v, const char *name, void *o
         }
     } else if (!strcmp(name, "last-drop")) {
         g_string_append(g, r->last_drop);
+    } else if (!strcmp(name, "frame-ms-max-what")) {
+        g_string_append(g, r->frame_max_what);
     } else {
         g_string_append_printf(g, "%08x %08x %08x %08x", r->last_pos[0], r->last_pos[1], r->last_pos[2],
                                r->last_pos[3]);
@@ -817,8 +905,31 @@ void rg_gpu_render_add_props(RgGpuRender *r, Object *obj)
     object_property_add_uint32_ptr(obj, "frame-ms-max", &r->frame_ms_max, OBJ_PROP_FLAG_READ);
     object_property_add_uint32_ptr(obj, "unknown-opcodes", &r->unknown_opcodes, OBJ_PROP_FLAG_READ);
     object_property_add_uint32_ptr(obj, "approx-lod", &r->approx_lod, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "lane-ops-approx", &r->lane_approx, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "frame-shaders-recognised", &r->frame_shaders_done, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "frame-shaders-unknown", &r->frame_shaders_unknown, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "zs-cleared-without-draws", &r->zs_cleared_only, OBJ_PROP_FLAG_READ);
     object_property_add_uint32_ptr(obj, "tie-break-other", &r->approx_tiebreak, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "depth-tests-passed", &r->depth_passed, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "depth-tests-failed", &r->depth_failed, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "stencil-tests-passed", &r->stencil_passed, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "stencil-tests-failed", &r->stencil_failed, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(obj, "zs-early-killed", &r->zs_early_killed, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "zs-frames-written", &r->zs_written, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "zs-frames-preloaded", &r->zs_preloaded, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "zs-unsupported", &r->zs_unsupported, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "primitives-clipped", &r->prims_clipped, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "primitives-clipped-away", &r->prims_clip_rejected, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "clip-vertices", &r->clip_vertices_made, OBJ_PROP_FLAG_READ);
+    for (i = 0; i < RG_RENDER_MIP_COUNTERS; i++) {
+        g_autofree char *name = g_strdup_printf("mip-samples-level%u%s", i,
+                                                i == RG_RENDER_MIP_COUNTERS - 1 ? "-up" : "");
+
+        object_property_add_uint64_ptr(obj, name, &r->mip_samples[i], OBJ_PROP_FLAG_READ);
+    }
+    object_property_add_uint32_ptr(obj, "mip-level-max", &r->mip_level_max, OBJ_PROP_FLAG_READ);
     object_property_add(obj, "unknown-opcode-list", "str", rg_render_get_str, NULL, NULL, r);
     object_property_add(obj, "last-drop", "str", rg_render_get_str, NULL, NULL, r);
+    object_property_add(obj, "frame-ms-max-what", "str", rg_render_get_str, NULL, NULL, r);
     object_property_add(obj, "last-position", "str", rg_render_get_str, NULL, NULL, r);
 }

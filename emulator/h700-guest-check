@@ -10,17 +10,18 @@
 # Steps the host acts on: await NAME SECONDS | shot NAME | diff A B | key NAME | keys | sticks | lid | supply | tone-start |
 # pcm-mark | tone-end | power-key, and (answered through the thermal sensor, see ask()) usb-cable in|out | usb-gadget |
 # props NAME | tf2-insert | tf2-eject | battery-percent N | headphones true|false | s2idle | gpu-machine, and in GPU
-# mode gpu-menu SECONDS | gpu-shot NAME | gpu-hang.
+# mode gpu-menu SECONDS | gpu-shot NAME | gpu-hang, and in both modes content-shot NAME SECONDS.
 # In card-boot mode (the image's own SPL, TF-A and u-boot started the kernel: /chosen/u-boot,version exists) only
 # the boot facts are reported, then the power key: `h700-test.sh --card-boot`.
 # In GPU mode (`h700-test.sh --gpu`: the machine has gpu=on, and the test left the word "gpu" in $HT/mode) only the
 # GPU facts are reported: the driver side, what the frontend shows, the job path, drawing through the image's own
-# Mesa and, last, the error paths.
+# Mesa, the error paths and, last, the 3D core on the test's N64 program.
 # $HT holds the test's other files in the image copy: gputest.py (a small panfrost client), gltest.py (draws with
 # the image's EGL and GLES libraries and checks the pixels against values it computes from the specification),
 # ve-mpeg2-client.py, ve-h264-client.py with h264parse.py and ve-other-codec-probe.py (V4L2 stateless clients for
 # the video engine) and, when the host has ffmpeg, vetest/ with an MPEG-2 stream and h264test/ with H.264 streams
-# (when its ffmpeg has libx264), each with ffmpeg's decode of it, all made by the host for this run.
+# (when its ffmpeg has libx264), each with ffmpeg's decode of it, and n64test.z64 (emulator/tools/n64scene.py),
+# all made by the host for this run.
 out() { echo "== $*"; }
 val() { cat "$1" 2>/dev/null | tr -d '\0' | tr '\n' ' ' | sed 's/ *$//'; }
 # ask: a step the guest must not run ahead of. The host does it and then answers through the thermal sensor (it
@@ -76,6 +77,40 @@ gpu_clients() {
 }
 fe_pid() { pgrep -x redux-menu | head -1 | grep . || pgrep -x retroarch | head -1; }
 fe_on_gpu() { local p; p=$(fe_pid); [ -n "$p" ] && ls -l "/proc/$p/fd" 2>/dev/null | grep -q renderD; }
+# The 3D core: the image's own RetroArch runs its mupen64plus_next core (GLideN64 on GLES 3) on the test's N64
+# program, $HT/n64test.z64, which the host made for this run with emulator/tools/n64scene.py (a static scene of
+# depth-buffered, intersecting, Gouraud-shaded triangles; no vendor code). The frontend's own loop (the player's
+# login shell on tty1) is held and the frontend ended, so that RetroArch can take the display; afterwards the loop
+# goes on and starts the frontend again. RetroArch's first mode set after the frontend sometimes fails ("Fatal"
+# in its log): it is then started again, up to four times. With gpu=on the host reads the model's counters before
+# and after (props mali-n64a, mali-n64); in both modes it saves the panel picture after 50 s (content-shot).
+# live NAME: the processes of that name that still run (a frontend killed here stays a zombie while its parent, the
+# held login shell, cannot reap it; Beta 1's frontend is itself a retroarch)
+live() { local p; for p in $(pgrep -x "$1"); do case "$(awk '{print $3}' "/proc/$p/stat" 2>/dev/null)" in R|S|D) echo "$p" ;; esac; done; }
+n64_run() {
+	local core=/usr/lib/aarch64-linux-gnu/libretro/mupen64plus_next_libretro.so rom=$HT/n64test.z64 l=/tmp/h700-n64.log
+	local b pid= try=0 k0 e0 rn
+	out "n64-setup: core=$([ -r $core ] && echo present || echo absent) program=$([ -r "$rom" ] && echo present || echo absent) retroarch=$(has retroarch && echo present || echo absent)"
+	[ -r $core ] && [ -r "$rom" ] && has retroarch || return 0
+	b=$(pgrep -t tty1 -x bash | paste -sd' ' -); [ -n "$b" ] && kill -STOP $b
+	pkill -KILL -x redux-menu; pkill -KILL -x retroarch; wait_for 10 eval '[ -z "$(live redux-menu)$(live retroarch)" ]'
+	k0=$(dmesg | grep -c 'gpu sched timeout'); e0=$(dmesg | grep -cE '1800000.gpu: .*(fault|timeout|timed out|error|stuck|failed)')
+	[ "$GMODE" = gpu ] && ask props mali-n64a
+	while [ $try -lt 4 ] && [ -z "$pid" ]; do
+		try=$((try + 1))
+		(cd /tmp && HOME=/root setsid retroarch -L $core "$rom" --verbose > $l 2>&1 &)
+		sleep 20; pid=$(live retroarch | head -1)
+		if [ -z "$pid" ] || grep -q 'Fatal' $l; then pkill -KILL -x retroarch; sleep 5; pid=; fi
+	done
+	rn=0; [ -n "$pid" ] && rn=$(ls -l /proc/$pid/fd 2>/dev/null | grep -c renderD)
+	out "n64-run: tries=$try running=$([ -n "$pid" ] && echo yes || echo no) render-node-fds=$rn renderer=$(sed -n 's/.*\[GL\] Vendor: [^,]*, Renderer: \(.*\)\.$/\1/p' $l | head -1 | tr ' ' '_' | grep . || echo none) core-loaded=$(grep -c 'Mupen64Plus-Next\|mupen64plus' $l)"
+	[ -n "$pid" ] && ask content-shot n64 50
+	[ "$GMODE" = gpu ] && ask props mali-n64
+	out "n64-kmsg: sched-timeouts=$(( $(dmesg | grep -c 'gpu sched timeout') - k0 )) gpu-errors=$(( $(dmesg | grep -cE '1800000.gpu: .*(fault|timeout|timed out|error|stuck|failed)') - e0 )) still-running=$([ -n "$(live retroarch)" ] && echo yes || echo no)"
+	pkill -x retroarch; wait_for 10 eval '[ -z "$(live retroarch)" ]'; pkill -KILL -x retroarch
+	[ -n "$b" ] && kill -CONT $b
+	return 0
+}
 
 # Video engine (drivers/staging/media/sunxi/cedrus): cedrus.c cedrus_probe() registers the video and the media
 # device, cedrus_hw.c cedrus_hw_probe() requests the interrupt; the module is loaded by the image itself (udev,
@@ -250,6 +285,8 @@ if [ "$GMODE" = gpu ]; then
 			dmesg -l emerg,alert,crit,err,warn | tail -n +$((e0 + 1)) | sed 's/^\[[^]]*\] *//; s/^ *//; s/^/== gpu-kmsg: /'
 			out "gpu-kmsg-lines: $(( $(dmesg -l emerg,alert,crit,err,warn | wc -l) - e0 ))"
 			ask props mali-end
+			# Then the 3D core on the test's N64 program (n64_run above): the frontend is replaced for it
+			n64_run
 		else
 			out "gpu-jobs: skipped gputest=$([ -r "$GT" ] && echo yes || echo no) python3=$(has python3 && echo yes || echo no)"
 		fi
@@ -623,6 +660,9 @@ if grep -qw freeze /sys/power/state 2>/dev/null && [ $kp = yes ]; then
 	out "s2idle: rc=$rc success=$(( $(val $st/success) - s0 )) fail=$(( $(val $st/fail) - f0 )) tries=$n seconds=$(( $(date +%s) - t ))"
 	sleep 2; kill "$INH" 2>/dev/null; wait "$INH" 2>/dev/null
 fi
+# The 3D core on the test's N64 program with software rendering (llvmpipe): the picture the --gpu run of the same
+# image compares its own with (n64_run above; information only here)
+n64_run
 ask props guard
 out "irqs: $(awk '{n=0; for (i=2; i<=5; i++) n+=$i; k=$NF} /lcd-controller|dma-controller|adc$|sunxi-nmi|sunxi-mmc|ths$|rtc$/{printf "%s=%d ", k, n}' /proc/interrupts)"
 out "dmesg-bad: $(dmesg | grep -cE 'WARNING:|BUG:|Oops|Call trace|Unable to handle|rcu_sched.*stall')"
