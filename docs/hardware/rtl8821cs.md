@@ -87,7 +87,7 @@ Primary sources only; stock boot scripts are not on disk, so their order is a le
 - Config: `RTW88_8821CS=m`, `BT_HCIUART=m` (serdev, H5, RTL), `FW_LOADER_COMPRESS_ZSTD=y` (`kernel/config/rg34xxsp.config`).
 - DT: upstream RG35XX Plus nodes, UART1 pull-ups, 32 kHz re-parent
   ([`sun50i-h700-anbernic-rg34xx-sp-redux.dts`](../../kernel/dts/sun50i-h700-anbernic-rg34xx-sp-redux.dts)).
-- Rootfs: softdep `hci_uart pre: rtw88_8821cs`, `disable_lps_deep=y`, commented timing options (patch 0014),
+- Rootfs: softdep `hci_uart pre: rtw88_8821cs`, commented timing options (patch 0014),
   `reduxos-bt-retry` (re-bind after 15 s), sleep hook that unloads rtw88 before suspend; firmware from
   `linux-firmware-realtek` (`image/packages.txt`).
 
@@ -144,14 +144,44 @@ Designs only, our own mainline implementation. Nothing here is changed yet.
   reassociates, hci0 returns. Then the rtw88 sleep hook can go.
 
 ### S3. h2c flood with Bluetooth connected
-- Source facts [D]: rtw88 uses deep LPS in LCLK mode on the 8821C (`rtw8821c.c` L2009). Leaving it needs a firmware ack
-  within 15 ms (`ps.c` L69-110); each H2C waits 3 ms for a free mailbox, else "failed to send h2c" (`fw.c` L486-491).
-  Mainline already disables deep LPS by DMI quirk on several RTL8821CE laptops (`pci.c` L1764-1810); SDIO has no quirk
-  table.
-- Design: keep deep LPS off on this board. Today `disable_lps_deep=y`; upstream form: our own rtw88 patch with an OF
-  board match for SDIO, the same `rtw_disable_lps_deep_mode` switch. Cost about 0.2 % idle current [V].
-- Verified: bench 8 W1 already passed (0 lines in 30 min) [V]. Not determined: why LCLK exits fail here (halmac names a
-  `BIT_WL_RTS_EXT_32K_SEL`, REG 0x40 bit 18, with no description) [D] [13].
+Root cause (source-proven path; hardware confirmation is bench 10 row X1):
+- [D] 8821C deep LPS is the 32 kHz low-clock mode (`rtw8821c.c` L2009); firmware 24.11.0 has LCLK and LPS_C2H, no
+  TX_WAKE. Every mac80211 callback calls `rtw_leave_lps_deep()` before touching the chip (`mac80211.c` L84, L185,
+  L240, ...), and Realtek's own commit c2c0de23f91b ("wifi: rtw88: coex: Prevent doing I/O during Wi-Fi power
+  saving") states the rule: leave power save first.
+- [D] Four paths break it: the C2H handler runs coex for BT_INFO/HID_INFO/WLAN_INFO (`fw.c` L310-327), the coex
+  delayed works (`coex.c` L3468-3540), the watchdog's busy-traffic coex notify before `rtw_leave_lps()` (`main.c`
+  L249 vs L275), and the forced-LPS-off TDMA H2C before `rtw_leave_lps()` (`coex.c` L1151-1156).
+- [D] An H2C waits 3 ms for its mailbox, then logs "failed to send h2c" and does not move to another box (`fw.c`
+  L486-499); the vendor driver waits about 100 ms and wakes the chip out of 32K before any command (vendor
+  `hal_halmac.c`, `rtw_cmd.c` CMD_ALIVE) and skips coex while in 32K LPS (`halbtc8821c1ant.c`).
+- [I] A BT connect sends a burst of BT-info C2Hs; coex then writes mailboxes while the chip is on the 32K clock, a
+  box is left unconsumed, and every later H2C fails. The raw bench 6 bursts match one watchdog round with a HID link:
+  SET_PWR_MODE fails, 100 ms leave-check gap, then the coex H2Cs (bench6 serial log L229-306). It fits all four
+  observations: starts at BT connect, none if BT connected before rtw88 loaded, none with `disable_lps_deep=y`,
+  paused while a game kept Wi-Fi out of LPS.
+- Fix: kernel patch 0018 leaves deep PS on those four paths and refuses deep PS while an H2C box is still busy
+  (REG_HMETFR). `disable_lps_deep=y` is removed. Other projects only mask it: Batocera and Knulli set
+  `disable_lps_deep=y` for every board, ROCKNIX for RK3566; upstream adds per-laptop quirks (ab468ac0156f, Dell,
+  the same flood).
+- Co-factor to rule out (bench 10 X0): bench 6 ran SUS_CLK at 32000 Hz (now 32768, #72) and PG10 has no pull-up
+  (see [clock-32k.md](clock-32k.md)). Neither driver selects the external 32K (0x08 bit 8, 0x40 bit 18 unused).
+
+### S5. Wi-Fi drops while Bluetooth pages an absent device
+- [D] iwd's "reason 4, from_ap false" is mac80211's own beacon-loss disconnect: missed beacons, then two
+  unacknowledged nullfunc probes (`net/mac80211/mlme.c`).
+- [D] `rtw_coex_run_coex()` picks the native-LPS policy (shared antenna: table 28, TDMA off) before it looks at BT
+  inquiry/page (`coex.c` L2619 vs L2639); the vendor 8821C 1-ant code has the same order but adds `!acl_busy`.
+- [I] While Wi-Fi idles in LPS, a page train (about 5 s every 7 s) on the shared antenna gets no Wi-Fi TDMA slots,
+  so beacons and probe ACKs are lost. Unproven: the antenna mode (`coex_info` "Mech/ RFE") and who issued the 7 s
+  connects (not BlueZ's default 30 s input reconnect, `profiles/input/device.c`). Bench 10 Y1/Y2 decide; no driver
+  change until then.
+
+### S6. First host-initiated HID connect fails
+- [D] The error is 110 (`control_connect_cb`, Connection timed out), not 112 (page timeout = HCI 0x04). 110 comes from
+  HCI 0x08/0x10 or the kernel's 20 s Connection Complete wait (`net/bluetooth/lib.c`, `hci_sync.c`).
+- [I] A link-level timeout during coex-limited link setup; not a BlueZ bug. Bench 10 Z1/Z2 (btmon, with and without
+  Wi-Fi) decide.
 
 ### S4. Bluetooth firmware and config files
 - `btrtl.c` L200-207: lmp_subver 0x8821, hci_rev 0xc, UART loads `rtl_bt/rtl8821cs_fw.bin` and the mandatory
@@ -198,7 +228,9 @@ Designs only, our own mainline implementation. Nothing here is changed yet.
 | What stalls each H5 startup command ~400 ms (the `Out-of-order packet` lines) | The 5 lines per boot are chip resends of events the host already took (seq `n != n+1`, printed after a good header checksum, hci_h5.c L480-494), all at 115200 before the speed switch, none in the 147 firmware chunks; each costs ~400 ms (raw bench 1 log; a mainline RTL8822CS reference shows ~30 ms) | Two source-backed candidates: (A) host UART path, 8250_dw without FIFO/AFE knowledge (fixed by patches 0015-0017, [uarts.md](uarts.md) U5); (B) mainline clears its TX `H5_CRC` flag in `h5_reset_rx()` after every received packet (L581) while Realtek's own host keeps the negotiated CRC (hciattach_rtk.c L463, L749). Exhausted at source; one trace boot decides (project file reduxos-fixes/bt-h5-out-of-order.md) |
 | Whether the AXP717 e-fuse turns CLDO4 on at power-on | Sets whether the first ramp is before any software | See [axp717-pmic.md](axp717-pmic.md): stock boot0 decode left |
 | How the board ties CHIP_EN, PG18, PG15 and BT_DIS# (pulls, module) | Pad defaults at power-up | Open: board photos, FCC filings; halmac has `BIT_BT_PDN_PULL_EN` (0x68 bit 15) with no default |
-| Why deep LPS exits fail; Wi-Fi drops while BT pages an absent keyboard (bench 8 K1) | S3 root cause; a coex issue | Open: rtw88 `coex.c` paging tables, Realtek coex notes |
+| Whether patch 0018 alone ends the flood at 32768 Hz | S3 fix | Sources read (rtw88, vendor 5.5.1 btcoex, Realtek commits, distros); bench 10 X0/X1 |
+| Antenna mode and page-time starvation; who sends the 7 s connects | S5 | Sources read; bench 10 Y1/Y2 (coex_info, btmon) |
+| HCI status of the failed first connect | S6 | Bench 10 Z1/Z2 (btmon) |
 
 ## Sources
 1. Stock DT, rg34xxsp 202505: [`reference/stock-202505/board.dts`](https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux/blob/main/reference/stock-202505/board.dts) (L1168-1175, L3368-3397, L4338-4369, L4412).

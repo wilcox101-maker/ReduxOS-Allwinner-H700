@@ -1,0 +1,164 @@
+From 0a5d2ab3db9a2df4de0da5bf75b043eac8af5775 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 14:49:45 +0000
+Subject: [PATCH] wifi: rtw88: leave deep PS before coex I/O from C2H and coex
+ work
+
+On an RTL8821CS (SDIO, deep LPS = LCLK, firmware 24.11.0) with Wi-Fi
+associated and idle, connecting a Bluetooth HID device starts a flood of
+"failed to send h2c command" in bursts every 2 s, later joined by
+"firmware failed to leave lps state", for as long as the link stays up
+(7,948 + 1,563 lines in 66 min). With disable_lps_deep=1 there are none.
+
+Every mac80211 callback calls rtw_leave_lps_deep() before it touches the
+chip, and Realtek's commit c2c0de23f91b ("wifi: rtw88: coex: Prevent doing I/O
+during Wi-Fi power saving") states the rule: leave Wi-Fi power save
+first. Four paths still do register I/O and send H2Cs while the chip may
+be on the 32 kHz clock:
+
+ - rtw_fw_c2h_cmd_handle(): C2H_BT_INFO, C2H_BT_HID_INFO and
+   C2H_WLAN_INFO run the coex mechanism (scoreboard writes, TDMA and
+   table H2Cs). A BT connect produces a burst of BT-info C2Hs.
+ - the coex delayed works that call rtw_coex_run_coex().
+ - rtw_watch_dog_work(): the busy-traffic coex notify runs before
+   rtw_leave_lps().
+ - rtw_coex_power_save_state(COEX_PS_LPS_OFF): the TDMA-off H2C is sent
+   before rtw_leave_lps().
+
+A command written to a mailbox while the chip is in deep PS is not taken
+by the firmware. rtw_fw_send_h2c_command() then waits 3 ms on that box,
+gives up and does not move on, so every later H2C waits on the same busy
+box: the first SET_PWR_MODE of each watchdog round fails (hence also
+"failed to leave lps state" 100 ms later), then each coex H2C of that
+round. The vendor driver never does this: it runs coex in its command
+thread after waking the chip out of 32K (rtw_cmd.c, CMD_ALIVE), and
+skips coex entirely while in 32K LPS (halbtc8821c1ant.c).
+
+Leave deep PS on each of those paths, as the mac80211 callbacks do. The
+watchdog puts the chip back into deep PS on its next round. Also refuse
+to enter deep PS while an H2C box is still marked busy in REG_HMETFR, in
+the same way rtw_sdio_deep_ps_enter() refuses while TX is pending, so a
+command written just before the switch is not stranded.
+
+Not verified on hardware yet.
+---
+ drivers/net/wireless/realtek/rtw88/coex.c |  6 ++++++
+ drivers/net/wireless/realtek/rtw88/fw.c   |  4 ++++
+ drivers/net/wireless/realtek/rtw88/main.c |  4 +++-
+ drivers/net/wireless/realtek/rtw88/ps.c   | 11 +++++++++++
+ 4 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/realtek/rtw88/coex.c b/drivers/net/wireless/realtek/rtw88/coex.c
+index 37c336def..3553442d9 100644
+--- a/drivers/net/wireless/realtek/rtw88/coex.c
++++ b/drivers/net/wireless/realtek/rtw88/coex.c
+@@ -1150,6 +1150,7 @@ static void rtw_coex_power_save_state(struct rtw_dev *rtwdev, u8 ps_type,
+ 		break;
+ 	case COEX_PS_LPS_OFF:
+ 		coex_stat->wl_force_lps_ctrl = true;
++		rtw_leave_lps_deep(rtwdev);
+ 		if (lps_mode)
+ 			rtw_fw_coex_tdma_type(rtwdev, 0, 0, 0, 0, 0);
+ 
+@@ -3472,6 +3473,7 @@ void rtw_coex_bt_relink_work(struct work_struct *work)
+ 	struct rtw_coex_stat *coex_stat = &rtwdev->coex.stat;
+ 
+ 	mutex_lock(&rtwdev->mutex);
++	rtw_leave_lps_deep(rtwdev);
+ 	coex_stat->bt_setup_link = false;
+ 	rtw_coex_run_coex(rtwdev, COEX_RSN_WLSTATUS);
+ 	mutex_unlock(&rtwdev->mutex);
+@@ -3496,6 +3498,7 @@ void rtw_coex_defreeze_work(struct work_struct *work)
+ 	struct rtw_coex_stat *coex_stat = &rtwdev->coex.stat;
+ 
+ 	mutex_lock(&rtwdev->mutex);
++	rtw_leave_lps_deep(rtwdev);
+ 	coex->freeze = false;
+ 	coex_stat->wl_hi_pri_task1 = false;
+ 	rtw_coex_run_coex(rtwdev, COEX_RSN_WLSTATUS);
+@@ -3509,6 +3512,7 @@ void rtw_coex_wl_remain_work(struct work_struct *work)
+ 	struct rtw_coex_stat *coex_stat = &rtwdev->coex.stat;
+ 
+ 	mutex_lock(&rtwdev->mutex);
++	rtw_leave_lps_deep(rtwdev);
+ 	coex_stat->wl_gl_busy = test_bit(RTW_FLAG_BUSY_TRAFFIC, rtwdev->flags);
+ 	rtw_coex_run_coex(rtwdev, COEX_RSN_WLSTATUS);
+ 	mutex_unlock(&rtwdev->mutex);
+@@ -3521,6 +3525,7 @@ void rtw_coex_bt_remain_work(struct work_struct *work)
+ 	struct rtw_coex_stat *coex_stat = &rtwdev->coex.stat;
+ 
+ 	mutex_lock(&rtwdev->mutex);
++	rtw_leave_lps_deep(rtwdev);
+ 	coex_stat->bt_inq_remain = coex_stat->bt_inq_page;
+ 	rtw_coex_run_coex(rtwdev, COEX_RSN_BTSTATUS);
+ 	mutex_unlock(&rtwdev->mutex);
+@@ -3533,6 +3538,7 @@ void rtw_coex_wl_connecting_work(struct work_struct *work)
+ 	struct rtw_coex_stat *coex_stat = &rtwdev->coex.stat;
+ 
+ 	mutex_lock(&rtwdev->mutex);
++	rtw_leave_lps_deep(rtwdev);
+ 	coex_stat->wl_connecting = false;
+ 	rtw_dbg(rtwdev, RTW_DBG_COEX, "[BTCoex], WL connecting stop!!\n");
+ 	rtw_coex_run_coex(rtwdev, COEX_RSN_WLSTATUS);
+diff --git a/drivers/net/wireless/realtek/rtw88/fw.c b/drivers/net/wireless/realtek/rtw88/fw.c
+index 945fedcd3..2ab1977a2 100644
+--- a/drivers/net/wireless/realtek/rtw88/fw.c
++++ b/drivers/net/wireless/realtek/rtw88/fw.c
+@@ -318,12 +318,16 @@ void rtw_fw_c2h_cmd_handle(struct rtw_dev *rtwdev, struct sk_buff *skb)
+ 		rtw_tx_report_handle(rtwdev, skb, C2H_CCX_TX_RPT);
+ 		break;
+ 	case C2H_BT_INFO:
++		/* coex reads registers and sends H2Cs: leave deep PS first */
++		rtw_leave_lps_deep(rtwdev);
+ 		rtw_coex_bt_info_notify(rtwdev, c2h->payload, len);
+ 		break;
+ 	case C2H_BT_HID_INFO:
++		rtw_leave_lps_deep(rtwdev);
+ 		rtw_coex_bt_hid_info_notify(rtwdev, c2h->payload, len);
+ 		break;
+ 	case C2H_WLAN_INFO:
++		rtw_leave_lps_deep(rtwdev);
+ 		rtw_coex_wl_fwdbginfo_notify(rtwdev, c2h->payload, len);
+ 		break;
+ 	case C2H_BCN_FILTER_NOTIFY:
+diff --git a/drivers/net/wireless/realtek/rtw88/main.c b/drivers/net/wireless/realtek/rtw88/main.c
+index b72173964..1eda65b63 100644
+--- a/drivers/net/wireless/realtek/rtw88/main.c
++++ b/drivers/net/wireless/realtek/rtw88/main.c
+@@ -245,8 +245,10 @@ static void rtw_watch_dog_work(struct work_struct *work)
+ 	else
+ 		clear_bit(RTW_FLAG_BUSY_TRAFFIC, rtwdev->flags);
+ 
+-	if (busy_traffic != test_bit(RTW_FLAG_BUSY_TRAFFIC, rtwdev->flags))
++	if (busy_traffic != test_bit(RTW_FLAG_BUSY_TRAFFIC, rtwdev->flags)) {
++		rtw_leave_lps_deep(rtwdev);
+ 		rtw_coex_wl_status_change_notify(rtwdev, 0);
++	}
+ 
+ 	if (stats->tx_cnt > RTW_LPS_THRESHOLD ||
+ 	    stats->rx_cnt > RTW_LPS_THRESHOLD)
+diff --git a/drivers/net/wireless/realtek/rtw88/ps.c b/drivers/net/wireless/realtek/rtw88/ps.c
+index add5a20b8..01ec7c905 100644
+--- a/drivers/net/wireless/realtek/rtw88/ps.c
++++ b/drivers/net/wireless/realtek/rtw88/ps.c
+@@ -223,6 +223,17 @@ static void __rtw_enter_lps_deep(struct rtw_dev *rtwdev)
+ 	if (rtw_get_lps_deep_mode(rtwdev) == LPS_DEEP_MODE_PG)
+ 		rtw_fw_set_pg_info(rtwdev);
+ 
++	/* A box still marked busy means the firmware has not taken an H2C
++	 * yet; entering deep PS now leaves that command (and every later
++	 * one, which waits on the same box) unserved. Stay in normal LPS
++	 * until the next watchdog round.
++	 */
++	if (rtw_read8(rtwdev, REG_HMETFR) & 0xf) {
++		rtw_dbg(rtwdev, RTW_DBG_PS,
++			"H2C mailbox busy, cannot enter deep power save state\n");
++		return;
++	}
++
+ 	rtw_hci_deep_ps(rtwdev, true);
+ }
+ 
+-- 
+2.43.0
+

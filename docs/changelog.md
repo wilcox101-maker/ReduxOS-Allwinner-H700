@@ -40,6 +40,15 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   ROCKNIX's game settings; `redux-run` applies them with `--appendconfig`/`--set-shader` ([settings.md](settings.md)).
 - Desk-tested (`tests/test-game-settings.sh`); not run on a device.
 
+## Wi-Fi/Bluetooth coexistence, 2026-12-13 (desk only)
+- **h2c flood fixed at the cause, not masked.** Kernel patch 0018 (rtw88): the C2H handler, the coex delayed works,
+  the watchdog's traffic-change coex run and the forced-LPS-off TDMA command now leave deep power save before they
+  touch the chip, as every mac80211 callback already does; deep power save is not entered while an H2C mailbox is
+  still busy. The `disable_lps_deep=y` module option (#68) is removed. Root cause and sources:
+  [hardware/rtl8821cs.md S3](hardware/rtl8821cs.md#s3-h2c-flood-with-bluetooth-connected).
+- `CONFIG_RTW88_DEBUG=y` and `CONFIG_RTW88_DEBUGFS=y` so the bench probe can read `coex_info` and set `debug_mask` (0 by default).
+- Wi-Fi drops while BT pages (S5) and the first-connect failure (S6): sourced hypotheses, bench 10 rows; no change yet.
+
 ## Morrowind's Python, 2026-12-13
 - The Morrowind (openmw) port needs no `python_3.11` runtime on ReduxOS: its script mounts PortMaster's
   `python_3.11.squashfs` only when the system `python3` is older than 3.9, and ReduxOS has Ubuntu's 3.12. Checked by
