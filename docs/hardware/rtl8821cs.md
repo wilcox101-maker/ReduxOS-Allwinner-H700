@@ -166,6 +166,21 @@ Designs only, our own mainline implementation. Nothing here is changed yet.
 - Device: `cfg_sz 25`, fw 0x75b8f098 on every good bring-up [V] [5]. Solution: none needed. The config only applies
   after H5 SYNC succeeds, so it cannot cause S1.
 
+### S5. Start-up race in the serdev UART layer (kernel patch 0020)
+- Fault (desk only, found on the virtual RG34XX-SP, `emulator/`): `hci_serdev.c` `hci_uart_register_device_priv()`
+  sets `HCI_UART_PROTO_READY` right after `p->open()`, then allocates the HCI device and runs
+  `INIT_WORK(&hu->write_work)`. `h5_open()` arms its timer one jiffy ahead (`hci_h5.c` L247-251), and the timer ends in
+  `hci_uart_tx_wakeup()`, which queues `write_work` once the flag is set. If it fires first: `WARNING:
+  kernel/workqueue.c:2516 at __queue_work`, the link never syncs, no hci0 in that boot. 2 of about 8 model boots.
+- Other projects: `hci_ldisc.c` `hci_uart_tty_open()` initialises both work items before any protocol is opened; no
+  upstream patch for the serdev order was found (searched 2026-12-17; the 2020 `hci_serdev` fixes and the 2026
+  `hci_uart` UAF series change other paths). Batocera's `msleep(500)` in `h5_btrtl_open()` (table above) widens the
+  gap the timer has to win, so it may hide this race; that is a reading, not tested.
+- Fix: patch 0020 sets the flag only after `hu->hdev` and both work items exist. A timer that fires earlier finds the
+  flag clear; its SYNC goes out with the next one 100 ms later. Model evidence: with a test-only `mdelay(20)` in the
+  window, the unpatched module warned and had no hci0 3/3, the patched one had no warning and hci0 3/3; the patch
+  without the delay 4/4 clean. Not yet seen or checked on the device; it can only show as a rare boot with no hci0.
+
 ## Assumptions removed
 - "The vendor driver never powers the MAC off at probe": false, it does for SDIO (`hal_intf.c` L59-68).
 - "Stock order: rc.local, NetworkManager, rfkill unblock, rtk_hciattach -n -s 115200": no stock script on disk;
