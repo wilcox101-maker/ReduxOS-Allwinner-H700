@@ -117,8 +117,11 @@ run on hardware until a bench says so.
 `emulator/build-qemu.sh` builds QEMU at a pinned release with a model of the H700 hardware (`-M rg34xxsp`), and
 `emulator/h700-test.sh <device image>` boots a device image on it, unchanged, with its own kernel, device tree and
 drivers, then checks the drivers, the panel picture, every button, the sticks, lid, battery, temperature, backlight,
-sound and a clean power-off. CI runs it on every image `device-image.yml` builds and keeps the report and screenshots
-next to the image artifact. Desk only: the model was written from the open drivers and datasheets and was never
+sound, USB (drivers and a gadget seeing the cable), Bluetooth (`hci0` up, no radio), Wi-Fi (a scan that lists the
+model's made-up access point, no association), the crypto engine's driver, a card going in and out of TF2, LEDs,
+vibration, the headphone jack, regulators, suspend to idle and a clean power-off. `emulator/h700-test.sh --card-boot
+<device image>` boots the same image through its own SPL, TF-A and u-boot and checks those stages. CI runs both on
+every image `device-image.yml` builds and keeps the reports and screenshots next to the image artifact. Desk only: the model was written from the open drivers and datasheets and was never
 compared with the device, so a pass is not a bench pass. What is and is not modelled: [`emulator/README.md`](../emulator/README.md).
 
 ## Writing to a card (manual)

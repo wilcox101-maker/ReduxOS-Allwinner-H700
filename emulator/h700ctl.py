@@ -7,10 +7,11 @@
 #   h700ctl.py tone WAV START END [HZ]       dominant frequency and peak of the captured sound between two
 #                                            byte offsets of a `-audiodev wav` file
 #   h700ctl.py expect keys|sticks|lid        the event list h700-guest-check must record for that step
-#   h700ctl.py watch LOG QMP WAV PREFIX      follow the guest console log of h700-test.sh and act on the
+#   h700ctl.py watch LOG QMP WAV PREFIX [TF2]  follow the guest console log of h700-test.sh and act on the
 #                                            `== step: ...` lines that h700-guest-check prints (see there);
 #                                            what it did goes to PREFIX.host.txt, pictures to
-#                                            PREFIX.screen-NAME.png
+#                                            PREFIX.screen-NAME.png; TF2 is the card image the tf2-insert
+#                                            step puts into the second slot
 #   h700ctl.py selftest QEMU                 start the machine paused with no image and check that every
 #                                            modelled block, control and host property is there (the CI
 #                                            check that needs no ReduxOS image)
@@ -167,7 +168,34 @@ def tone(path, start, end, want=1000):
     return "tone: %s rate=%d frames=%d" % (" ".join(out), rate, len(s) // channels)
 
 
-def watch(log, qmp_path, wav, prefix):
+# What `props NAME` writes to the host notes: NAME -> (object under /machine, its properties). The values are the
+# models' own read-outs and counters (emulator/README.md, "Other things a test can read or change").
+RAILS = ["dcdc1", "dcdc2", "dcdc3", "dcdc4", "aldo1", "aldo2", "aldo3", "aldo4", "bldo1", "bldo2", "bldo3", "bldo4",
+         "cldo1", "cldo2", "cldo3", "cldo4", "cpusldo", "boost"]
+PROPS = {
+    "bt": ("bt", ["link-state", "enable", "baud", "uart-baud", "firmware-loaded", "firmware-fragments",
+                  "firmware-bytes", "firmware-sequence-errors", "firmware-version", "commands", "unknown-commands",
+                  "last-unknown-opcode", "lost-rx-bytes", "lost-tx-bytes", "bad-frames", "power-ups", "address"]),
+    "wlan": ("wlan", ["powered", "firmware-bytes", "cmd5-count", "h2c-count", "tx-count", "rx-count",
+                      "probe-responses"]),
+    "crypto": ("crypto", ["tasks", "errors", "cipher-tasks", "hash-tasks", "trng-tasks", "unavailable"]),
+    "leds": ("pio", ["led-power", "led-status"]),
+    "vibration": ("pwm", ["vibration", "vibration-starts"]),
+    "rails": ("pmic", [r + "-uv" for r in RAILS] + [r + "-on" for r in RAILS]),
+    "guard": ("opp-guard", ["state", "opp-count", "speed-bin", "rail"]),
+}
+# steps the guest waits for an answer to (h700-guest-check ask())
+ASKED = ("props", "usb-cable", "usb-gadget", "tf2-insert", "tf2-eject", "battery-percent")
+
+
+def show(v):
+    """A property value as one word of a notes line."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return str(v).replace(" ", "_") or "-"
+
+
+def watch(log, qmp_path, wav, prefix, tf2=None):
     """Do what each new '== step: ...' line of the console log asks; stop at power-down or when QEMU is gone."""
     q = None
     pos = 0
@@ -210,6 +238,34 @@ def watch(log, qmp_path, wav, prefix):
         note("no '%s' from the guest within %g s" % (event, timeout))
         return False
 
+    def until(texts, timeout):
+        """Wait for a console line that contains one of the texts; returns that text, or None after the timeout.
+        Other lines are kept for the main loop."""
+        end = time.time() + timeout
+        while time.time() < end:
+            got = new_lines()
+            hit = None
+            for x in got:
+                t = next((t for t in texts if t in x), None) if hit is None else None
+                if t is not None:
+                    hit = t
+                elif "== ev: " not in x:
+                    held.append(x)
+            if hit is not None:
+                return hit
+            time.sleep(0.05)
+        return None
+
+    answers = 0
+    entered = False     # the kernel's "suspend entry" line can reach the console ahead of the guest's step line
+
+    def answer():
+        """Tell the guest that a step is done (its ask() polls the thermal sensor for a change of a degree or
+        more): the temperature goes to 50 and 54 degrees in turn, both far from any trip point of the board DT."""
+        nonlocal answers
+        answers += 1
+        q.set("thermal", "temperature", 50000 if answers % 2 else 54000)
+
     while True:
         if q is None:
             try:
@@ -224,6 +280,8 @@ def watch(log, qmp_path, wav, prefix):
             if "reboot: Power down" in line:
                 note("power-down seen")
                 return
+            if "PM: suspend entry" in line:
+                entered = True
             i = line.find("== step: ")
             if i < 0 or q is None:
                 continue
@@ -285,11 +343,65 @@ def watch(log, qmp_path, wav, prefix):
                     note(q.codec())
                 elif w[0] == "power-key":
                     q.tap("POWER", 600)
+                elif w[0] == "props":
+                    # "props leds-low" reads the group "leds" and notes it under the full name
+                    obj, names = PROPS[w[1].split("-")[0]]
+                    # (the alarm's "state" is itself a list of name=value words, taken at one instant)
+                    note("%s: %s" % (w[1], " ".join(str(q.get(obj, n)) if n == "state" else
+                                                    "%s=%s" % (n, show(q.get(obj, n))) for n in names)))
+                elif w[0] == "usb-cable":
+                    # the cable is the AXP717's USB power input: the USB model takes its VBUS from there
+                    q.set("pmic", "vbus", w[1] == "in")
+                elif w[0] == "usb-gadget":
+                    # the model's host enumerates the gadget 120 ms of guest time after the pull-up; wait for it
+                    end = time.time() + 30
+                    while not str(q.get("usb-otg", "gadget")).startswith("configured") and time.time() < end:
+                        time.sleep(0.2)
+                    note("usb-gadget: %s bus-resets=%d" % (q.get("usb-otg", "gadget"), q.get("usb-otg", "bus-resets")))
+                elif w[0] in ("tf2-insert", "tf2-eject"):
+                    # the second slot's card is QEMU drive "sd10"; /machine/tf2 moves the card-detect pad
+                    want = w[0] == "tf2-insert"
+                    if want:
+                        q.cmd("blockdev-change-medium", {"device": "sd10", "filename": tf2, "format": "raw"})
+                    else:
+                        q.cmd("eject", {"device": "sd10"})
+                    end = time.time() + 30
+                    while q.get("tf2", "inserted") != want and time.time() < end:
+                        time.sleep(0.1)
+                    note("%s: %s" % (w[0], " ".join("%s=%s" % (n, show(q.get("tf2", n)))
+                                                      for n in ("inserted", "insertions", "removals"))))
+                elif w[0] == "battery-percent":
+                    q.set("pmic", "battery-percent", int(w[1]))
+                elif w[0] == "headphones":
+                    q.set("controls", "headphones", w[1] == "true")
+                elif w[0] == "s2idle":
+                    # Wake the sleeping guest with the power key. The kernel prints "PM: suspend entry" and then
+                    # goes down without another word, so the key is pressed `wait` seconds after that line. Too
+                    # early a press makes the kernel give up; the guest then tries again (a new entry line) and
+                    # the wait doubles. "== ev: s2idle-done" before any press would be a wake without the key.
+                    done, entry = "== ev: s2idle-done", "PM: suspend entry"
+                    wait, presses, alone = 3.0, 0, 0
+                    got = entry if entered else until((entry, done), 30)
+                    entered = False
+                    while got != done and presses < 6:
+                        if until((done,), wait) == done:
+                            alone = 1
+                            break
+                        q.tap("POWER", 600)
+                        presses += 1
+                        got = until((entry, done), 30)
+                        wait *= 2
+                    note("s2idle: presses=%d ended-without-key=%d" % (presses, alone or int(presses == 0)))
                 note("did " + " ".join(w))
             except (RuntimeError, OSError, ValueError, IndexError, KeyError) as e:
                 note("FAILED %s: %s" % (" ".join(w), e))
                 if isinstance(e, OSError):
                     return
+            if w[0] in ASKED:
+                try:
+                    answer()
+                except (RuntimeError, OSError):
+                    pass
         if not lines:
             time.sleep(0.2)
             if q is not None and not os.path.exists(qmp_path):
@@ -297,11 +409,25 @@ def watch(log, qmp_path, wav, prefix):
 
 
 # what `selftest` expects under /machine: the modelled blocks and the properties a test may set
+# (bootrom, cpucfg and dramc are there when the machine starts without -kernel, as the self-test starts it)
 PARTS = ["controls", "pio", "r-pio", "nmi", "pmic", "gpadc", "thermal", "sid", "rtc", "syscon", "ppu", "pwm",
-         "display", "dma", "codec", "cpu[0]", "cpu[1]", "cpu[2]", "cpu[3]"]
-HOST_PROPS = {"controls": ["left-x", "left-y", "right-x", "right-y", "lid-closed", "power"],
-              "pmic": ["battery-percent", "battery-mv", "vbus"], "thermal": ["temperature"],
-              "codec": ["starts", "frames", "late-max-us"]}
+         "display", "dma", "codec", "cpu[0]", "cpu[1]", "cpu[2]", "cpu[3]",
+         "usb-otg", "ehci", "ohci", "crypto", "bt", "uart1-dw", "wlan", "tf2", "opp-guard",
+         "bootrom", "cpucfg", "dramc"]
+HOST_PROPS = {"controls": ["left-x", "left-y", "right-x", "right-y", "lid-closed", "power", "headphones"],
+              "pmic": ["battery-percent", "battery-mv", "vbus", "battery-ma", "battery-mah"] + PROPS["rails"][1],
+              "thermal": ["temperature"],
+              "codec": ["starts", "frames", "late-max-us"],
+              "pio": PROPS["leds"][1], "pwm": PROPS["vibration"][1],
+              "tf2": ["inserted", "insertions", "removals"],
+              "opp-guard": PROPS["guard"][1] + ["cpu-khz", "rail-uv", "required-uv", "undervolt", "undervolt-count",
+                                                "above-table-count", "worst-deficit-uv", "opp-table"],
+              "usb-otg": ["host", "host-port-always", "gadget", "bus-resets", "fifo-written"],
+              "crypto": PROPS["crypto"][1],
+              "bt": PROPS["bt"][1] + ["enable-stuck-low", "boot-ms", "baud-switch-us", "rom-version", "crc",
+                                      "device-wake", "last-opcode", "data-packets"],
+              "wlan": PROPS["wlan"][1] + ["debug"]}
+MACHINE_PROPS = ["audiodev", "bluetooth", "wifi"]
 
 
 def selftest(qemu):
@@ -326,13 +452,18 @@ def selftest(qemu):
                     "VOLUP": "vol-up", "VOLDOWN": "vol-down"}
             want = [pads.get(c[0], "btn-" + c[0].lower()) for c in CONTROLS] + HOST_PROPS["controls"]
             bad += ["no controls." + n for n in want if n not in ctl]
-            for obj in ("pmic", "thermal", "codec"):
+            bad += ["no machine property " + n for n in MACHINE_PROPS if n not in have]
+            for obj in HOST_PROPS:
+                if obj == "controls":
+                    continue
                 props = names("/machine/" + obj) if obj in have else []
                 bad += ["no %s.%s" % (obj, n) for n in HOST_PROPS[obj] if n not in props]
             if not bad:
                 for obj, prop, val in (("pmic", "battery-percent", 42), ("thermal", "temperature", 71000),
                                        ("controls", "lid-closed", True), ("controls", "left-x", 4095),
-                                       ("codec", "late-max-us", 7)):
+                                       ("codec", "late-max-us", 7), ("controls", "headphones", True),
+                                       ("pmic", "battery-ma", -1000), ("usb-otg", "host", False),
+                                       ("bt", "enable-stuck-low", True)):
                     q.set(obj, prop, val)
                     got = q.cmd("qom-get", {"path": "/machine/" + obj, "property": prop})
                     if got != val:
@@ -350,8 +481,9 @@ def selftest(qemu):
                 p.kill()
     for b in bad:
         print("FAIL:", b)
-    print("selftest: %d blocks, %d controls, host properties and the 720x480 console: %s"
-          % (len(PARTS), len(CONTROLS) + 1, "FAILED" if bad else "ok"))
+    print("selftest: %d blocks, %d controls, %d host properties and the 720x480 console: %s"
+          % (len(PARTS), len(CONTROLS) + 1, sum(len(v) for v in HOST_PROPS.values()) + len(MACHINE_PROPS),
+             "FAILED" if bad else "ok"))
     sys.exit(1 if bad else 0)
 
 
@@ -371,8 +503,8 @@ def main(a):
             print(",".join("pad:%x=%d" % (AXIS_CODE[p], axis_value(p, v)) for p, v in STICKS))
         else:
             print("lid:0=1,lid:0=0")    # SW_LID = 0: closed, then open
-    elif len(a) == 6 and a[1] == "watch":
-        watch(a[2], a[3], a[4], a[5])
+    elif len(a) in (6, 7) and a[1] == "watch":
+        watch(a[2], a[3], a[4], a[5], a[6] if len(a) == 7 else None)
     elif len(a) == 3 and a[1] == "selftest":
         selftest(a[2])
     else:

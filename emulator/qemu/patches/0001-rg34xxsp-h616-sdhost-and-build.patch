@@ -12,6 +12,12 @@ hw/sd/allwinner-sdhost: two new classes for the H616 family (H616, H618, H700).
     allwinner-sdhost-sun50i-h616       64 KiB descriptors (mmc0, mmc1)
     allwinner-sdhost-sun50i-h616-emmc   8 KiB descriptors (mmc2)
 
+hw/sd/allwinner-sdhost: the SDIO interrupt follows the card (for the Wi-Fi chip model on SMHC1).
+  The interrupt status takes its SDIO bit from DAT1, which an SDIO card holds low while it has an
+  interrupt pending, and a finished DMA transfer no longer sets that bit by itself (it did so on every
+  transfer; with a real SDIO function that gave 25,488 host interrupts for one scan against 7,056).
+  This applies to all three hosts; memory cards never pull DAT1 low.
+
 hw/arm/Kconfig, hw/arm/meson.build: CONFIG_ANBERNIC_RG34XXSP and its source files.
 
 Desk work: checked by booting the ReduxOS image on the model, not against the device.
@@ -40,10 +46,10 @@ index 6f5b2ad..eb03fc1 100644
 +    select UNIMP
 +    select SD
 diff --git a/hw/arm/meson.build b/hw/arm/meson.build
-index 4233a80..4c41804 100644
+index 4233a80..321c3c6 100644
 --- a/hw/arm/meson.build
 +++ b/hw/arm/meson.build
-@@ -24,6 +24,14 @@ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic.c'))
+@@ -24,6 +24,20 @@ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic.c'))
  arm_common_ss.add(when: 'CONFIG_OMAP', if_true: files('omap1.c'))
  arm_common_ss.add(when: 'CONFIG_ALLWINNER_A10', if_true: files('allwinner-a10.c', 'cubieboard.c'))
  arm_common_ss.add(when: 'CONFIG_ALLWINNER_H3', if_true: files('allwinner-h3.c', 'orangepi.c'))
@@ -51,18 +57,36 @@ index 4233a80..4c41804 100644
 +  'anbernic-rg34xxsp.c',
 +  'rg34xxsp-audio.c',
 +  'rg34xxsp-axp717.c',
++  'rg34xxsp-boot.c',
++  'rg34xxsp-bt.c',
++  'rg34xxsp-crypto.c',
 +  'rg34xxsp-display.c',
 +  'rg34xxsp-misc.c',
 +  'rg34xxsp-pio.c',
++  'rg34xxsp-power.c',
++  'rg34xxsp-usb.c',
++  'rg34xxsp-wifi.c',
 +)])
  arm_common_ss.add(when: 'CONFIG_ALLWINNER_R40', if_true: files('allwinner-r40.c', 'bananapi_m2u.c'))
  arm_common_ss.add(when: 'CONFIG_MAX78000_SOC', if_true: files('max78000_soc.c'))
  arm_common_ss.add(when: 'CONFIG_RASPI', if_true: files(
 diff --git a/hw/sd/allwinner-sdhost.c b/hw/sd/allwinner-sdhost.c
-index 87bb7df..9b25678 100644
+index 87bb7df..0a95f9b 100644
 --- a/hw/sd/allwinner-sdhost.c
 +++ b/hw/sd/allwinner-sdhost.c
-@@ -313,6 +313,32 @@ static void read_descriptor(AwSdHostState *s, hwaddr desc_addr,
+@@ -186,6 +186,11 @@ static void allwinner_sdhost_update_irq(AwSdHostState *s)
+ {
+     uint32_t irq;
+ 
++    /* An SDIO card signals its interrupt by holding DAT1 low */
++    if (!(sdbus_get_dat_lines(&s->sdbus) & 2)) {
++        s->irq_status |= SD_RISR_SDIO_INTR;
++    }
++
+     if (s->global_ctl & SD_GCTL_INT_ENB) {
+         irq = s->irq_status & s->irq_mask;
+     } else {
+@@ -313,6 +318,32 @@ static void read_descriptor(AwSdHostState *s, hwaddr desc_addr,
      desc->next = le32_to_cpu(desc_words[3]);
  }
  
@@ -95,7 +119,7 @@ index 87bb7df..9b25678 100644
  static void write_descriptor(AwSdHostState *s, hwaddr desc_addr,
                               const TransferDescriptor *desc)
  {
-@@ -361,7 +387,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
+@@ -361,7 +392,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
          /* Write to SD bus */
          if (is_write) {
              dma_memory_read(&s->dma_as,
@@ -104,7 +128,7 @@ index 87bb7df..9b25678 100644
                              buf_bytes, MEMTXATTRS_UNSPECIFIED);
              sdbus_write_data(&s->sdbus, buf, buf_bytes);
  
-@@ -369,7 +395,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
+@@ -369,7 +400,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
          } else {
              sdbus_read_data(&s->sdbus, buf, buf_bytes);
              dma_memory_write(&s->dma_as,
@@ -113,7 +137,7 @@ index 87bb7df..9b25678 100644
                               buf_bytes, MEMTXATTRS_UNSPECIFIED);
          }
          num_done += buf_bytes;
-@@ -385,7 +411,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
+@@ -385,7 +416,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
  static void allwinner_sdhost_dma(AwSdHostState *s)
  {
      TransferDescriptor desc;
@@ -122,7 +146,7 @@ index 87bb7df..9b25678 100644
      bool is_write = (s->command & SD_CMDR_WRITE);
      uint32_t bytes_done = 0;
  
-@@ -418,7 +444,7 @@ static void allwinner_sdhost_dma(AwSdHostState *s)
+@@ -418,12 +449,12 @@ static void allwinner_sdhost_dma(AwSdHostState *s)
          if (desc.status & DESC_STATUS_LAST) {
              break;
          } else {
@@ -131,7 +155,13 @@ index 87bb7df..9b25678 100644
          }
      }
  
-@@ -939,6 +965,28 @@ static void allwinner_sdhost_sun50i_a64_emmc_class_init(ObjectClass *klass,
+     /* Raise IRQ to signal DMA is completed */
+-    s->irq_status |= SD_RISR_DATA_COMPLETE | SD_RISR_SDIO_INTR;
++    s->irq_status |= SD_RISR_DATA_COMPLETE;
+ 
+     /* Update DMAC bits */
+     s->dmac_status |= SD_IDST_INT_SUMMARY;
+@@ -939,6 +970,28 @@ static void allwinner_sdhost_sun50i_a64_emmc_class_init(ObjectClass *klass,
      sc->can_calibrate = true;
  }
  
@@ -160,7 +190,7 @@ index 87bb7df..9b25678 100644
  static const TypeInfo allwinner_sdhost_info = {
      .name          = TYPE_AW_SDHOST,
      .parent        = TYPE_SYS_BUS_DEVICE,
-@@ -973,6 +1021,18 @@ static const TypeInfo allwinner_sdhost_sun50i_a64_emmc_info = {
+@@ -973,6 +1026,18 @@ static const TypeInfo allwinner_sdhost_sun50i_a64_emmc_info = {
      .class_init    = allwinner_sdhost_sun50i_a64_emmc_class_init,
  };
  
@@ -179,7 +209,7 @@ index 87bb7df..9b25678 100644
  static const TypeInfo allwinner_sdhost_bus_info = {
      .name = TYPE_AW_SDHOST_BUS,
      .parent = TYPE_SD_BUS,
-@@ -987,6 +1047,8 @@ static void allwinner_sdhost_register_types(void)
+@@ -987,6 +1052,8 @@ static void allwinner_sdhost_register_types(void)
      type_register_static(&allwinner_sdhost_sun5i_info);
      type_register_static(&allwinner_sdhost_sun50i_a64_info);
      type_register_static(&allwinner_sdhost_sun50i_a64_emmc_info);

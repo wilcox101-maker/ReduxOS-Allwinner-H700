@@ -42,6 +42,7 @@
  *   L3 (stick)     PE8    BTN_THUMBL         3                    btn-l3
  *   R3 (stick)     PE9    BTN_THUMBR         4                    btn-r3
  *   Lid switch     PE7    SW_LID             (none)               lid-closed
+ *   Headphone jack PI3    SW_HEADPHONE_INSERT (none)              headphones
  *   Power          AXP717 PWRON ("power-key") p, power            power
  *
  *   Stick axis     Line      Host keys                 ADC value  Property
@@ -671,9 +672,44 @@ static void rg_pio_init_common(Object *obj, const RgPioDesc *desc)
     rg_pio_reset_regs(s);
 }
 
+/*
+ * The two LEDs hang on output pads of this controller: board device tree,
+ * leds { compatible = "gpio-leds"; led-0 (function "power", green, PI12,
+ * default-state "on"), led-1 (function "status", red, PI11) }, both
+ * GPIO_ACTIVE_HIGH; drivers/leds/leds-gpio.c drives the pad as an output.
+ * Read-only properties show them: lit = the pad is an output and high.
+ */
+static const struct {
+    const char *prop;
+    const char *desc;
+    int pad;
+} rg_pio_leds[] = {
+    { "led-power",  "green power LED, PI12 (read only)", RG_PIN(RG_PI, 12) },
+    { "led-status", "red status LED, PI11 (read only)",  RG_PIN(RG_PI, 11) },
+};
+
+static void rg_pio_get_led(Object *obj, Visitor *v, const char *name,
+                           void *opaque, Error **errp)
+{
+    RgPioState *s = RG_PIO_BASE(obj);
+    int pad = rg_pio_leds[(uintptr_t)opaque].pad;
+    bool value = (s->out_en[pad / 32] & s->out_level[pad / 32]) &
+                 (1u << (pad % 32));
+
+    visit_type_bool(v, name, &value, errp);
+}
+
 static void rg_pio_init(Object *obj)
 {
+    uintptr_t i;
+
     rg_pio_init_common(obj, &rg_pio_desc);
+    for (i = 0; i < ARRAY_SIZE(rg_pio_leds); i++) {
+        object_property_add(obj, rg_pio_leds[i].prop, "bool", rg_pio_get_led,
+                            NULL, NULL, (void *)i);
+        object_property_set_description(obj, rg_pio_leds[i].prop,
+                                        rg_pio_leds[i].desc);
+    }
 }
 
 static void rg_r_pio_init(Object *obj)
@@ -928,6 +964,7 @@ typedef struct RgControl {
     const char *desc;
     int pad;                /* RG_PIN() of its key pad; -1 = "power-key" */
     uint16_t key[2];        /* host keys as Linux key codes, 0 = none */
+    bool active_high;       /* pad is 1 while the control is on */
 } RgControl;
 
 /*
@@ -963,6 +1000,14 @@ static const RgControl rg_controls[] = {
     { "lid-closed", "lid switch, PE7 (0 = shut)", RG_PIN(RG_PE, 7), { 0 } },
     { "power",      "power key (AXP717 PWRON)", -1,
       { KEY_P, KEY_POWER } },
+    /*
+     * Headphone jack switch: codec node, hp-det-gpios = PI3 GPIO_ACTIVE_HIGH
+     * in the board device tree; sound/soc/sunxi/sun4i-codec.c hands it to
+     * snd_soc_jack_add_gpios() (SND_JACK_HEADPHONE, 150 ms debounce), which
+     * reports SW_HEADPHONE_INSERT on the card's jack input device.
+     */
+    { "headphones", "headphone jack, PI3 (1 = plugged)", RG_PIN(RG_PI, 3),
+      { 0 }, true },
 };
 
 #define RG_NUM_CONTROLS     ARRAY_SIZE(rg_controls)
@@ -1013,7 +1058,8 @@ static void rg_input_drive_control(RgInputState *s, unsigned c)
         qemu_set_irq(s->power_key, on);
     } else {
         /* active low: gpio_keys.c reads 0 as pressed (lid: as shut) */
-        qemu_set_irq(s->key[rg_controls[c].pad], !on);
+        qemu_set_irq(s->key[rg_controls[c].pad],
+                     on == rg_controls[c].active_high);
     }
 }
 

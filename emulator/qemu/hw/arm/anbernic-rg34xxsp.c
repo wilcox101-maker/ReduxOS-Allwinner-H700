@@ -6,15 +6,19 @@
  *   4x Cortex-A53, GIC-400, generic timer, PSCI (QEMU, SMC conduit, as TF-A on the device)
  *   CCU and R_CCU (sunxi-ng: register file, PLL lock bits follow the enable bits)
  *   timer (sun4i timer, QEMU's allwinner-A10-timer) and watchdog (QEMU's allwinner-wdt-sun6i)
- *   UART0 console and UART1 (Bluetooth UART, no chip behind it), 16550 cores of the DW APB UART
- *   SMHC0 (TF1 boot card), SMHC1 (SDIO, no Wi-Fi chip behind it), SMHC2 (TF2 games card)
+ *   UART0 console and UART1 (Bluetooth half of the RTL8821CS: rg34xxsp-bt.c)
+ *   SMHC0 (TF1 boot card), SMHC1 (SDIO, Wi-Fi half of the RTL8821CS: rg34xxsp-wifi.c), SMHC2 (TF2 games card)
  *   R_I2C (mv64xxx-compatible TWI) with the X-Powers AXP717 PMIC at 0x34 and its NMI interrupt
  *   PIO and R_PIO pin controllers with the handheld's keys, lid switch and card-detect pads
  *   system control, SID e-fuses, GPADC (sticks through the analog mux), thermal sensor, RTC, PPU, PWM
  *   DE33 mixer + TCON TOP + LCD TCON0 + IOMMU on a 720x480 QEMU console (rg34xxsp-display.c)
  *   DMA controller and the internal audio codec (rg34xxsp-audio.c)
  *   every other H616 block as an unimplemented device (reads 0, logged with -d unimp)
- * Not modelled: Mali GPU, video engine, crypto, USB, the RTL8821CS Wi-Fi/Bluetooth chip, HDMI, boot ROM/SPL.
+ *   USB PHY, EHCI/OHCI host port and the MUSB gadget port (rg34xxsp-usb.c), crypto engine (rg34xxsp-crypto.c)
+ *   TF2 socket switch and the operating-point guard (rg34xxsp-power.c)
+ * Not modelled: Mali GPU, video engine, HDMI (no enabled node in the ReduxOS board device tree).
+ * Without -kernel the card in SMHC0 boots as on the device (boot ROM behaviour, the card's SPL, TF-A BL31 with
+ * its own PSCI, u-boot): rg34xxsp-boot.c. With -kernel the kernel is started directly and QEMU answers PSCI.
  * Memory map and IRQs: Linux arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi at 97d73c8 (the ReduxOS pin)
  * and the ReduxOS board device tree. Desk work: nothing here was compared with the device on a bench.
  *
@@ -44,6 +48,7 @@
 #include "hw/timer/allwinner-a10-pit.h"
 #include "hw/watchdog/allwinner-wdt.h"
 #include "hw/core/irq.h"
+#include "hw/core/resettable.h"
 #include "hw/arm/rg34xxsp.h"
 #include "system/block-backend.h"
 #include "system/blockdev.h"
@@ -159,7 +164,38 @@ struct RgCcuState {
     uint32_t size;
     uint32_t pll_end;          /* PLL registers: 0 .. pll_end, enable bit 31, lock bit 28 */
     uint32_t *regs;
+    qemu_irq cpu_khz;          /* main unit only: the CPU clock in kHz whenever it may have changed */
 };
+
+/*
+ * The CPU clock as sunxi-ng reads it back (drivers/clk/sunxi-ng/ccu-sun50i-h616.c): "cpux" is a mux at
+ * 0x500 bits 26:24 over osc24M, osc32k, iosc, pll-cpux, pll-periph0 (cpux_parents[]); pll-cpux at 0x000 is
+ * a ccu_mult, 24 MHz * (N + 1) with N in bits 15:8 (ccu_mult_recalc_rate()); pll-periph0 at 0x020 is
+ * 24 MHz * (N + 1) / (M + 1) / (P + 1) / 2 with M bit 1 and P bit 0 (ccu_nkmp, fixed_post_div 2). The
+ * mux sits on pll-periph0 while pll-cpux changes rate (sun50i_h616_cpu_nb). A PLL whose enable bit 31 is
+ * clear gives 0. iosc is taken as its nominal 16 MHz (drivers/clk/sunxi-ng/ccu-sun6i-rtc.c IOSC_ACCURACY
+ * comment); nothing here depends on it. Dividers the driver does not use are not applied.
+ */
+static uint32_t rg_ccu_cpu_khz(RgCcuState *s)
+{
+    uint32_t pll = s->regs[0x000 / 4], periph = s->regs[0x020 / 4];
+
+    switch (extract32(s->regs[0x500 / 4], 24, 3)) {
+    case 0:
+        return 24000;
+    case 1:
+        return 32;
+    case 2:
+        return 16000;
+    case 3:
+        return pll & BIT(31) ? 24000 * (extract32(pll, 8, 8) + 1) : 0;
+    case 4:
+        return periph & BIT(31) ? 24000 * (extract32(periph, 8, 8) + 1) /
+               (extract32(periph, 1, 1) + 1) / (extract32(periph, 0, 1) + 1) / 2 : 0;
+    default:
+        return 0;
+    }
+}
 
 static uint64_t rg_ccu_read(void *opaque, hwaddr offset, unsigned size)
 {
@@ -177,6 +213,24 @@ static void rg_ccu_write(void *opaque, hwaddr offset, uint64_t val, unsigned siz
 {
     RgCcuState *s = opaque;
     s->regs[offset / 4] = val;
+    if (s->pll_end && (offset == 0x000 || offset == 0x020 || offset == 0x500)) {
+        qemu_set_irq(s->cpu_khz, rg_ccu_cpu_khz(s));
+    }
+}
+
+/*
+ * Reset: every register 0. Model choice, and the state the machine has always started in: the hardware's
+ * reset values are not needed by the driver, which programs what it uses. Without this a reboot would keep
+ * the first boot's clock tree.
+ */
+static void rg_ccu_reset_hold(Object *obj, ResetType type)
+{
+    RgCcuState *s = RG_CCU(obj);
+
+    memset(s->regs, 0, s->size);
+    if (s->pll_end) {
+        qemu_set_irq(s->cpu_khz, rg_ccu_cpu_khz(s));
+    }
 }
 
 static const MemoryRegionOps rg_ccu_ops = {
@@ -193,6 +247,7 @@ static void rg_ccu_realize(DeviceState *dev, Error **errp)
     s->regs = g_new0(uint32_t, s->size / 4);
     memory_region_init_io(&s->iomem, OBJECT(s), &rg_ccu_ops, s, TYPE_RG_CCU, s->size);
     sysbus_init_mmio(SYS_BUS_DEVICE(s), &s->iomem);
+    qdev_init_gpio_out_named(dev, &s->cpu_khz, "cpu-khz", 1);
 }
 
 static const Property rg_ccu_props[] = {
@@ -205,6 +260,7 @@ static void rg_ccu_class_init(ObjectClass *klass, const void *data)
     DeviceClass *dc = DEVICE_CLASS(klass);
     dc->realize = rg_ccu_realize;
     device_class_set_props(dc, rg_ccu_props);
+    RESETTABLE_CLASS(klass)->phases.hold = rg_ccu_reset_hold;
 }
 
 static RgCcuState *rg_main_ccu;
@@ -237,6 +293,7 @@ static const int key_pads[] = {
     RG_PIN(RG_PA, 10), RG_PIN(RG_PA, 11), RG_PIN(RG_PA, 12),
     RG_PIN(RG_PE, 0), RG_PIN(RG_PE, 1), RG_PIN(RG_PE, 2), RG_PIN(RG_PE, 3),
     RG_PIN(RG_PE, 7), RG_PIN(RG_PE, 8), RG_PIN(RG_PE, 9),
+    RG_PIN(RG_PI, 3),           /* headphone jack switch: codec hp-det-gpios */
 };
 
 /*
@@ -260,24 +317,37 @@ static DeviceState *rg_sysbus(MachineState *machine, const char *name, const cha
 /*
  * An SD/MMC host. slot >= 0: a card slot fed by -drive if=sd,index=<slot>; returns true when that drive
  * holds a card image, which is what the slot's card-detect switch reports.
+ * hotplug (TF2): the socket always gets a card device, on an empty drive when the command
+ * line gave none, so that a card image can be put in and taken out while the machine runs (QMP
+ * blockdev-change-medium / eject; the drive of index 1 is "sd10"; hw/sd/sd.c sd_cardchange() tells the host). The
+ * host is returned in *host for the socket's card-detect switch (rg34xxsp-power.c).
  */
-static bool rg_sdhost(const char *type, hwaddr base, qemu_irq irq, int slot)
+static bool rg_sdhost(const char *type, hwaddr base, qemu_irq irq, int slot, DeviceState **host)
 {
     DeviceState *dev = qdev_new(type);
     DriveInfo *di = slot >= 0 ? drive_get(IF_SD, slot, 0) : NULL;
-    BlockBackend *blk = di ? blk_by_legacy_dinfo(di) : NULL;
+    BlockBackend *blk;
+
+    if (host) {
+        *host = dev;
+        if (!di) {
+            /* as system/vl.c default_drive() does for the machine's first card */
+            di = drive_new(drive_add(IF_SD, slot, NULL, ""), IF_SD, &error_fatal);
+        }
+    }
+    blk = di ? blk_by_legacy_dinfo(di) : NULL;
 
     object_property_set_link(OBJECT(dev), "dma-memory", OBJECT(get_system_memory()), &error_fatal);
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, base);
     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, irq);
-    if (!blk || !blk_is_inserted(blk)) {
+    if (!blk || (!host && !blk_is_inserted(blk))) {
         return false;
     }
     DeviceState *card = qdev_new(TYPE_SD_CARD);
     qdev_prop_set_drive_err(card, "drive", blk, &error_fatal);
     qdev_realize_and_unref(card, qdev_get_child_bus(dev, "sd-bus"), &error_fatal);
-    return true;
+    return blk_is_inserted(blk);
 }
 
 /* Tie a pad to a fixed level (the PIO model keeps outside-world levels across reset) */
@@ -291,12 +361,14 @@ static struct arm_boot_info rg_binfo;
 static void rg34xxsp_init(MachineState *machine)
 {
     ARMCPU *cpus[H616_NUM_CPUS];
-    DeviceState *gic, *dev, *pio, *nmi, *input, *pmic, *pwm, *codec;
-    bool tf1, tf2;
+    DeviceState *gic, *dev, *pio, *nmi, *input, *pmic, *pwm, *codec, *ccu, *sid, *smhc2;
+    bool tf1;
+    /* Without -kernel the card boots as on the device: SPL, TF-A BL31, u-boot (rg34xxsp-boot.c) */
+    bool card_boot = !machine->kernel_filename;
     unsigned i;
 
     if (machine->firmware) {
-        error_report("rg34xxsp: boot ROM/SPL boot is not modelled yet; use -kernel with -dtb");
+        error_report("rg34xxsp: -bios is not used; without -kernel the card's own SPL is started");
         exit(1);
     }
 
@@ -323,7 +395,7 @@ static void rg34xxsp_init(MachineState *machine)
     qdev_prop_set_uint32(gic, "num-irq", H616_GIC_NUM_SPI + GIC_INTERNAL);
     qdev_prop_set_uint32(gic, "revision", 2);
     qdev_prop_set_uint32(gic, "num-cpu", H616_NUM_CPUS);
-    qdev_prop_set_bit(gic, "has-security-extensions", false);
+    qdev_prop_set_bit(gic, "has-security-extensions", card_boot);
     qdev_prop_set_bit(gic, "has-virtualization-extensions", true);
     sysbus_realize_and_unref(SYS_BUS_DEVICE(gic), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(gic), 0, H616_GIC_DIST);
@@ -362,6 +434,7 @@ static void rg34xxsp_init(MachineState *machine)
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, H616_CCU);
     rg_main_ccu = RG_CCU(dev);
+    ccu = dev;
     dev = qdev_new(TYPE_RG_CCU);
     qdev_prop_set_uint32(dev, "size", H616_R_CCU_SIZE);
     qdev_prop_set_uint32(dev, "pll-end", 0);
@@ -386,15 +459,13 @@ static void rg34xxsp_init(MachineState *machine)
 
     /* System control, e-fuses, RTC, power domains */
     rg_sysbus(machine, "syscon", TYPE_RG_SYSCON, H616_SYSCON, NULL);
-    rg_sysbus(machine, "sid", TYPE_RG_SID, H616_SID, NULL);
+    sid = rg_sysbus(machine, "sid", TYPE_RG_SID, H616_SID, NULL);
     rg_sysbus(machine, "rtc", TYPE_RG_RTC, H616_RTC, qdev_get_gpio_in(gic, H616_SPI_RTC));
     rg_sysbus(machine, "ppu", TYPE_RG_PPU, H616_PPU, NULL);
 
-    /* UART0: the console (PH0/PH1). UART1: wired to the Bluetooth half of the RTL8821CS, not modelled. */
+    /* UART0: the console (PH0/PH1). UART1: the Bluetooth half of the RTL8821CS (rg34xxsp-bt.c). */
     serial_mm_init(get_system_memory(), H616_UART0, 2, qdev_get_gpio_in(gic, H616_SPI_UART0),
                    115200, serial_hd(0), DEVICE_LITTLE_ENDIAN);
-    serial_mm_init(get_system_memory(), H616_UART1, 2, qdev_get_gpio_in(gic, H616_SPI_UART1),
-                   115200, serial_hd(1), DEVICE_LITTLE_ENDIAN);
 
     /* Pin controllers, the PMIC interrupt input, and the handheld's controls */
     pio = qdev_new(TYPE_RG_PIO);
@@ -405,6 +476,7 @@ static void rg34xxsp_init(MachineState *machine)
         sysbus_connect_irq(SYS_BUS_DEVICE(pio), i, qdev_get_gpio_in(gic, pio_eint_spi[i]));
     }
     rg_sysbus(machine, "r-pio", TYPE_RG_R_PIO, H616_R_PIO, NULL);
+    rg34xxsp_bt_init(machine, H616_UART1, qdev_get_gpio_in(gic, H616_SPI_UART1), pio);  /* UART1 + RTL8821CS BT */
     nmi = rg_sysbus(machine, "nmi", TYPE_RG_NMI, H616_NMI, qdev_get_gpio_in(gic, H616_SPI_NMI));
     input = qdev_new(TYPE_RG_INPUT);
     object_property_add_child(OBJECT(machine), "controls", OBJECT(input));
@@ -415,19 +487,26 @@ static void rg34xxsp_init(MachineState *machine)
     }
 
     /* SMHC0: TF1, the boot card. SMHC1: SDIO to the Wi-Fi chip (empty bus). SMHC2: TF2, the games card. */
-    tf1 = rg_sdhost(TYPE_AW_SDHOST_SUN50I_H616, H616_SMHC0, qdev_get_gpio_in(gic, H616_SPI_SMHC0), 0);
-    rg_sdhost(TYPE_AW_SDHOST_SUN50I_H616, H616_SMHC1, qdev_get_gpio_in(gic, H616_SPI_SMHC1), -1);
-    tf2 = rg_sdhost(TYPE_AW_SDHOST_SUN50I_H616_EMMC, H616_SMHC2, qdev_get_gpio_in(gic, H616_SPI_SMHC2), 1);
+    tf1 = rg_sdhost(TYPE_AW_SDHOST_SUN50I_H616, H616_SMHC0, qdev_get_gpio_in(gic, H616_SPI_SMHC0), 0, NULL);
+    rg_sdhost(TYPE_AW_SDHOST_SUN50I_H616, H616_SMHC1, qdev_get_gpio_in(gic, H616_SPI_SMHC1), -1, NULL);
+    rg_sdhost(TYPE_AW_SDHOST_SUN50I_H616_EMMC, H616_SMHC2, qdev_get_gpio_in(gic, H616_SPI_SMHC2), 1, &smhc2);
 
     /*
      * Pads the board ties to something other than a key (ReduxOS board device tree):
-     * PF6 TF1 card detect and PE22 TF2 card detect, low = card in; PI3 headphone detect, high = plugged;
-     * PG15 Wi-Fi interrupt line, idle high.
+     * PF6 TF1 card detect and PE22 TF2 card detect, low = card in; PG15 Wi-Fi interrupt line, idle high.
+     * TF2's switch follows the card in SMHC2's socket while the machine runs (/machine/tf2).
+     * PI3, the headphone jack switch, is one of the controls above ("headphones").
+     * PE6 panel ID strap, low = the original panel, the one the display model is (ReduxOS u-boot patch
+     * 0001 reads it to choose the device tree; Linux does not use the pad).
      */
     rg_pad(pio, RG_PIN(RG_PF, 6), !tf1);
-    rg_pad(pio, RG_PIN(RG_PE, 22), !tf2);
-    rg_pad(pio, RG_PIN(RG_PI, 3), 0);
     rg_pad(pio, RG_PIN(RG_PG, 15), 1);
+    dev = qdev_new(TYPE_RG_TFSLOT);
+    object_property_add_child(OBJECT(machine), "tf2", OBJECT(dev));
+    object_property_set_link(OBJECT(dev), "host", OBJECT(smhc2), &error_fatal);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    qdev_connect_gpio_out_named(dev, "cd-n", 0, qdev_get_gpio_in_named(pio, "pad-in", RG_PIN(RG_PE, 22)));
+    rg_pad(pio, RG_PIN(RG_PE, 6), 0);
 
     /* R_I2C + AXP717; its IRQ pin is the SoC's NMI pad, its PWRON pin the power key */
     dev = qdev_new(TYPE_AW_I2C_SUN6I);
@@ -439,6 +518,25 @@ static void rg34xxsp_init(MachineState *machine)
     i2c_slave_realize_and_unref(I2C_SLAVE(pmic), (I2CBus *)qdev_get_child_bus(dev, "i2c"), &error_fatal);
     qdev_connect_gpio_out_named(pmic, "irq-n", 0, qdev_get_gpio_in_named(nmi, "nmi-n", 0));
     qdev_connect_gpio_out_named(input, "power-key", 0, qdev_get_gpio_in_named(pmic, "power-key", 0));
+    /* USB: PHY, MUSB, EHCI0 + OHCI0 (rg34xxsp-usb.c); "usb0"/"usb1" above stay as the background */
+    rg34xxsp_usb_create(OBJECT(machine), gic, pmic);
+
+    /*
+     * Operating-point guard: the CPU clock from the clock unit against the CPU rail from the PMIC, by the
+     * operating points of the device tree being booted (table, speed bin and rail are read from it).
+     */
+    dev = qdev_new(TYPE_RG_OPP_GUARD);
+    object_property_add_child(OBJECT(machine), "opp-guard", OBJECT(dev));
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    i = rg34xxsp_axp717_rail(rg34xxsp_opp_guard_load(dev, machine->dtb,
+            object_property_get_uint(OBJECT(sid), "speed-fuse", &error_fatal)));
+    if ((int)i >= 0) {
+        qdev_connect_gpio_out_named(ccu, "cpu-khz", 0, qdev_get_gpio_in_named(dev, "cpu-khz", 0));
+        qdev_connect_gpio_out_named(pmic, "rail-uv", i, qdev_get_gpio_in_named(dev, "rail-uv", 0));
+    }
+
+    /* RTL8821CS Wi-Fi on SMHC1, powered by the PMIC's cldo4 and reset by PG18 (-M rg34xxsp,wifi=off: none) */
+    rg34xxsp_wifi_create(machine, pio, pmic);
 
     /* GPADC: both sticks through the analog mux that PI1/PI2 select. Thermal sensor. */
     dev = rg_sysbus(machine, "gpadc", TYPE_RG_GPADC, H616_GPADC, qdev_get_gpio_in(gic, H616_SPI_GPADC));
@@ -480,12 +578,23 @@ static void rg34xxsp_init(MachineState *machine)
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, H616_DMA);
     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, H616_SPI_DMA));
 
+    /* Crypto engine: sun50i-h616.dtsi crypto@1904000, GIC SPI 91. It sits on top of the "crypto" background region. */
+    dev = qdev_new(TYPE_RG_CE);
+    object_property_add_child(OBJECT(machine), "crypto", OBJECT(dev));
+    object_property_set_link(OBJECT(dev), "dma-memory", OBJECT(get_system_memory()), &error_fatal);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, 0x01904000);
+    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, 91));
+
     memory_region_add_subregion(get_system_memory(), H616_SDRAM, machine->ram);
 
     rg_binfo.loader_start = H616_SDRAM;
     rg_binfo.ram_size = machine->ram_size;
-    rg_binfo.psci_conduit = QEMU_PSCI_CONDUIT_SMC;
+    rg_binfo.psci_conduit = card_boot ? QEMU_PSCI_CONDUIT_DISABLED : QEMU_PSCI_CONDUIT_SMC;
     arm_load_kernel(cpus[0], machine, &rg_binfo);
+    if (card_boot) {
+        rg34xxsp_bootchain_create(machine);
+    }
 }
 
 static void rg34xxsp_machine_init(MachineClass *mc)
@@ -506,6 +615,8 @@ static void rg34xxsp_machine_init(MachineClass *mc)
     mc->default_ram_id = "rg34xxsp.ram";
     mc->auto_create_sdcard = true;
     machine_add_audiodev_property(mc);
+    rg34xxsp_wifi_class_init(OBJECT_CLASS(mc));
+    rg34xxsp_bt_class_props(OBJECT_CLASS(mc));
 }
 
 DEFINE_MACHINE_AARCH64("rg34xxsp", rg34xxsp_machine_init)

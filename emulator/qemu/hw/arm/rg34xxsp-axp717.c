@@ -12,15 +12,19 @@
  *  - the register-pointer I2C protocol and a 256-byte register file;
  *  - status, fuel gauge and ADC registers derived from three QOM properties
  *    that can be changed while the machine runs ("battery-percent",
- *    "battery-mv", "vbus");
+ *    "battery-mv", "vbus"), and an optional charge or discharge current
+ *    ("battery-ma", "battery-mah") that moves the fuel gauge over time;
  *  - the five interrupt enable and five interrupt status registers (write 1
  *    to clear) and the level-low IRQ pin;
  *  - the power key: press, release, short and long press events;
  *  - power off and restart through the power control register TF-A uses.
  *
  * What is not modelled:
- *  - Regulators are storage with the reset values of this board's rails. No
- *    rail gates, powers or resets any other device of the machine.
+ *  - Regulators: each rail's enable bit and voltage are decoded and shown
+ *    (properties "<rail>-on", "<rail>-uv", lines "rail-uv"), with the reset
+ *    values of this board's rails. No rail gates, powers or resets any
+ *    other device of the machine; the CPU rail feeds the operating-point
+ *    guard of rg34xxsp-power.c.
  *  - Watchdog, battery fault injection, state-of-charge warning levels,
  *    Type-C, the forced power-off of a very long key press, BC1.2 detection
  *    timing (the detected type is a constant) and ADC channel gating by the
@@ -165,10 +169,65 @@ OBJECT_DECLARE_SIMPLE_TYPE(RgAxp717State, RG_AXP717)
  */
 #define AXP717_PEK_LONG_MS              1500
 
+/*
+ * Regulators: Linux drivers/regulator/axp20x-regulator.c:768-847
+ * (axp717_dcdc1/2/3_ranges and axp717_regulators[], same order; masks at
+ * :144-146). Each rail has a selector field (voltage) and one enable bit.
+ * A range is "selectors first..last give min + n * step". Registers
+ * 0x86, 0x94, 0x99, 0x9a, 0x9c: include/linux/mfd/axp20x.h:148-160.
+ */
+typedef struct Axp717Rail {
+    const char *name;           /* regulator node name in the device tree */
+    uint8_t vreg, vmask, vshift;
+    uint8_t ereg, ebit;
+    struct {
+        uint8_t first, last;
+        uint32_t min_uv, step_uv;
+    } range[3];
+} Axp717Rail;
+
+#define AXP717_DCDC_LOW     { 0, 70, 500000, 10000 }
+#define AXP717_LDO(n, vreg, ereg, ebit)                                     \
+    { n, vreg, 0x1f, 0, ereg, ebit, { { 0, 30, 500000, 100000 } } }
+
+static const Axp717Rail axp717_rails[] = {
+    { "dcdc1", AXP717_DCDC1_CONTROL, 0x7f, 0, AXP717_DCDC_OUTPUT_CONTROL, 0,
+      { AXP717_DCDC_LOW, { 71, 87, 1220000, 20000 } } },
+    { "dcdc2", AXP717_DCDC2_CONTROL, 0x7f, 0, AXP717_DCDC_OUTPUT_CONTROL, 1,
+      { AXP717_DCDC_LOW, { 71, 87, 1220000, 20000 },
+        { 88, 106, 1600000, 100000 } } },
+    { "dcdc3", AXP717_DCDC3_CONTROL, 0x7f, 0, AXP717_DCDC_OUTPUT_CONTROL, 2,
+      { AXP717_DCDC_LOW, { 71, 102, 1220000, 20000 } } },
+    { "dcdc4", 0x86, 0x7f, 0, AXP717_DCDC_OUTPUT_CONTROL, 3,
+      { { 0, 27, 1000000, 100000 } } },
+    AXP717_LDO("aldo1", AXP717_ALDO1_CONTROL, AXP717_LDO0_OUTPUT_CONTROL, 0),
+    AXP717_LDO("aldo2", 0x94, AXP717_LDO0_OUTPUT_CONTROL, 1),
+    AXP717_LDO("aldo3", AXP717_ALDO3_CONTROL, AXP717_LDO0_OUTPUT_CONTROL, 2),
+    AXP717_LDO("aldo4", AXP717_ALDO4_CONTROL, AXP717_LDO0_OUTPUT_CONTROL, 3),
+    AXP717_LDO("bldo1", AXP717_BLDO1_CONTROL, AXP717_LDO0_OUTPUT_CONTROL, 4),
+    AXP717_LDO("bldo2", AXP717_BLDO2_CONTROL, AXP717_LDO0_OUTPUT_CONTROL, 5),
+    AXP717_LDO("bldo3", 0x99, AXP717_LDO0_OUTPUT_CONTROL, 6),
+    AXP717_LDO("bldo4", 0x9a, AXP717_LDO0_OUTPUT_CONTROL, 7),
+    AXP717_LDO("cldo1", AXP717_CLDO1_CONTROL, AXP717_LDO1_OUTPUT_CONTROL, 0),
+    AXP717_LDO("cldo2", 0x9c, AXP717_LDO1_OUTPUT_CONTROL, 1),
+    AXP717_LDO("cldo3", AXP717_CLDO3_CONTROL, AXP717_LDO1_OUTPUT_CONTROL, 2),
+    AXP717_LDO("cldo4", AXP717_CLDO4_CONTROL, AXP717_LDO1_OUTPUT_CONTROL, 3),
+    { "cpusldo", AXP717_CPUSLDO_CONTROL, 0x1f, 0,
+      AXP717_LDO1_OUTPUT_CONTROL, 4, { { 0, 18, 500000, 50000 } } },
+    { "boost", AXP717_BOOST_CONTROL, 0xf0, 4, AXP717_MODULE_EN_CONTROL_2, 4,
+      { { 0, 15, 4550000, 64000 } } },
+};
+
+#define AXP717_NR_RAILS     ARRAY_SIZE(axp717_rails)
+
 struct RgAxp717State {
     I2CSlave parent_obj;
 
     qemu_irq irq_n;
+    qemu_irq rail_uv[AXP717_NR_RAILS];
+    int32_t rail_sent[AXP717_NR_RAILS];     /* what "rail-uv" last carried */
+    qemu_irq vbus_out;
+    qemu_irq cldo4;             /* gpio out "cldo4": 1 while the vcc-wifi rail is enabled */
     QEMUTimer pek_timer;
 
     uint8_t regs[AXP717_NR_REGS];
@@ -180,6 +239,17 @@ struct RgAxp717State {
     uint32_t battery_mv;
     bool vbus;
     bool pek_down;
+
+    /*
+     * Battery over time (optional): a current that moves the fuel gauge.
+     * battery_ma > 0 charges (only while the charger is charging), < 0
+     * discharges (only while there is no USB power); 0 = the gauge stays
+     * where "battery-percent" put it.
+     */
+    QEMUTimer gauge_timer;
+    int32_t battery_ma;
+    uint32_t battery_mah;
+    int64_t gauge_acc;          /* mA * ms not yet turned into a percent */
 
     bool pek_long;              /* this press was reported as a long one */
     bool pek_release_pending;   /* release waits for the press to be acked */
@@ -301,6 +371,77 @@ static void axp717_update_status(RgAxp717State *s)
     }
 }
 
+/* ---- regulators ---- */
+
+/* The voltage a rail's selector field asks for; 0 = not a listed selector */
+static uint32_t axp717_rail_uv(const RgAxp717State *s, unsigned n)
+{
+    const Axp717Rail *r = &axp717_rails[n];
+    unsigned sel = (s->regs[r->vreg] & r->vmask) >> r->vshift;
+    unsigned i;
+
+    for (i = 0; i < ARRAY_SIZE(r->range) && r->range[i].step_uv; i++) {
+        if (sel >= r->range[i].first && sel <= r->range[i].last) {
+            return r->range[i].min_uv +
+                   (sel - r->range[i].first) * r->range[i].step_uv;
+        }
+    }
+    return 0;
+}
+
+static bool axp717_rail_on(const RgAxp717State *s, unsigned n)
+{
+    return s->regs[axp717_rails[n].ereg] & (1u << axp717_rails[n].ebit);
+}
+
+/*
+ * Publish every rail whose output changed on its "rail-uv" line. The model
+ * switches at once: the ramp delay of the DCDCs (640 uV/us in the driver's
+ * AXP_DESC_RANGES_DELAY) is the driver's wait, not something it reads back.
+ */
+static void axp717_rails_update(RgAxp717State *s, bool force)
+{
+    unsigned n;
+
+    for (n = 0; n < AXP717_NR_RAILS; n++) {
+        int32_t uv = axp717_rail_on(s, n) ? axp717_rail_uv(s, n) : 0;
+
+        if (force || uv != s->rail_sent[n]) {
+            s->rail_sent[n] = uv;
+            qemu_set_irq(s->rail_uv[n], uv);
+        }
+    }
+}
+
+/* include/hw/arm/rg34xxsp.h */
+int rg34xxsp_axp717_rail(const char *name)
+{
+    unsigned n;
+
+    for (n = 0; name && n < AXP717_NR_RAILS; n++) {
+        if (!strcmp(name, axp717_rails[n].name)) {
+            return n;
+        }
+    }
+    return -1;
+}
+
+static void axp717_get_rail_uv(Object *obj, Visitor *v, const char *name,
+                               void *opaque, Error **errp)
+{
+    uint32_t value = axp717_rail_uv(RG_AXP717(obj), (uintptr_t)opaque);
+
+    visit_type_uint32(v, name, &value, errp);
+}
+
+static void axp717_get_rail_on(Object *obj, Visitor *v, const char *name,
+                               void *opaque, Error **errp)
+{
+    bool value = axp717_rail_on(RG_AXP717(obj), (uintptr_t)opaque);
+
+    visit_type_bool(v, name, &value, errp);
+}
+
 /* ---- power key ---- */
 
 /*
@@ -407,6 +548,7 @@ static void axp717_write(RgAxp717State *s, uint8_t reg, uint8_t value)
     case AXP717_ADC_DATA_SEL:           /* axp20x_adc.c:402-420 */
         s->regs[reg] = value;
         axp717_update_status(s);
+        axp717_rails_update(s, false);      /* 0x19 bit 4: boost enable */
         break;
 
     case AXP717_POWER_CONTROL:
@@ -447,14 +589,24 @@ static void axp717_write(RgAxp717State *s, uint8_t reg, uint8_t value)
 
     default:
         /*
-         * Regulators (axp20x-regulator.c:789-847), charger and input limits
-         * and the registers no driver touches: plain storage.
+         * Regulators (axp20x-regulator.c:789-847: tracked, see
+         * axp717_rails[]), charger and input limits and the registers no
+         * driver touches: storage.
          */
         if (reg > AXP717_MAX_REGISTER) {
             qemu_log_mask(LOG_UNIMP, "%s: write 0x%02x to register 0x%02x\n",
                           TYPE_RG_AXP717, value, reg);
         }
         s->regs[reg] = value;
+        if (reg == AXP717_BOOST_CONTROL ||
+            (reg >= AXP717_DCDC_OUTPUT_CONTROL &&
+             reg <= AXP717_CPUSLDO_CONTROL)) {
+            axp717_rails_update(s, false);
+        }
+        if (reg == AXP717_LDO1_OUTPUT_CONTROL) {
+            /* axp20x-regulator.c:838-840: CLDO4 is enabled by bit 3 */
+            qemu_set_irq(s->cldo4, !!(value & BIT(3)));
+        }
         break;
     }
 }
@@ -568,6 +720,100 @@ static void axp717_set_battery_mv(Object *obj, Visitor *v, const char *name,
     }
 }
 
+/*
+ * Fuel gauge over time. The gauge counts whole percent of "battery-mah"
+ * (default 3000: charge-full-design-microamp-hours of the board device
+ * tree's simple-battery node). Model choice: a plain coulomb counter, one
+ * step a second of guest time; the chip's own gauge algorithm is not
+ * described by any source used here. Each new percent is reported like a
+ * "battery-percent" change (GAUGE_NEW_SOC, drivers/mfd/axp20x.c:669).
+ */
+#define AXP717_GAUGE_TICK_MS    1000
+
+static void axp717_gauge_tick(void *opaque)
+{
+    RgAxp717State *s = opaque;
+    bool charging = (s->regs[AXP717_PMU_STATUS_2] & AXP717_BAT_STATUS_MASK)
+                    == AXP717_BAT_CHRG;
+    int64_t unit = (int64_t)MAX(s->battery_mah, 1) * 36000; /* 1 % in mA ms */
+    uint8_t percent = s->battery_percent;
+
+    if ((s->battery_ma > 0 && charging) || (s->battery_ma < 0 && !s->vbus)) {
+        s->gauge_acc += (int64_t)s->battery_ma * AXP717_GAUGE_TICK_MS;
+    }
+    while (s->gauge_acc >= unit) {
+        s->gauge_acc -= unit;
+        percent = MIN(percent + 1, 100);
+    }
+    while (s->gauge_acc <= -unit) {
+        s->gauge_acc += unit;
+        percent = percent ? percent - 1 : 0;
+    }
+    if (percent != s->battery_percent) {
+        s->battery_percent = percent;
+        axp717_update_status(s);
+        axp717_irq_raise(s, AXP717_IRQ0_STATE, AXP717_IRQ0_GAUGE_NEW_SOC);
+    }
+    if (s->battery_ma) {
+        timer_mod(&s->gauge_timer, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
+                  AXP717_GAUGE_TICK_MS);
+    }
+}
+
+static void axp717_get_battery_ma(Object *obj, Visitor *v, const char *name,
+                                  void *opaque, Error **errp)
+{
+    RgAxp717State *s = RG_AXP717(obj);
+
+    visit_type_int32(v, name, &s->battery_ma, errp);
+}
+
+static void axp717_set_battery_ma(Object *obj, Visitor *v, const char *name,
+                                  void *opaque, Error **errp)
+{
+    RgAxp717State *s = RG_AXP717(obj);
+    int32_t value;
+
+    if (!visit_type_int32(v, name, &value, errp)) {
+        return;
+    }
+    s->battery_ma = value;
+    s->gauge_acc = 0;
+    if (!qdev_is_realized(DEVICE(s))) {
+        return;
+    }
+    if (value) {
+        timer_mod(&s->gauge_timer, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
+                  AXP717_GAUGE_TICK_MS);
+    } else {
+        timer_del(&s->gauge_timer);
+    }
+}
+
+static void axp717_get_battery_mah(Object *obj, Visitor *v, const char *name,
+                                   void *opaque, Error **errp)
+{
+    RgAxp717State *s = RG_AXP717(obj);
+
+    visit_type_uint32(v, name, &s->battery_mah, errp);
+}
+
+static void axp717_set_battery_mah(Object *obj, Visitor *v, const char *name,
+                                   void *opaque, Error **errp)
+{
+    RgAxp717State *s = RG_AXP717(obj);
+    uint32_t value;
+
+    if (!visit_type_uint32(v, name, &value, errp)) {
+        return;
+    }
+    if (!value) {
+        error_setg(errp, "battery-mah must not be 0");
+        return;
+    }
+    s->battery_mah = value;
+}
+
 static bool axp717_get_vbus(Object *obj, Error **errp)
 {
     return RG_AXP717(obj)->vbus;
@@ -584,6 +830,7 @@ static void axp717_set_vbus(Object *obj, bool value, Error **errp)
     if (!qdev_is_realized(DEVICE(s))) {
         return;
     }
+    qemu_set_irq(s->vbus_out, value);
     axp717_update_status(s);
     /*
      * axp20x_usb_power.c:725-729 requests VBUS_PLUGIN and VBUS_REMOVAL; its
@@ -676,7 +923,13 @@ static void axp717_reset_enter(Object *obj, ResetType type)
 
 static void axp717_reset_hold(Object *obj, ResetType type)
 {
-    axp717_irq_update(RG_AXP717(obj));
+    RgAxp717State *s = RG_AXP717(obj);
+
+    axp717_irq_update(s);
+    axp717_rails_update(s, true);
+    /* VBUS is the outside world's: tell the USB model what it is (it may have been set before realize) */
+    qemu_set_irq(s->vbus_out, s->vbus);
+    qemu_set_irq(s->cldo4, !!(s->regs[AXP717_LDO1_OUTPUT_CONTROL] & BIT(3)));
 }
 
 static void axp717_realize(DeviceState *dev, Error **errp)
@@ -684,6 +937,11 @@ static void axp717_realize(DeviceState *dev, Error **errp)
     RgAxp717State *s = RG_AXP717(dev);
 
     timer_init_ms(&s->pek_timer, QEMU_CLOCK_VIRTUAL, axp717_pek_long, s);
+    timer_init_ms(&s->gauge_timer, QEMU_CLOCK_VIRTUAL, axp717_gauge_tick, s);
+    if (s->battery_ma) {
+        timer_mod(&s->gauge_timer, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
+                  AXP717_GAUGE_TICK_MS);
+    }
 }
 
 static void axp717_unrealize(DeviceState *dev)
@@ -691,6 +949,7 @@ static void axp717_unrealize(DeviceState *dev)
     RgAxp717State *s = RG_AXP717(dev);
 
     timer_del(&s->pek_timer);
+    timer_del(&s->gauge_timer);
 }
 
 static void axp717_init(Object *obj)
@@ -701,8 +960,12 @@ static void axp717_init(Object *obj)
     s->battery_percent = 80;
     s->battery_mv = 3900;
     s->vbus = false;
+    s->battery_mah = 3000;
 
     qdev_init_gpio_out_named(dev, &s->irq_n, "irq-n", 1);
+    qdev_init_gpio_out_named(dev, s->rail_uv, "rail-uv", AXP717_NR_RAILS);
+    qdev_init_gpio_out_named(dev, &s->vbus_out, "vbus", 1);
+    qdev_init_gpio_out_named(dev, &s->cldo4, "cldo4", 1);
     qdev_init_gpio_in_named(dev, axp717_power_key, "power-key", 1);
 }
 
@@ -722,6 +985,11 @@ static const VMStateDescription vmstate_axp717 = {
         VMSTATE_BOOL(pek_down, RgAxp717State),
         VMSTATE_BOOL(pek_long, RgAxp717State),
         VMSTATE_BOOL(pek_release_pending, RgAxp717State),
+        VMSTATE_INT32_ARRAY(rail_sent, RgAxp717State, AXP717_NR_RAILS),
+        VMSTATE_TIMER(gauge_timer, RgAxp717State),
+        VMSTATE_INT32(battery_ma, RgAxp717State),
+        VMSTATE_UINT32(battery_mah, RgAxp717State),
+        VMSTATE_INT64(gauge_acc, RgAxp717State),
         VMSTATE_END_OF_LIST()
     }
 };
@@ -752,6 +1020,31 @@ static void axp717_class_init(ObjectClass *klass, const void *data)
                               axp717_set_battery_mv, NULL, NULL);
     object_class_property_set_description(klass, "battery-mv",
         "Battery voltage in millivolts (default 3900)");
+    object_class_property_add(klass, "battery-ma", "int32",
+                              axp717_get_battery_ma, axp717_set_battery_ma,
+                              NULL, NULL);
+    object_class_property_set_description(klass, "battery-ma",
+        "Current that moves the fuel gauge over guest time, mA: > 0 "
+        "charges while the charger is charging, < 0 discharges while on "
+        "battery, 0 (default) leaves the gauge alone");
+    object_class_property_add(klass, "battery-mah", "uint32",
+                              axp717_get_battery_mah, axp717_set_battery_mah,
+                              NULL, NULL);
+    object_class_property_set_description(klass, "battery-mah",
+        "Battery capacity the gauge counts against, mAh (default 3000)");
+    for (uintptr_t n = 0; n < AXP717_NR_RAILS; n++) {
+        g_autofree char *uv = g_strdup_printf("%s-uv", axp717_rails[n].name);
+        g_autofree char *on = g_strdup_printf("%s-on", axp717_rails[n].name);
+
+        object_class_property_add(klass, uv, "uint32", axp717_get_rail_uv,
+                                  NULL, NULL, (void *)n);
+        object_class_property_set_description(klass, uv,
+            "voltage the rail is programmed to, microvolts (read only)");
+        object_class_property_add(klass, on, "bool", axp717_get_rail_on,
+                                  NULL, NULL, (void *)n);
+        object_class_property_set_description(klass, on,
+            "the rail's enable bit (read only)");
+    }
     object_class_property_add_bool(klass, "vbus", axp717_get_vbus,
                                    axp717_set_vbus);
     object_class_property_set_description(klass, "vbus",

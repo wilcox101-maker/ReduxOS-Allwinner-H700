@@ -64,7 +64,7 @@ Decision (maintainer, via the Manager, 2026-11-21) for the kernel and bootloader
 
 | Tool | Upstream source (pin) | Licence | How it is used |
 |---|---|---|---|
-| QEMU, with the virtual RG34XX-SP machine | [qemu-project/qemu](https://gitlab.com/qemu-project/qemu) tag `v11.1.4` = `d82d183997549b1c62836a19621dad1cb48fbaf5` + `emulator/qemu/patches/` (H616 SD host classes, build entries) + the new machine files under `emulator/qemu/hw/arm/` (ours, written from the open Linux drivers and public datasheets; no vendor code or data) | GPL-2.0-or-later (QEMU and our files; QEMU's bundled parts keep theirs) | `emulator/build-qemu.sh` builds it from source on the build host or in CI; `emulator/h700-test.sh` boots a device image on it. No binary is committed and none enters an image ([`emulator/README.md`](emulator/README.md)) |
+| QEMU, with the virtual RG34XX-SP machine | [qemu-project/qemu](https://gitlab.com/qemu-project/qemu) tag `v11.1.4` = `d82d183997549b1c62836a19621dad1cb48fbaf5` + `emulator/qemu/patches/` (H616 SD host classes, SDIO card interrupt, build entries) + the new machine files under `emulator/qemu/hw/arm/` (ours, written from the open Linux drivers, u-boot and TF-A sources and public datasheets and specifications; no vendor code or data) | GPL-2.0-or-later (QEMU and our files; QEMU's bundled parts keep theirs) | `emulator/build-qemu.sh` builds it from source on the build host or in CI; `emulator/h700-test.sh` boots a device image on it. No binary is committed and none enters an image ([`emulator/README.md`](emulator/README.md)) |
 
 ## Source-built libretro cores
 

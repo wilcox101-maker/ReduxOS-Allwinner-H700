@@ -142,9 +142,12 @@ jobs:
       - name: Boot that image on the virtual RG34XX-SP
         if: steps.chg.outputs.run == '1' && steps.img.outputs.run != ''
         run: ./emulator/h700-test.sh "$(ls "$RUNNER_TEMP"/img/*.img.zst)"
+      - name: Boot it again through its own SPL, TF-A and u-boot (card boot)
+        if: steps.chg.outputs.run == '1' && steps.img.outputs.run != ''
+        run: ./emulator/h700-test.sh --card-boot "$(ls "$RUNNER_TEMP"/img/*.img.zst)"
       - name: Collect the report
         if: always() && steps.img.outputs.run != ''
-        run: mkdir -p virtual-device && cp "$RUNNER_TEMP"/img/*.h700.* virtual-device/ 2>/dev/null || true
+        run: mkdir -p virtual-device && cp "$RUNNER_TEMP"/img/*.h700.* "$RUNNER_TEMP"/img/*.h700-card.* virtual-device/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always() && steps.img.outputs.run != ''
         with:

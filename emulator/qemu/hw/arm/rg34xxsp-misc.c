@@ -1162,6 +1162,13 @@ static void rg_ppu_class_init(ObjectClass *klass, const void *data)
 
 #define PWM_BACKLIGHT_CH    0           /* pwm-backlight of the device tree */
 #define PWM_BACKLIGHT_MAX   255
+/*
+ * Board device tree: vibrator { compatible = "pwm-vibrator"; pwms = <&pwm 2
+ * 500000 0>; pwm-names = "enable"; }. drivers/input/misc/pwm-vibra.c
+ * pwm_vibrator_start() applies duty = level * period / 0xffff with the
+ * channel enabled, pwm_vibrator_stop() disables it.
+ */
+#define PWM_VIBRATOR_CH     2
 
 OBJECT_DECLARE_SIMPLE_TYPE(RgPwmState, RG_PWM)
 
@@ -1172,6 +1179,8 @@ struct RgPwmState {
     qemu_irq backlight;
     uint32_t regs[PWM_NREGS];
     int32_t level;                      /* last value sent on "backlight" */
+    int32_t vib_level;                  /* motor channel's level, 0..255 */
+    uint32_t vib_starts;                /* times the motor went 0 -> on */
 };
 
 /*
@@ -1222,6 +1231,26 @@ static void rg_pwm_update_backlight(RgPwmState *s)
     }
 }
 
+/* The motor: no listener, only the "vibration" properties for a test */
+static void rg_pwm_update_vibrator(RgPwmState *s)
+{
+    int level = rg_pwm_channel_level(s, PWM_VIBRATOR_CH);
+
+    if (level && !s->vib_level) {
+        s->vib_starts++;
+    }
+    s->vib_level = level;
+}
+
+static void rg_pwm_get_vibration(Object *obj, Visitor *v, const char *name,
+                                 void *opaque, Error **errp)
+{
+    RgPwmState *s = RG_PWM(obj);
+    uint32_t value = opaque ? s->vib_starts : s->vib_level;
+
+    visit_type_uint32(v, name, &value, errp);
+}
+
 static bool rg_pwm_is_pcr(hwaddr offset)
 {
     return offset >= PWM_PCR(0) && offset <= PWM_PCR(PWM_NUM_CHANNELS - 1) &&
@@ -1257,6 +1286,7 @@ static void rg_pwm_write(void *opaque, hwaddr offset, uint64_t val,
      */
     s->regs[offset / 4] = val;
     rg_pwm_update_backlight(s);
+    rg_pwm_update_vibrator(s);
 }
 
 RG_MISC_OPS(rg_pwm);
@@ -1267,6 +1297,7 @@ static void rg_pwm_reset_hold(Object *obj, ResetType type)
 
     memset(s->regs, 0, sizeof(s->regs));
     rg_pwm_update_backlight(s);
+    rg_pwm_update_vibrator(s);          /* the start counter is kept */
 }
 
 static void rg_pwm_realize(DeviceState *dev, Error **errp)
@@ -1286,6 +1317,8 @@ static const VMStateDescription vmstate_rg_pwm = {
     .fields = (const VMStateField[]) {
         VMSTATE_UINT32_ARRAY(regs, RgPwmState, PWM_NREGS),
         VMSTATE_INT32(level, RgPwmState),
+        VMSTATE_INT32(vib_level, RgPwmState),
+        VMSTATE_UINT32(vib_starts, RgPwmState),
         VMSTATE_END_OF_LIST()
     }
 };
@@ -1298,6 +1331,15 @@ static void rg_pwm_class_init(ObjectClass *klass, const void *data)
     dc->realize = rg_pwm_realize;
     dc->vmsd = &vmstate_rg_pwm;
     rc->phases.hold = rg_pwm_reset_hold;
+
+    object_class_property_add(klass, "vibration", "uint32",
+                              rg_pwm_get_vibration, NULL, NULL, NULL);
+    object_class_property_set_description(klass, "vibration",
+        "vibration motor drive (PWM channel 2), 0 = off .. 255 (read only)");
+    object_class_property_add(klass, "vibration-starts", "uint32",
+                              rg_pwm_get_vibration, NULL, NULL, (void *)1);
+    object_class_property_set_description(klass, "vibration-starts",
+        "times the motor was switched on since the machine started");
 }
 
 /* ------------------------------------------------------------------------ */

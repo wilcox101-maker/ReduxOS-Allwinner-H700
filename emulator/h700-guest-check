@@ -4,9 +4,14 @@
 # of a device image by emulator/h700-test.sh; never shipped. It reports what the image's own kernel and
 # drivers see, one "== key: value" line per fact on the console, and asks the host for outside events with
 # "== step: ..." lines (emulator/h700ctl.py watch does them: a key press, a model property, a screenshot).
-# The host parses the console log; this script changes nothing on the card except what it restores.
+# The host parses the console log; this script changes nothing on the boot card except what it restores. For its
+# checks it loads the gadget modules and, where the image has not, the cpufreq driver; the image's games-card
+# service writes its folders to the test's own TF2 card.
 # Steps the host acts on: await NAME SECONDS | shot NAME | diff A B | key NAME | keys | sticks | lid | supply | tone-start |
-# pcm-mark | tone-end | power-key.
+# pcm-mark | tone-end | power-key, and (answered through the thermal sensor, see ask()) usb-cable in|out | usb-gadget |
+# props NAME | tf2-insert | tf2-eject | battery-percent N | headphones true|false | s2idle.
+# In card-boot mode (the image's own SPL, TF-A and u-boot started the kernel: /chosen/u-boot,version exists) only
+# the boot facts are reported, then the power key: `h700-test.sh --card-boot`.
 out() { echo "== $*"; }
 val() { cat "$1" 2>/dev/null | tr -d '\0' | tr '\n' ' ' | sed 's/ *$//'; }
 out GCBEGIN
@@ -15,6 +20,30 @@ out "model: $(val /proc/device-tree/model)"
 out "kernel: $(uname -r)"
 out "state: $(systemctl is-system-running 2>/dev/null) failed=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd, -)"
 out "cpus: online=$(val /sys/devices/system/cpu/online) timer=$(dmesg | sed -n 's/.*arch_timer: cp15 timer.* running at \([0-9.]*MHz\).*/\1/p' | head -1) mem=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)MiB"
+# Boot chain: PSCI as Linux found it (drivers/firmware/psci/psci.c psci_probe(), psci_init_smccc()), the SoC id only
+# a firmware with SMCCC_ARCH_SOC_ID gives (drivers/firmware/smccc/soc_id.c), what u-boot left in /chosen
+# (boot/fdt_support.c fdt_chosen()) and in the memory node, and the kernel arguments of the extlinux entry.
+K=$(dmesg)
+kmsg() { printf '%s\n' "$K" | sed -n "$1" | head -1; }
+ubv=$(val /proc/device-tree/chosen/u-boot,version)
+out "bootchain-psci: version=$(kmsg 's/.*psci: PSCIv\([0-9.]*\) detected in firmware.*/\1/p') method=$(val /proc/device-tree/psci/method) smccc=$(kmsg 's/.*psci: SMC Calling Convention v\([0-9.]*\).*/\1/p') soc-id=$(val /sys/devices/soc0/soc_id | grep . || echo none)"
+out "bootchain-cpus: online=$(val /sys/devices/system/cpu/online) secondaries-booted=$(printf '%s\n' "$K" | grep -c 'Booted secondary processor') entry=$(kmsg 's/.*CPU: All CPU(s) started at \(EL[0-9]\).*/\1/p')"
+out "bootchain-uboot: version=${ubv:-none} dt-panel=$([ -e /sys/bus/spi/devices/spi0.0/of_node ] && echo yes || echo no) dt-memory-reg=$(od -A n -t x1 /proc/device-tree/memory*/reg 2>/dev/null | tr -d ' \n' | grep . || echo none)"
+out "bootchain-cmdline: $(val /proc/cmdline)"
+if [ -n "$ubv" ]; then
+	# CPU_OFF and CPU_ON again through the firmware (drivers/firmware/psci/psci.c psci_cpu_kill()); both sysfs
+	# writes return when the core has gone or come back
+	c3=/sys/devices/system/cpu/cpu3/online; k0=$(dmesg | grep -c 'psci: CPU3 killed')
+	echo 0 > $c3 2>/dev/null; off=$(val $c3); echo 1 > $c3 2>/dev/null
+	out "bootchain-hotplug: cpu3-after-off=$off cpu3-after-on=$(val $c3) killed=$(( $(dmesg | grep -c 'psci: CPU3 killed') - k0 )) online=$(val /sys/devices/system/cpu/online)"
+	out "dmesg-bad: $(dmesg | grep -cE 'WARNING:|BUG:|Oops|Call trace|Unable to handle|rcu_sched.*stall')"
+	out GCEND
+	out "step: power-key"
+	sleep 90
+	out "power-key: no power-off after 90 s"
+	systemctl poweroff
+	exit 0
+fi
 # RTC seconds and guest time at the moment the RTC second changes (for the clock check at the end). One process
 # reads both, and brackets the change between two clock readings: "<rtc s> <guest s> <bracket ms>". A wide bracket
 # (the reader was pushed aside just then) is tried again on the next second, at most five times.
@@ -150,9 +179,244 @@ WAIT=1 step pcm-mark
 kill "$TONE" 2>/dev/null; wait "$TONE" 2>/dev/null
 step tone-end
 
+# ---- the blocks added after the first 21 checks: USB, Bluetooth, Wi-Fi, crypto engine, TF2, LEDs, motor, jack, rails ----
+# ask: a step the guest must not run ahead of. The host does it and then answers through the thermal sensor (it
+# moves the temperature by 4 degrees; the supply check above has read its 71 degrees by now), as "await" does.
+ask() {
+	local t d; t=$(val /sys/class/thermal/thermal_zone0/temp); out "step: $*"
+	for _ in $(seq 450); do
+		d=$(( $(val /sys/class/thermal/thermal_zone0/temp) - t )); [ "${d#-}" -ge 1000 ] && return 0; sleep 0.2
+	done
+	out "no-answer: $*"; return 1
+}
+# wait_for SECONDS COMMAND...: poll until the command succeeds
+wait_for() { local n=$(( $1 * 5 )); shift; while [ "$n" -gt 0 ]; do "$@" && return 0; sleep 0.2; n=$((n - 1)); done; return 1; }
+# drv BUS DEVICE DRIVER [MODULE]: the driver bound to a device; "unbound" = the image has the driver and it did not
+# bind; "nodriver" = this image has no such driver; "absent" = this image's device tree has no such device
+drv() {
+	local p=/sys/bus/$1/devices/$2
+	if [ -e "$p/driver" ]; then basename "$(readlink -f "$p/driver")"
+	elif [ ! -e "$p" ]; then echo absent
+	elif [ -d "/sys/bus/$1/drivers/$3" ] || modinfo "${4:-$3}" >/dev/null 2>&1; then echo unbound
+	else echo nodriver; fi
+}
+has() { command -v "$1" >/dev/null 2>&1; }
+
+# Bluetooth first: hci_uart is loaded late by udev and hci0 is registered only once the three-wire link is up
+# (hci_serdev.c, HCI_UART_INIT_PENDING); then btrtl loads the image's firmware and bluetoothd powers hci0 on.
+bt_up() { hciconfig hci0 2>/dev/null | grep -q 'UP RUNNING'; }
+sd=/sys/bus/serial/devices/serial0-0
+if [ "$(drv serial serial0-0 hci_uart_h5 hci_uart)" = hci_uart_h5 ] && has hciconfig; then wait_for 90 bt_up; fi
+out "bt-probe: serdev=$(drv serial serial0-0 hci_uart_h5 hci_uart) compatible=$(tr '\0' ',' < $sd/of_node/compatible 2>/dev/null | sed 's/,$//') hci0=$([ -e /sys/class/bluetooth/hci0 ] && echo present || echo absent) bluetoothd=$(systemctl is-active bluetooth 2>/dev/null) tools=$(has hciconfig && has hcitool && echo yes || echo no)"
+d=$(dmesg | grep -E 'Bluetooth: hci[0-9]+: ')
+out "bt-rtl: $(echo "$d" | sed -n 's/.*RTL: examining //p' | tail -1) rom_version=$(echo "$d" | sed -n 's/.*rom_version status=\([0-9a-f]*\) version=\([0-9a-f]*\).*/\1:\2/p' | tail -1) fw=$(echo "$d" | sed -n 's/.*RTL: loading \(rtl_bt\/[^ ]*_fw[^ ]*\)/\1/p' | tail -1) config=$(echo "$d" | sed -n 's/.*RTL: loading \(rtl_bt\/[^ ]*_config[^ ]*\)/\1/p' | tail -1) $(echo "$d" | sed -n 's/.*RTL: cfg_sz \([0-9]*\), total sz \([0-9]*\)/cfg_sz=\1 total_sz=\2/p' | tail -1) fw_version=$(echo "$d" | sed -n 's/.*RTL: fw version \(0x[0-9a-f]*\)/\1/p' | tail -1)"
+if has hciconfig && has hcitool; then
+	h=$(hciconfig -a hci0 2>/dev/null)
+	out "bt-hci: addr=$(echo "$h" | sed -n 's/.*BD Address: \([0-9A-F:]*\).*/\1/p') flags=$(echo "$h" | sed -n 3p | xargs | tr ' ' ',') bus=$(echo "$h" | sed -n 's/.*Bus: \([A-Z0-9]*\).*/\1/p') hci_ver=$(echo "$h" | sed -n 's/.*HCI Version: [^(]*(\(0x[0-9a-f]*\)).*/\1/p') manufacturer=$(echo "$h" | sed -n 's/.*Manufacturer: .*(\([0-9]*\)).*/\1/p') rx_errors=$(echo "$h" | sed -n 's/.*RX bytes.*errors:\([0-9]*\).*/\1/p') tx_errors=$(echo "$h" | sed -n 's/.*TX bytes.*errors:\([0-9]*\).*/\1/p')"
+	# an inquiry of 2 x 1.28 s straight to the controller: it must end by itself and, with no radio, list nobody
+	t=$(date +%s); r=$(timeout 60 hcitool inq --length=2 2>&1); rc=$?
+	out "bt-inquiry: rc=$rc found=$(echo "$r" | grep -c '^[[:space:]]') secs=$(( $(date +%s) - t ))"
+fi
+d=$(dmesg | grep -E 'Bluetooth: hci[0-9]+: ' | grep -iE 'timeout|timed out|failed|error|mismatch|invalid|out-of-order|reset|unexpected|unknown')
+out "bt-errors: count=$(echo -n "$d" | grep -c .) first=$(echo "$d" | head -1 | sed 's/^\[[^]]*\] //' | cut -c1-120)"
+ask props bt
+
+# Wi-Fi: the SDIO card by controller address, the firmware line, wlan0, and one active scan (iwd scans on its
+# own and a second request then gets EBUSY, so ask until a scan lists the model's access point, 10 times at most)
+wc=$(ls -d /sys/bus/platform/devices/4021000.mmc/mmc_host/mmc*/mmc*:* 2>/dev/null | head -1)
+wf=$(ls -d "$wc"/mmc*:*:1 2>/dev/null | head -1)
+out "wifi-card: type=$([ -n "$wc" ] && val "$wc/type" || echo empty) vendor=$(val "$wf/vendor") device=$(val "$wf/device") class=$(val "$wf/class") driver=$(if [ -e "$wf/driver" ]; then basename "$(readlink -f "$wf/driver")"; elif modinfo rtw88_8821cs >/dev/null 2>&1; then echo unbound; else echo nodriver; fi)"
+out "wifi-fw: $(dmesg | sed -n 's/.*rtw88_8821cs [^ ]*: \(Firmware version.*\)/\1/p' | tail -1 | grep . || echo none)"
+wi=$(ls "$wf/net" 2>/dev/null | head -1)
+if [ -n "$wi" ]; then
+	ip link set "$wi" up 2>/dev/null; rc=$?
+	out "wifi-if: name=$wi addr=$(val "/sys/class/net/$wi/address") up-rc=$rc flags=$(val "/sys/class/net/$wi/flags")"
+	if has iw; then
+		n=0; rc=1; ap=
+		while [ $n -lt 10 ] && [ -z "$ap" ]; do
+			n=$((n + 1)); s=$(iw dev "$wi" scan 2>/dev/null); rc=$?
+			ap=$(echo "$s" | awk '/^BSS /{b=$2; sub(/\(.*/, "", b)} /freq:/{f=$2} /SSID: rg34xxsp-model-ap/{printf "%s/%s", b, f}')
+			[ -n "$ap" ] || sleep 3
+		done
+		out "wifi-scan: rc=$rc tries=$n bss=$(echo "$s" | grep -c '^BSS ') model-ap=${ap:-none}"
+	else
+		out "wifi-scan: no-iw"
+	fi
+else
+	out "wifi-if: none"
+fi
+out "wifi-log: rtw-errors=$(dmesg | grep -ciE 'rtw88?_[a-z0-9_]* .*(fail|error|timed out|timeout|unsupported|invalid)') mmc-errors=$(dmesg | grep -ciE 'sunxi-mmc 4021000.*(error|timeout)|mmc[0-9]+: (error|Failed)')"
+ask props wlan
+
+# Crypto engine: what the image's sun8i-ce registered. The image's kernel has no user of an asynchronous cipher
+# (AF_ALG takes synchronous implementations only, include/crypto/if_alg.h), so the host's task counter says
+# whether the engine was used at all.
+ce=/sys/bus/platform/devices/1904000.crypto
+out "ce-driver: bound=$(drv platform 1904000.crypto sun8i-ce) die-id=$(dmesg | sed -n 's/.*sun8i-ce .*CryptoEngine Die ID \([0-9a-f]*\).*/\1/p' | tail -1) irq=$(grep -c 'sun8i-ce-ns' /proc/interrupts) runtime=$(val $ce/power/runtime_status)"
+out "ce-algs: $(awk -F' *: *' '/^driver/{d=$2} /^priority/{p=$2} /^selftest/{if (d ~ /sun8i-ce/) printf "%s=%s ", d, p}' /proc/crypto | sed 's/ *$//' | grep . || echo none)"
+out "ce-log: ce-errors=$(dmesg | grep -c 'sun8i-ce .*CE ERROR') timeouts=$(dmesg | grep -c 'sun8i-ce .*DMA timeout')"
+ask props crypto
+
+# USB: PHY, MUSB and the two host controllers; then the cable. One ACM gadget of the test's own is set up through
+# configfs (ids: the Linux Foundation's composite gadget) and removed again. The cable is the AXP717's USB power.
+out "usb-drivers: phy=$(drv platform 5100400.phy sun4i-usb-phy phy-sun4i-usb) musb=$(drv platform 5100000.usb musb-sunxi sunxi) ehci=$(drv platform 5101000.usb ehci-platform) ohci=$(drv platform 5101400.usb ohci-platform) udc=$(ls /sys/class/udc 2>/dev/null | head -1 | grep . || echo none)"
+out "usb-phy: dr_mode=$(val /proc/device-tree/soc/usb@5100000/dr_mode) vbus-supply=$([ -e /proc/device-tree/soc/phy@5100400/usb0_vbus_power-supply ] && echo yes || echo no) extcon=$(cat /sys/bus/platform/devices/5100400.phy/extcon/extcon*/state 2>/dev/null | paste -sd, -)"
+out "usb-roothubs: $(for h in /sys/bus/usb/devices/usb*; do [ -e "$h" ] && echo -n "$(basename "$(readlink -f "$h/..")")=$(val "$h/speed")/$(val "$h/maxchild") "; done)"
+udc=$(ls /sys/class/udc 2>/dev/null | head -1); mu=/sys/bus/platform/devices/$udc
+gf() { echo "state=$(val "/sys/class/udc/$udc/state" | tr ' ' -) speed=$(val "/sys/class/udc/$udc/current_speed") mode=$(val "$mu/mode") suspended=$(val "$mu/gadget.0/suspended") usb-supply=$(val /sys/class/power_supply/axp20x-usb/present)"; }
+g=/sys/kernel/config/usb_gadget/h700check
+ask usb-cable out
+if [ -n "$udc" ] && modprobe libcomposite 2>/dev/null && modprobe usb_f_acm 2>/dev/null && [ ! -e $g ] &&
+   { mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config; } && mkdir $g 2>/dev/null; then
+	echo 0x1d6b > $g/idVendor; echo 0x0104 > $g/idProduct
+	mkdir $g/strings/0x409 $g/configs/c.1 $g/functions/acm.h700
+	echo synthetic-h700check > $g/strings/0x409/serialnumber
+	ln -s $g/functions/acm.h700 $g/configs/c.1/
+	if echo "$udc" > $g/UDC 2>/dev/null; then
+		out "usb-gadget-bound: $(gf)"
+		ask usb-cable in
+		wait_for 30 grep -q configured "/sys/class/udc/$udc/state"
+		out "usb-gadget-in: $(gf)"
+		ask usb-gadget
+		ask usb-cable out
+		# with no VBUS source for the PHY in the device tree the gadget sees a bus suspend, with one a disconnect
+		usb_gone() { [ "$(val "$mu/gadget.0/suspended")" = 1 ] || ! grep -q configured "/sys/class/udc/$udc/state"; }
+		wait_for 30 usb_gone
+		out "usb-gadget-out: $(gf)"
+		echo "" > $g/UDC 2>/dev/null
+	else
+		out "usb-gadget-bound: failed"
+	fi
+	rm -f $g/configs/c.1/acm.h700; rmdir $g/configs/c.1 $g/functions/acm.h700 $g/strings/0x409 $g 2>/dev/null
+	out "usb-gadget-removed: $([ -e $g ] && echo no || echo yes)"
+else
+	out "usb-gadget-bound: skipped"
+fi
+
+# TF2: the host puts the test's own small FAT card in and takes it out again. Where the image has the games-card
+# service, it takes the card (udev rule on platform-4022000.mmc); the card is only pulled once that has ended,
+# because a pull during the attach leaves the unit failed.
+tf2dev() { local b; for b in /sys/block/mmcblk*; do case "$(readlink -f "$b/device")" in */4022000.mmc/*) echo "${b##*/}"; return 0;; esac; done; return 1; }
+tf2gone() { ! tf2dev >/dev/null; }
+gcs() { sed -n "s/^$1=//p" /run/reduxos/games-card 2>/dev/null | head -1; }
+gc_done() { ! systemctl list-units --all --no-legend --plain 'reduxos-games-card@*.service' 2>/dev/null | grep -q activating && { [ ! -e /run/reduxos/games-card ] || [ "$(gcs state)" != nocard ] || systemctl list-units --all --no-legend --plain --state=failed 'reduxos-games-card@*.service' 2>/dev/null | grep -q .; }; }
+rem0=$(dmesg | grep -c 'mmc[0-9]*: card .* removed')
+out "tf2: host=$(drv platform 4022000.mmc sunxi-mmc) cd-poll=$(dmesg | grep -c '4022000.mmc: Got CD GPIO') dev=$(tf2dev || echo none) games-card=$([ -e /run/reduxos/games-card ] && echo "$(gcs state)/$(gcs mode)" || echo none)"
+if tf2gone; then
+	ask tf2-insert
+	wait_for 60 tf2dev >/dev/null; t=$(tf2dev || echo none)
+	[ "$t" != none ] && { udevadm settle --timeout=30 2>/dev/null; wait_for 240 gc_done; }
+	out "tf2-insert: dev=$t size-mib=$(( $(val "/sys/block/$t/size" | grep . || echo 0) / 2048 )) fs=$(blkid -o value -s TYPE "/dev/$t" 2>/dev/null) label=$(blkid -o value -s LABEL "/dev/$t" 2>/dev/null) marker=$(cat "$(findmnt -rno TARGET "/dev/$t" 2>/dev/null | head -1)/h700-tf2.txt" 2>/dev/null | tr -d '\r\n' | grep . || echo unread) games-card=$([ -e /run/reduxos/games-card ] && echo "$(gcs state)/$(gcs mode)" || echo none)"
+	ask tf2-eject
+	wait_for 60 tf2gone; [ -e /run/reduxos/games-card ] && wait_for 60 eval '[ "$(gcs state)" = nocard ]'
+	wait_for 30 eval '[ "$(grep -c "^/dev/$t" /proc/mounts)" = 0 ]'
+	out "tf2-eject: dev=$(tf2dev || echo none) removed=$(( $(dmesg | grep -c 'mmc[0-9]*: card .* removed') - rem0 )) stale-mounts=$(grep -c "^/dev/$t" /proc/mounts) games-card=$([ -e /run/reduxos/games-card ] && echo "$(gcs state)/$(gcs mode)" || echo none) state=$(systemctl is-system-running 2>/dev/null)"
+fi
+
+# LEDs (gpio-leds: green power, red status). The host reads the two pads each time. Where the image has the LED
+# service (red at or below led.lowbattery, default 4 %, on battery power), the host sets 3 % and then 42 % again.
+lg=/sys/class/leds/green:power/brightness; lr=/sys/class/leds/red:status/brightness
+leds() { echo "green=$(val $lg) red=$(val $lr)"; }
+out "leds: driver=$(ls /sys/bus/platform/drivers/leds-gpio 2>/dev/null | grep -vE '^(bind|unbind|uevent|module)$' | head -1 | grep . || echo none) $(leds) service=$(systemctl is-active reduxos-led.service 2>/dev/null)"
+ask props leds
+if [ -e $lr ] && systemctl -q is-active reduxos-led.service 2>/dev/null; then
+	ask battery-percent 3
+	wait_for 60 eval '[ "$(val $lr)" = 1 ]'
+	out "leds-low: capacity=$(val /sys/class/power_supply/axp20x-battery/capacity) $(leds)"
+	ask props leds-low
+	ask battery-percent 42
+	wait_for 60 eval '[ "$(val $lg)" = 1 ]'
+	out "leds-normal: capacity=$(val /sys/class/power_supply/axp20x-battery/capacity) $(leds)"
+	ask props leds-normal
+fi
+
+# Vibration motor (pwm-vibrator on PWM channel 2): a full-strength rumble with no end through the force-feedback
+# interface, held until the host has read the motor's duty, then stopped.
+inp() { local f; for f in /sys/class/input/event*/device/name; do grep -q "$1" "$f" 2>/dev/null && { f=${f%/device/name}; echo "/dev/input/${f##*/}"; return 0; }; done; return 1; }
+v=$(inp pwm-vibrator)
+ask props vibration-before
+if [ -n "$v" ]; then
+	rm -f /run/h700-vib.on
+	python3 -c '
+import fcntl, os, signal, struct, sys
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+fd = os.open(sys.argv[1], os.O_RDWR)
+e = bytearray(struct.pack("HhHHHHH2xHH28x", 0x50, -1, 0, 0, 0, 0, 0, 0xffff, 0))    # FF_RUMBLE, strong, length 0 = no end
+fcntl.ioctl(fd, 0x40304580, e)                                                     # EVIOCSFF
+i = struct.unpack_from("h", e, 2)[0]
+os.write(fd, struct.pack("qqHHi", 0, 0, 0x15, i, 1))                               # EV_FF: play
+open("/run/h700-vib.on", "w").close()
+signal.sigwait([signal.SIGTERM])
+os.write(fd, struct.pack("qqHHi", 0, 0, 0x15, i, 0))' "$v" & VIB=$!
+	wait_for 20 test -e /run/h700-vib.on && played=1 || played=0
+	ask props vibration-during
+	kill "$VIB" 2>/dev/null; wait "$VIB" 2>/dev/null
+fi
+out "vibration: dev=${v:-none} played=${played:-0}"
+ask props vibration-after
+
+# Headphone jack switch (codec hp-det-gpios): SW_HEADPHONE_INSERT read from the jack's input device (EVIOCGSW)
+j=$(inp 'Headphone')
+jack() { python3 -c '
+import fcntl, os, sys
+b = bytearray(8); fd = os.open(sys.argv[1], os.O_RDONLY)
+fcntl.ioctl(fd, 0x8008451b, b)              # EVIOCGSW(8); SW_HEADPHONE_INSERT is bit 2
+print((b[0] >> 2) & 1)' "$j" 2>/dev/null; }
+if [ -n "$j" ]; then
+	j0=$(jack); out "step: headphones true"; wait_for 30 eval '[ "$(jack)" = 1 ]'; j1=$(jack)
+	out "step: headphones false"; wait_for 30 eval '[ "$(jack)" = 0 ]'
+	out "jack: dev=$j start=$j0 in=$j1 out=$(jack)"
+else
+	out "jack: dev=none"
+fi
+
+# Regulators as the kernel has them, for the host to compare with the PMIC model's read-out; then the CPU
+# frequency steps. The undervolt guard of the model watches the CPU clock and rail over the whole run; so that
+# it has something to watch, every listed frequency is asked for, up and down (the cpufreq driver is loaded
+# for that if the image has not loaded it; "by-itself" says which).
+c=/sys/devices/system/cpu/cpu0/cpufreq; own=$([ -d $c ] && echo 1 || echo 0)
+out "regulators: $(awk '$1 ~ /^(vdd-cpu|vdd-gpu-sys|vdd-dram|avcc|vcc-pll|vcc-spkr-amp|vcc-io|vcc-wifi)$/ {sub(/mV/, "", $6); printf "%s=%s ", $1, $6}' /sys/kernel/debug/regulator/regulator_summary 2>/dev/null | grep . || echo none)cpufreq-active=$own"
+ask props rails
+if [ ! -d $c ]; then modprobe sun50i-cpufreq-nvmem 2>/dev/null && wait_for 10 test -d $c; fi
+if [ -d $c ]; then
+	gov=$(val $c/scaling_governor); fr=$(val $c/scaling_available_frequencies); n=0
+	echo userspace > $c/scaling_governor 2>/dev/null
+	for f in $fr $(echo $fr | tr ' ' '\n' | tac) $(echo $fr | awk '{print $NF, $1, $NF, $1}'); do echo "$f" > $c/scaling_setspeed 2>/dev/null && n=$((n + 1)); done
+	out "cpufreq: by-itself=$own driver=$(val $c/scaling_driver) governor=$gov freqs=$(echo $fr | tr ' ' ,) steps=$n"
+	echo "$gov" > $c/scaling_governor 2>/dev/null
+else
+	out "cpufreq: by-itself=0 driver=none"
+fi
+
 # Guest clock against the modelled RTC over the whole run, interrupts that must have fired, kernel complaints.
 read -r r1 u1 e1 < <(rtc_edge)
 out "clock: $(awk -v r=$((r1 - r0)) -v u0="$u0" -v u1="$u1" 'BEGIN{ printf "rtc=%ds guest=%.3fs ratio=%.4f", r, u1-u0, (u1-u0 > 0) ? r/(u1-u0) : 0 }') brackets=${e0:-?}/${e1:-?}ms"
+# Suspend to idle, woken by the power key. This comes after the clock check because guest time stands still while
+# asleep. logind is kept from acting on the key. The host presses the key some seconds after the kernel's "suspend
+# entry" line (the console log level is raised for this part so that the line reaches the console); a press that
+# comes while the kernel is still on its way down makes the kernel give up (freeze returns an error, "fail"
+# counts it), so the guest tries again and the host waits twice as long the next time.
+# An image whose device tree does not let the Wi-Fi SDIO host keep power in suspend cannot sleep while rtw88 is
+# bound: rtw88 sdio.c rtw_sdio_suspend() asks for MMC_PM_KEEP_POWER and the suspend ends with -22 (mmc_of_parse()
+# sets that capability from "keep-power-in-suspend"). Such an image is not asked to sleep; the report says why.
+kp=yes; [ -n "$wi" ] && [ ! -e /proc/device-tree/soc/mmc@4021000/keep-power-in-suspend ] && kp=no
+out "sleep-states: state=$(val /sys/power/state | tr ' ' ,) mem_sleep=$(val /sys/power/mem_sleep | tr ' ' ,) wifi-keep-power=$kp"
+if grep -qw freeze /sys/power/state 2>/dev/null && [ $kp = yes ]; then
+	systemd-inhibit --what=handle-power-key --why=h700-guest-check sleep 600 & INH=$!; sleep 1
+	st=/sys/power/suspend_stats; s0=$(val $st/success); f0=$(val $st/fail); n=0; rc=1; t=$(date +%s)
+	pk=$(cat /proc/sys/kernel/printk); dmesg -n 7
+	out "step: s2idle"
+	while [ $n -lt 6 ]; do
+		n=$((n + 1)); echo freeze > /sys/power/state 2>/dev/null; rc=$?
+		[ $rc = 0 ] && [ "$(val $st/success)" -gt "$s0" ] && break
+		sleep 1
+	done
+	echo "$pk" > /proc/sys/kernel/printk
+	out "ev: s2idle-done"
+	out "s2idle: rc=$rc success=$(( $(val $st/success) - s0 )) fail=$(( $(val $st/fail) - f0 )) tries=$n seconds=$(( $(date +%s) - t ))"
+	sleep 2; kill "$INH" 2>/dev/null; wait "$INH" 2>/dev/null
+fi
+ask props guard
 out "irqs: $(awk '{n=0; for (i=2; i<=5; i++) n+=$i; k=$NF} /lcd-controller|dma-controller|adc$|sunxi-nmi|sunxi-mmc|ths$|rtc$/{printf "%s=%d ", k, n}' /proc/interrupts)"
 out "dmesg-bad: $(dmesg | grep -cE 'WARNING:|BUG:|Oops|Call trace|Unable to handle|rcu_sched.*stall')"
 dmesg | grep -E 'WARNING:|BUG:|Oops|Unable to handle|rcu_sched.*stall' | head -5 | sed 's/^/== dmesg-line: /'
