@@ -281,12 +281,14 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
     itself; anything else in a pre-frame slot is counted in `frame-shaders-unknown` and the frame is drawn
     without it. Another Mesa may write them differently. `frames-preload-dropped` still counts every frame
     that has a pre-frame shader, recognised or not.
-  - **An occasional "gpu sched timeout"** of the driver was seen 0 to 3 times per run of the 3D core (0 to 2
-    in the GPU worker's runs; 3 in one `--gpu` run of Beta 1 here, all on job slot 0 with `JS_STATUS` 0x1,
-    DONE, which `panfrost_job_timedout()` reads after `synchronize_irq()`); the cause is not found. A frame takes 10 to 80 ms of
-    host time under TCG, with peaks of 0.5 to 0.85 s for a full 640x480 frame (about 600 000 shaded
-    pixels), and the model finishes a job synchronously, while `panfrost` gives a job 500 ms
-    (`JOB_TIMEOUT_MS`). The G rows of `--gpu` report what each run saw.
+  - **Guest time and slow frames.** The renderer draws a chain synchronously, and a full 640x480 frame
+    (about 600 000 shaded pixels) takes up to about 0.9 s of host time under TCG, while `panfrost` gives a
+    job 500 ms (`JOB_TIMEOUT_MS`). When guest time ran on meanwhile, the driver timed out 0 to 3 times per
+    3D-core run ("gpu sched timeout", `JS_STATUS` DONE: the interrupt was not yet taken). The model now
+    stops the guest clock while it draws (`cpu_disable_ticks()`, as `vm_stop()` does) and ends the chain
+    after the host time it took, capped at `job-time-max-ms` (default 100) of guest time;
+    `freeze-clock=off` gives the old behaviour. Two runs with 852 and 918 ms frames: no timeout. The
+    test property `host-delay-us` adds host time to every chain.
   - **The tiler's polygon list is not produced**: the model keeps each draw's triangles itself and
     rasterises them at fragment-job time, and the tiler heap is never written. Arithmetic is the host's IEEE
     single precision, and FRCP and FRSQ are exact where hardware uses tables.
@@ -374,8 +376,8 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
   (`rtw88/led.c`, mac80211 throughput trigger) during the suspend; its `sdio_writeb` went to an SDIO host
   already stopped by `pm_runtime_force_suspend` (`sunxi-mmc.c`), the request never completed, and
   `mmc_sdio_resume` then waited for the host claim it held. Upstream met the same class of bug in 2020
-  ("leds: core: Flush scheduled work for system suspend"). Not fixed here and not seen on the device;
-  the test reports it as a failed suspend row.
+  ("leds: core: Flush scheduled work for system suspend"). Kernel patch 0021 fixes it (the LED now takes
+  part in suspend); images built before it can still show it, as a failed suspend row. Not seen on the device.
 - **Display:** only the UI (RGB) layers are drawn; YUV video planes are not. The panel's SPI init commands
   are accepted and ignored. IOMMU faults are reported only while a frame is being composed.
 - **Cards:** the SD host inherits one QEMU quirk (a DMA read with no data raises nothing). The image's
