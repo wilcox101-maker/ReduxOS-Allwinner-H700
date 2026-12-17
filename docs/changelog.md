@@ -7,6 +7,13 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Wi-Fi LED sleep hang, 2026-12-17
+- Kernel patch 0021: the RTL8821CS Wi-Fi LED could be written from the (not freezable) LED work queue after the
+  SDIO host had suspended. That write never completed and resume then waited for ever (s2idle never woke). The
+  LED now takes part in suspend (`LED_CORE_SUSPENDRESUME`): it is switched off and its work flushed while the bus
+  still works. Found and checked on the virtual RG34XX-SP only (with a test delay: unpatched hangs, patched wakes);
+  not run on a device. May explain the bench row B3 hang; unproven.
+
 ## Bluetooth start-up race, 2026-12-17
 - Kernel patch 0020: the serdev UART layer let the H5 timer queue its transmit work before that work was set up
   (`WARNING ... __queue_work`, no hci0 in that boot). The ready flag is now set last

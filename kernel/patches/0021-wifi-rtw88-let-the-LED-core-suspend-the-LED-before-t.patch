@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Redux_Kernel_Research <redux@invalid>
+Date: Thu, 17 Dec 2026 13:50:00 -0500
+Subject: [PATCH] wifi: rtw88: let the LED core suspend the LED before the bus
+
+rtw88 drives its LED through brightness_set_blocking, so every change
+the mac80211 triggers make (the throughput trigger, "radio off" in
+ieee80211_stop_device()) is done later by the LED core's work item, on
+the "leds" workqueue (led-class.c: alloc_ordered_workqueue("leds", 0)),
+which is not freezable. Nothing orders that work against system
+suspend. The LED class device does not take part either, because the
+LED does not set LED_CORE_SUSPENDRESUME.
+
+On an SDIO card the write goes to the bus. When the work runs after the
+SDIO host has been suspended (sunxi-mmc: pm_runtime_force_suspend), the
+CMD52 never completes and the worker waits for ever in
+mmc_wait_for_req_done() with the host claimed. On resume,
+mmc_sdio_resume() waits for that claim, dpm_resume() waits for
+mmc_sdio_resume(), and the system never comes back from s2idle:
+
+  set_brightness_delayed -> rtw_led_set -> ... -> sdio_writeb
+    -> mmc_wait_for_req_done
+  mmc_bus_resume -> mmc_sdio_resume -> __mmc_claim_host
+  pm_suspend -> dpm_resume -> dpm_wait_for_superior
+
+Set LED_CORE_SUSPENDRESUME. The LED class device is a child of the bus
+device (led_classdev_register(rtwdev->dev, ...)), so its suspend
+callback runs while the bus still works. led_classdev_suspend() marks
+the LED suspended, switches it off and flushes the work item. From then
+on, changes made by triggers only update the cached brightness until
+led_classdev_resume() writes it back after the bus has resumed.
+
+Seen on an emulated Anbernic RG34XX-SP (RTL8821CS on SDIO, sunxi-mmc)
+in 1 of about 4 s2idle cycles. It has not yet been reproduced on the
+hardware. To make the race certain, a test build put msleep(300) at
+the start of rtw_led_set(). Without this patch, that build hung in
+s2idle with the stacks above. With this patch and the same delay,
+suspend and resume completed.
+No Fixes: tag is given: find the commit that added the LED support
+and add it, with a Signed-off-by, before any upstream posting.
+---
+ drivers/net/wireless/realtek/rtw88/led.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/drivers/net/wireless/realtek/rtw88/led.c b/drivers/net/wireless/realtek/rtw88/led.c
+index 4cc62e49d..bc6d8fc55 100644
+--- a/drivers/net/wireless/realtek/rtw88/led.c
++++ b/drivers/net/wireless/realtek/rtw88/led.c
+@@ -41,6 +41,12 @@ void rtw_led_init(struct rtw_dev *rtwdev)
+ 		return;
+ 
+ 	led->brightness_set_blocking = rtw_led_set;
++	/*
++	 * Let the LED core switch the LED off and flush its work queue item in the LED's
++	 * own suspend callback: the LED is a child of the bus device, so this runs while
++	 * the bus can still be written, and later brightness changes wait for resume.
++	 */
++	led->flags |= LED_CORE_SUSPENDRESUME;
+ 
+ 	snprintf(rtwdev->led_name, sizeof(rtwdev->led_name),
+ 		 "rtw88-%s", dev_name(rtwdev->dev));
+-- 
+2.43.0
+
