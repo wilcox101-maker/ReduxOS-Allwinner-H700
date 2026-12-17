@@ -13,6 +13,7 @@
 
 #include "qom/object.h"
 #include "hw/core/qdev.h"
+#include "exec/hwaddr.h"
 
 /* ---- pin numbering shared by the PIO model, the board and the input device ---- */
 /* bank index as Linux pinctrl-sunxi: PA=0 PB=1 PC=2 PD=3 PE=4 PF=5 PG=6 PH=7 PI=8; line = bank * 32 + pin */
@@ -80,6 +81,22 @@ enum { RG_PA, RG_PB, RG_PC, RG_PD, RG_PE, RG_PF, RG_PG, RG_PH, RG_PI, RG_NUM_BAN
  *                    gpio in "backlight" [1]: 0..255 from the PWM; 0 blanks the console.
  */
 #define TYPE_RG_DISPLAY "rg34xxsp-display"
+/*
+ * rg34xxsp-display.c: translate one bus address of IOMMU master `master` (sun50i-iommu.c page tables).
+ * With the IOMMU off or the master bypassed the address comes back unchanged. False: no valid mapping or
+ * no permission; the fault is then latched in the IOMMU's registers and its interrupt raised.
+ */
+bool rg34xxsp_iommu_translate(unsigned master, uint32_t iova, bool write, hwaddr *phys);
+
+/*
+ * rg34xxsp-ve.c (+ rg34xxsp-ve-mpeg2.c, the MPEG-2 decoding process)
+ *   TYPE_RG_VE       video-codec@1c0e000 (cedrus, H616 variant). sysbus mmio 0 (0x2000). sysbus irq 0 = GIC SPI 93.
+ *                    link property "dma-memory" (MemoryRegion): bus memory behind the IOMMU (master 3).
+ *                    Reads the main clock unit's VE gate/reset register through rg34xxsp_ccu_peek().
+ *                    MPEG-2 slices are decoded for real; H.264, HEVC and VP8 decode triggers end with the
+ *                    engine's error status. Read-only QOM properties (test counters, not hardware): see file.
+ */
+#define TYPE_RG_VE      "rg34xxsp-ve"
 
 /*
  * rg34xxsp-audio.c
@@ -207,6 +224,19 @@ void rg34xxsp_wifi_create(MachineState *machine, DeviceState *pio, DeviceState *
 #include "system/memory.h"
 void rg34xxsp_bt_init(MachineState *machine, hwaddr uart_base, qemu_irq uart_irq, DeviceState *pio);
 void rg34xxsp_bt_class_props(ObjectClass *oc);
+
+/*
+ * rg34xxsp-gpu.c
+ *   TYPE_RG_GPU      gpu@1800000 (Mali-G31 as panfrost drives it: registers, MMU, job manager; no shader
+ *                    execution). sysbus mmio 0 (0x40000). sysbus irq 0 = "job" (GIC SPI 95), 1 = "mmu" (96),
+ *                    2 = "gpu" (97). link property "dma-memory" (MemoryRegion): bus memory behind the GPU's
+ *                    page tables. Read-only QOM counters for a test: see the file. "hang-jobs" (uint32, run time).
+ *   rg34xxsp_gpu_class_props() adds the machine property "gpu" (bool, default off);
+ *   rg34xxsp_gpu_create() creates and wires the block as /machine/mali only with gpu=on.
+ */
+#define TYPE_RG_GPU     "rg34xxsp-gpu"
+void rg34xxsp_gpu_class_props(ObjectClass *machine_class);
+void rg34xxsp_gpu_create(MachineState *machine, DeviceState *gic);
 
 /*
  * anbernic-rg34xxsp.c

@@ -7,6 +7,8 @@
 #   h700ctl.py tone WAV START END [HZ]       dominant frequency and peak of the captured sound between two
 #                                            byte offsets of a `-audiodev wav` file
 #   h700ctl.py expect keys|sticks|lid        the event list h700-guest-check must record for that step
+#   h700ctl.py same A.png B.png              two panel pictures this tool saved: how many pixels are equal, and
+#                                            how many are within 2 per channel (a report, not a verdict)
 #   h700ctl.py watch LOG QMP WAV PREFIX [TF2]  follow the guest console log of h700-test.sh and act on the
 #                                            `== step: ...` lines that h700-guest-check prints (see there);
 #                                            what it did goes to PREFIX.host.txt, pictures to
@@ -14,10 +16,11 @@
 #                                            step puts into the second slot
 #   h700ctl.py selftest QEMU                 start the machine paused with no image and check that every
 #                                            modelled block, control and host property is there (the CI
-#                                            check that needs no ReduxOS image)
+#                                            check that needs no ReduxOS image); a second short start with
+#                                            `gpu=on` checks the GPU model, which the default machine lacks
 # The controls go in as key events (QMP input-send-event) to the machine's input model, which moves the pads
 # of the modelled pin controller; nothing is written into the guest.
-import json, math, os, socket, struct, sys, time
+import json, math, os, socket, struct, sys, time, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "image", "qemu"))
@@ -119,6 +122,48 @@ def changed(a, b):
     return (n * 1000 + w * h - 1) // (w * h)
 
 
+def read_png(path):
+    """(width, height, RGB bytes) of a PNG that screen.write_png() wrote: 8-bit RGB, one IDAT, filter 0 on every
+    row. Anything else is refused; this is not a general PNG reader."""
+    with open(path, "rb") as f:
+        d = f.read()
+    if d[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG file: " + path)
+    pos, idat, head = 8, b"", None
+    while pos + 8 <= len(d):
+        n, t = struct.unpack_from(">I4s", d, pos)
+        body = d[pos + 8:pos + 8 + n]
+        if t == b"IHDR":
+            head = struct.unpack(">IIBBBBB", body)
+        elif t == b"IDAT":
+            idat += body
+        pos += 12 + n
+    if head is None or head[2:] != (8, 2, 0, 0, 0):
+        raise ValueError("not an 8-bit RGB PNG without interlace: " + path)
+    w, h = head[:2]
+    raw = zlib.decompress(idat)
+    row = 1 + w * 3
+    if len(raw) != h * row or any(raw[y * row] for y in range(h)):
+        raise ValueError("a PNG this tool did not write (row filter): " + path)
+    return w, h, b"".join(raw[y * row + 1:(y + 1) * row] for y in range(h))
+
+
+def same(a, b):
+    """'pixels=N equal=N within2=N': how many pixels of two pictures are equal and how many differ by at most 2
+    in every channel, or 'sizes-differ'."""
+    if a[:2] != b[:2]:
+        return "sizes-differ %dx%d %dx%d" % (a[0], a[1], b[0], b[1])
+    w, h, pa = a
+    pb = b[2]
+    eq = near = 0
+    for i in range(0, w * h * 3, 3):
+        if pa[i:i + 3] == pb[i:i + 3]:
+            eq += 1
+        elif all(abs(pa[i + k] - pb[i + k]) <= 2 for k in (0, 1, 2)):
+            near += 1
+    return "pixels=%d equal=%d within2=%d" % (w * h, eq, eq + near)
+
+
 def wav_rate(path):
     """Sample rate and channel count from the header QEMU's wav backend writes when it opens the file."""
     with open(path, "rb") as f:
@@ -172,6 +217,19 @@ def tone(path, start, end, want=1000):
 # models' own read-outs and counters (emulator/README.md, "Other things a test can read or change").
 RAILS = ["dcdc1", "dcdc2", "dcdc3", "dcdc4", "aldo1", "aldo2", "aldo3", "aldo4", "bldo1", "bldo2", "bldo3", "bldo4",
          "cldo1", "cldo2", "cldo3", "cldo4", "cpusldo", "boost"]
+MALI_JOBS = ["null", "write-value", "cache-flush", "compute", "vertex", "geometry", "tiler", "fused", "fragment",
+             "indexed-vertex"]
+VE_H264 = ["h264-finished", "h264-unsupported", "h264-slices-cavlc", "h264-slices-cabac", "h264-max-decode-us",
+           "h264-mb-intra", "h264-mb-p", "h264-mb-b", "h264-mb-skip", "h264-mb-pcm", "h264-tools",
+           "h264-last-error", "h264-last-unsupported"]
+# the GPU model's renderer (rg34xxsp-gpu-decode.c, -bifrost.c, -raster.c): draw calls executed, kept without a
+# frame, dropped whole by reason; what the shaders and the rasteriser did; frames rendered and their host time
+MALI_RENDER = (["draws-executed", "draws-kept-lost"]
+               + ["draws-dropped-" + r for r in ("opcode", "shader", "mode", "format", "state", "limit")]
+               + ["unknown-opcodes", "unknown-opcode-list", "last-drop", "vertices-shaded", "triangles-in",
+                  "triangles-drawn", "triangles-culled", "instructions-executed", "texels-fetched",
+                  "pixels-shaded", "pixels-written", "frames-rendered", "frames-render-fallback", "frame-ms-last",
+                  "frame-ms-max", "approx-lod", "tie-break-other"])
 PROPS = {
     "bt": ("bt", ["link-state", "enable", "baud", "uart-baud", "firmware-loaded", "firmware-fragments",
                   "firmware-bytes", "firmware-sequence-errors", "firmware-version", "commands", "unknown-commands",
@@ -183,9 +241,24 @@ PROPS = {
     "vibration": ("pwm", ["vibration", "vibration-starts"]),
     "rails": ("pmic", [r + "-uv" for r in RAILS] + [r + "-on" for r in RAILS]),
     "guard": ("opp-guard", ["state", "opp-count", "speed-bin", "rail"]),
+    # the video engine (rg34xxsp-ve.c): decode jobs by codec, the last picture, IOMMU faults of its DMA, and the
+    # H.264 decoder's own counters (rg34xxsp-ve-h264.c: slices by entropy coder, macroblocks by kind, the tools
+    # the streams used, the slowest decode, the last error and the last refusal)
+    "ve": ("video-engine", ["mpeg2-started", "mpeg2-finished", "mpeg2-errors", "mpeg2-bitstream-bytes",
+                            "mpeg2-macroblocks", "last-width", "last-height", "last-picture-type",
+                            "last-bitstream-bytes", "last-error", "h264-started", "h264-errors",
+                            "h264-bitstream-bytes", "hevc-started", "hevc-errors", "vp8-started", "vp8-errors",
+                            "other-triggers", "dma-faults"] + VE_H264),
+    # the GPU (rg34xxsp-gpu.c; the object exists only with -M rg34xxsp,gpu=on): job slots, job types, frames
+    "mali": ("mali", ["resets"] + ["js%d-%s" % (n, w) for n in (0, 1, 2)
+                                   for w in ("started", "done", "faulted", "stopped")]
+             + ["jobs-" + t for t in MALI_JOBS + ["not-executed", "hung"]]
+             + ["mmu-faults", "frames", "frames-cleared", "frames-geometry-dropped", "frames-preload-dropped",
+                "rt-unsupported", "clear-pixels", "hang-jobs"] + MALI_RENDER),
 }
 # steps the guest waits for an answer to (h700-guest-check ask())
-ASKED = ("props", "usb-cable", "usb-gadget", "tf2-insert", "tf2-eject", "battery-percent")
+ASKED = ("props", "usb-cable", "usb-gadget", "tf2-insert", "tf2-eject", "battery-percent",
+         "gpu-machine", "gpu-menu", "gpu-shot", "gpu-hang")
 
 
 def show(v):
@@ -372,6 +445,43 @@ def watch(log, qmp_path, wav, prefix, tf2=None):
                                                       for n in ("inserted", "insertions", "removals"))))
                 elif w[0] == "battery-percent":
                     q.set("pmic", "battery-percent", int(w[1]))
+                elif w[0] == "gpu-machine":
+                    # the machine's "gpu" switch and whether the GPU model exists at all (it must not by default)
+                    have = [x["name"] for x in q.cmd("qom-list", {"path": "/machine"})]
+                    note("gpu-machine: gpu=%s mali=%s video-engine=%s" % (
+                        show(q.cmd("qom-get", {"path": "/machine", "property": "gpu"})),
+                        "present" if "mali" in have else "absent", "present" if "video-engine" in have else "absent"))
+                elif w[0] == "gpu-menu":
+                    # gpu=on: wait until the GPU model has rendered a frame (a frontend's draw calls executed) and
+                    # the panel shows a frontend picture by the same rule as "await" (>= 3 colours, >= half the
+                    # panel lit), at most w[1] seconds; then let a half-drawn frame finish
+                    end = time.time() + float(w[1])
+                    while time.time() < end:
+                        if q.get("mali", "frames-rendered") > 0:
+                            f = dict(x.split("=") for x in q.shot("%s.screen-gpuwait.png" % prefix)[0].split())
+                            if int(f["colours"]) >= 3 and int(f["lit"].rstrip("%")) >= 50:
+                                break
+                        time.sleep(1)
+                    time.sleep(3)
+                    if os.path.exists("%s.screen-gpuwait.png" % prefix):
+                        os.remove("%s.screen-gpuwait.png" % prefix)
+                    note("gpu-menu: frames-rendered=%d" % q.get("mali", "frames-rendered"))
+                elif w[0] == "gpu-shot":
+                    line1, shots[w[1]] = q.shot("%s.screen-%s.png" % (prefix, w[1]))
+                    note("shot %s: %s" % (w[1], line1))
+                    # the picture the normal run of the same image took with gpu=off, when there is one: how
+                    # much of the two is equal (reported; the clock in the picture and a later Mesa can differ)
+                    other = prefix[:-len("-gpu")] + ".screen-menu.png" if prefix.endswith("-gpu") else ""
+                    if os.path.exists(other):
+                        try:
+                            note("same %s gpu-off-menu: %s" % (w[1], same(shots[w[1]], read_png(other))))
+                        except (ValueError, zlib.error, struct.error) as e:
+                            note("same %s gpu-off-menu: unreadable (%s)" % (w[1], e))
+                    else:
+                        note("same %s gpu-off-menu: none" % w[1])
+                elif w[0] == "gpu-hang":
+                    # test aid of the GPU model: the next chain the driver starts never finishes
+                    q.set("mali", "hang-jobs", 1)
                 elif w[0] == "headphones":
                     q.set("controls", "headphones", w[1] == "true")
                 elif w[0] == "s2idle":
@@ -412,7 +522,7 @@ def watch(log, qmp_path, wav, prefix, tf2=None):
 # (bootrom, cpucfg and dramc are there when the machine starts without -kernel, as the self-test starts it)
 PARTS = ["controls", "pio", "r-pio", "nmi", "pmic", "gpadc", "thermal", "sid", "rtc", "syscon", "ppu", "pwm",
          "display", "dma", "codec", "cpu[0]", "cpu[1]", "cpu[2]", "cpu[3]",
-         "usb-otg", "ehci", "ohci", "crypto", "bt", "uart1-dw", "wlan", "tf2", "opp-guard",
+         "usb-otg", "ehci", "ohci", "crypto", "bt", "uart1-dw", "wlan", "tf2", "opp-guard", "video-engine",
          "bootrom", "cpucfg", "dramc"]
 HOST_PROPS = {"controls": ["left-x", "left-y", "right-x", "right-y", "lid-closed", "power", "headphones"],
               "pmic": ["battery-percent", "battery-mv", "vbus", "battery-ma", "battery-mah"] + PROPS["rails"][1],
@@ -426,8 +536,12 @@ HOST_PROPS = {"controls": ["left-x", "left-y", "right-x", "right-y", "lid-closed
               "crypto": PROPS["crypto"][1],
               "bt": PROPS["bt"][1] + ["enable-stuck-low", "boot-ms", "baud-switch-us", "rom-version", "crc",
                                       "device-wake", "last-opcode", "data-packets"],
-              "wlan": PROPS["wlan"][1] + ["debug"]}
-MACHINE_PROPS = ["audiodev", "bluetooth", "wifi"]
+              "wlan": PROPS["wlan"][1] + ["debug"],
+              "video-engine": PROPS["ve"][1] + ["h264-last-slice"]}
+MACHINE_PROPS = ["audiodev", "bluetooth", "wifi", "gpu"]
+# /machine/mali exists only with -M rg34xxsp,gpu=on: the self-test starts the machine a second time for it
+GPU_PROPS = PROPS["mali"][1] + ["pages-walked", "as-updates", "id-reads", "last-rt-base", "last-rt-word1",
+                                "last-clear-pixel", "census", "last-position", "render"]
 
 
 def selftest(qemu):
@@ -435,17 +549,29 @@ def selftest(qemu):
     bad = []
     with tempfile.TemporaryDirectory() as d:
         sock = os.path.join(d, "qmp")
-        p = subprocess.Popen([qemu, "-M", "rg34xxsp", "-m", "2G", "-S", "-display", "none",
-                              "-qmp", "unix:%s,server=on,wait=off" % sock])
-        try:
+
+        def start(machine):
+            if os.path.exists(sock):
+                os.remove(sock)
+            proc = subprocess.Popen([qemu, "-M", machine, "-m", "2G", "-S", "-display", "none",
+                                     "-qmp", "unix:%s,server=on,wait=off" % sock])
             for _ in range(100):
-                if os.path.exists(sock) or p.poll() is not None:
+                if os.path.exists(sock) or proc.poll() is not None:
                     break
                 time.sleep(0.1)
+            return proc
+
+        p = start("rg34xxsp")
+        try:
             q = Qmp(sock)
             names = lambda path: [x["name"] for x in q.cmd("qom-list", {"path": path})]
             have = names("/machine")
             bad += ["no /machine/" + n for n in PARTS if n not in have]
+            # the GPU model is off by default: no object, and the machine says so
+            if "mali" in have:
+                bad.append("/machine/mali exists without gpu=on")
+            if "gpu" in have and q.cmd("qom-get", {"path": "/machine", "property": "gpu"}) is not False:
+                bad.append("machine property gpu is not false by default")
             ctl = names("/machine/controls") if "controls" in have else []
             # every control of the table has its pad property, named after the Linux button
             pads = {"UP": "dpad-up", "DOWN": "dpad-down", "LEFT": "dpad-left", "RIGHT": "dpad-right",
@@ -468,6 +594,16 @@ def selftest(qemu):
                     got = q.cmd("qom-get", {"path": "/machine/" + obj, "property": prop})
                     if got != val:
                         bad.append("%s.%s reads %r after setting %r" % (obj, prop, got, val))
+                # the H.264 decoder of the video engine: nothing decoded, nothing refused, every tool count at 0
+                ve = lambda n: q.get("video-engine", n)
+                if any(ve("h264-" + n) != 0 for n in ("finished", "unsupported", "slices-cavlc", "slices-cabac",
+                                                       "mb-intra", "mb-p", "mb-b", "mb-skip", "mb-pcm")):
+                    bad.append("a video-engine.h264-* counter is not 0 before the guest runs")
+                tools = dict(x.split("=") for x in ve("h264-tools").split())
+                if len(tools) != 12 or any(v != "0" for v in tools.values()) or "transform-beyond-16-bit" not in tools:
+                    bad.append("video-engine.h264-tools is not 12 counts of 0: %r" % ve("h264-tools"))
+                if ve("h264-last-error") != "" or ve("h264-last-unsupported") != "":
+                    bad.append("video-engine.h264-last-error or h264-last-unsupported is not empty")
                 line, pic = q.shot(os.path.join(d, "s.png"))
                 if pic[:2] != (720, 480):
                     bad.append("the panel console is %dx%d, not 720x480" % pic[:2])
@@ -479,11 +615,44 @@ def selftest(qemu):
                 p.wait(10)
             except subprocess.TimeoutExpired:
                 p.kill()
+        # second start, with the GPU model: the object, its counters and its one writable test property
+        p = start("rg34xxsp,gpu=on")
+        try:
+            q = Qmp(sock)
+            names = lambda path: [x["name"] for x in q.cmd("qom-list", {"path": path})]
+            have = names("/machine")
+            if "mali" not in have:
+                bad.append("no /machine/mali with gpu=on")
+            elif q.cmd("qom-get", {"path": "/machine", "property": "gpu"}) is not True:
+                bad.append("machine property gpu is not true with gpu=on")
+            else:
+                props = names("/machine/mali")
+                bad += ["no mali.%s (gpu=on)" % n for n in GPU_PROPS if n not in props]
+                q.set("mali", "hang-jobs", 1)
+                if q.get("mali", "hang-jobs") != 1:
+                    bad.append("mali.hang-jobs does not read 1 after setting 1")
+                # the renderer is on with gpu=on (device property "render"), and nothing has been drawn yet
+                if q.get("mali", "render") is not True:
+                    bad.append("mali.render is not true with gpu=on")
+                for n in ("draws-executed", "frames-rendered", "unknown-opcodes"):
+                    if q.get("mali", n) != 0:
+                        bad.append("mali.%s is not 0 before the guest runs" % n)
+                if q.get("mali", "unknown-opcode-list") != "" or q.get("mali", "last-drop") != "":
+                    bad.append("mali.unknown-opcode-list or last-drop is not empty before the guest runs")
+            q.cmd("quit")
+        except (OSError, RuntimeError) as e:
+            bad.append("QMP (gpu=on): %s" % e)
+        finally:
+            try:
+                p.wait(10)
+            except subprocess.TimeoutExpired:
+                p.kill()
     for b in bad:
         print("FAIL:", b)
-    print("selftest: %d blocks, %d controls, %d host properties and the 720x480 console: %s"
+    print("selftest: %d blocks, %d controls, %d host properties and the 720x480 console; with gpu=on the GPU "
+          "model and its %d properties: %s"
           % (len(PARTS), len(CONTROLS) + 1, sum(len(v) for v in HOST_PROPS.values()) + len(MACHINE_PROPS),
-             "FAILED" if bad else "ok"))
+             len(GPU_PROPS), "FAILED" if bad else "ok"))
     sys.exit(1 if bad else 0)
 
 
@@ -505,10 +674,12 @@ def main(a):
             print("lid:0=1,lid:0=0")    # SW_LID = 0: closed, then open
     elif len(a) in (6, 7) and a[1] == "watch":
         watch(a[2], a[3], a[4], a[5], a[6] if len(a) == 7 else None)
+    elif len(a) == 4 and a[1] == "same":
+        print(same(read_png(a[2]), read_png(a[3])))
     elif len(a) == 3 and a[1] == "selftest":
         selftest(a[2])
     else:
-        sys.exit("usage: h700ctl.py key|set|shot|tone|expect|watch|selftest ... (see the header of this file)")
+        sys.exit("usage: h700ctl.py key|set|shot|tone|expect|same|watch|selftest ... (see the header of this file)")
 
 
 if __name__ == "__main__":

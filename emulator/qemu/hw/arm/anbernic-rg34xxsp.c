@@ -16,7 +16,10 @@
  *   every other H616 block as an unimplemented device (reads 0, logged with -d unimp)
  *   USB PHY, EHCI/OHCI host port and the MUSB gadget port (rg34xxsp-usb.c), crypto engine (rg34xxsp-crypto.c)
  *   TF2 socket switch and the operating-point guard (rg34xxsp-power.c)
- * Not modelled: Mali GPU, video engine, HDMI (no enabled node in the ReduxOS board device tree).
+ *   video engine as cedrus drives it: MPEG-2 and H.264 frame pictures decoded (rg34xxsp-ve*.c)
+ *   Mali-G31 as panfrost drives it, only with -M rg34xxsp,gpu=on: registers, MMU, job manager and a
+ *   renderer for the 2D subset the frontends use (rg34xxsp-gpu*.c)
+ * Not modelled: HDMI (no enabled node in the ReduxOS board device tree); HEVC and VP8 decoding.
  * Without -kernel the card in SMHC0 boots as on the device (boot ROM behaviour, the card's SPL, TF-A BL31 with
  * its own PSCI, u-boot): rg34xxsp-boot.c. With -kernel the kernel is started directly and QEMU answers PSCI.
  * Memory map and IRQs: Linux arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi at 97d73c8 (the ReduxOS pin)
@@ -585,6 +588,15 @@ static void rg34xxsp_init(MachineState *machine)
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, 0x01904000);
     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, 91));
+    rg34xxsp_gpu_create(machine, gic);   /* Mali-G31, only with -M rg34xxsp,gpu=on (rg34xxsp-gpu.c) */
+
+    /* Video engine: sun50i-h616.dtsi video-codec@1c0e000, GIC SPI 93, on top of the "video-engine" background region. */
+    dev = qdev_new(TYPE_RG_VE);
+    object_property_add_child(OBJECT(machine), "video-engine", OBJECT(dev));
+    object_property_set_link(OBJECT(dev), "dma-memory", OBJECT(get_system_memory()), &error_fatal);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, 0x01c0e000);
+    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, 93));
 
     memory_region_add_subregion(get_system_memory(), H616_SDRAM, machine->ram);
 
@@ -617,6 +629,7 @@ static void rg34xxsp_machine_init(MachineClass *mc)
     machine_add_audiodev_property(mc);
     rg34xxsp_wifi_class_init(OBJECT_CLASS(mc));
     rg34xxsp_bt_class_props(OBJECT_CLASS(mc));
+    rg34xxsp_gpu_class_props(OBJECT_CLASS(mc));
 }
 
 DEFINE_MACHINE_AARCH64("rg34xxsp", rg34xxsp_machine_init)

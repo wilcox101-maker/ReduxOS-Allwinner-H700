@@ -83,7 +83,9 @@ jobs:
   # The virtual RG34XX-SP (emulator/): QEMU at its pin with the H700 machine model, built once per source
   # state (cached), then the machine's self-test, which needs no image. When the emulator or its test changed,
   # it also boots the newest device image that main built (device-image.yml's artifact) on the model, so a
-  # change to the model is tried against a real image before it merges. Desk only: a model, not the device.
+  # change to the model is tried against a real image before it merges: the normal run, the card boot and the
+  # run with the GPU model on. ffmpeg (with libx264) makes the video engine's test streams and their reference
+  # decodes on the runner (no binary is committed). Desk only: a model, not the device.
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -96,7 +98,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ninja-build python3-venv pkg-config \
-            libglib2.0-dev libpixman-1-dev libslirp-dev flex bison mtools fdisk zstd unzip
+            libglib2.0-dev libpixman-1-dev libslirp-dev flex bison mtools fdisk zstd unzip ffmpeg
       - name: Restore the emulator build
         id: emu
         uses: actions/cache@v4
@@ -145,9 +147,12 @@ jobs:
       - name: Boot it again through its own SPL, TF-A and u-boot (card boot)
         if: steps.chg.outputs.run == '1' && steps.img.outputs.run != ''
         run: ./emulator/h700-test.sh --card-boot "$(ls "$RUNNER_TEMP"/img/*.img.zst)"
+      - name: Boot it once more with the GPU model switched on (-M rg34xxsp,gpu=on)
+        if: steps.chg.outputs.run == '1' && steps.img.outputs.run != ''
+        run: ./emulator/h700-test.sh --gpu "$(ls "$RUNNER_TEMP"/img/*.img.zst)"
       - name: Collect the report
         if: always() && steps.img.outputs.run != ''
-        run: mkdir -p virtual-device && cp "$RUNNER_TEMP"/img/*.h700.* "$RUNNER_TEMP"/img/*.h700-card.* virtual-device/ 2>/dev/null || true
+        run: mkdir -p virtual-device && cp "$RUNNER_TEMP"/img/*.h700.* "$RUNNER_TEMP"/img/*.h700-card.* "$RUNNER_TEMP"/img/*.h700-gpu.* virtual-device/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always() && steps.img.outputs.run != ''
         with:

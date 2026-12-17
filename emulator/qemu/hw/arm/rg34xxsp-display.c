@@ -416,6 +416,62 @@ static void rg_iommu_report_fault(RgDisplayState *s)
     rg_iommu_update_irq(s);
 }
 
+/*
+ * include/hw/arm/rg34xxsp.h: one address of another IOMMU master (the video
+ * engine is master 3, sun50i-h616.dtsi `iommus = <&iommu 3>`). The same
+ * walk as above without the per-frame cache, with the write permission of
+ * sun50i-iommu.c IOMMU_DM_AUT_CTRL_WR_UNAVAIL() for a write. A fault is
+ * latched at once, in the registers sun50i_iommu_irq() reads.
+ */
+static RgDisplayState *rg_iommu_dev;
+
+bool rg34xxsp_iommu_translate(unsigned master, uint32_t iova, bool write,
+                              hwaddr *phys)
+{
+    RgDisplayState *s = rg_iommu_dev;
+    uint32_t *r, dte, pte = 0, aci, sta;
+
+    if (!s || !(s->iommu[IOMMU_ENABLE >> 2] & IOMMU_ENABLE_ENABLE) ||
+        (s->iommu[IOMMU_BYPASS >> 2] & BIT(master))) {
+        *phys = iova;
+        return true;
+    }
+    r = s->iommu;
+    dte = rg_iommu_ld_entry(s, (hwaddr)(r[IOMMU_TTB >> 2] & ~3u) +
+                            (hwaddr)(iova >> 20) * 4);
+    if (!IOMMU_DTE_VALID(dte)) {
+        sta = IOMMU_INT_INVALID_L1PG;
+    } else {
+        pte = rg_iommu_ld_entry(s, (hwaddr)IOMMU_DTE_PT(dte) +
+                                ((iova >> 12) & 0xff) * 4);
+        aci = IOMMU_PTE_ACI(pte);
+        if (!(pte & IOMMU_PTE_VALID)) {
+            sta = IOMMU_INT_INVALID_L2PG;
+        } else if (r[IOMMU_DM_AUT_CTRL(aci) >> 2] &
+                   (IOMMU_DM_AUT_RD_UNAVAIL(aci, master) << (write ? 1 : 0))) {
+            sta = BIT(master);
+        } else {
+            *phys = (hwaddr)IOMMU_PTE_PAGE(pte) | (iova & (IOMMU_PAGE_SIZE - 1));
+            return true;
+        }
+    }
+    if (!(r[IOMMU_INT_STA >> 2] & IOMMU_INT_MASK)) {
+        if (sta == IOMMU_INT_INVALID_L1PG) {
+            r[IOMMU_INT_ERR_ADDR_L1 >> 2] = iova;
+            r[IOMMU_L1PG_INT >> 2] |= BIT(master);
+        } else if (sta == IOMMU_INT_INVALID_L2PG) {
+            r[IOMMU_INT_ERR_ADDR_L2 >> 2] = iova;
+            r[IOMMU_L2PG_INT >> 2] |= BIT(master);
+        } else {
+            r[IOMMU_INT_ERR_ADDR(master) >> 2] = iova;
+            r[IOMMU_INT_ERR_DATA(master) >> 2] = pte;
+        }
+        r[IOMMU_INT_STA >> 2] |= sta;
+        rg_iommu_update_irq(s);
+    }
+    return false;
+}
+
 static uint64_t rg_iommu_read(void *opaque, hwaddr offset, unsigned size)
 {
     RgDisplayState *s = opaque;
@@ -1249,6 +1305,7 @@ static void rg_display_realize(DeviceState *dev, Error **errp)
         return;
     }
     address_space_init(&s->dma_as, s->dma_mr, "rg34xxsp-display-dma");
+    rg_iommu_dev = s;
 
     /* a flat word array: 4 MiB once, nothing allocated on the write path */
     s->de_nregs = DE_NREGS;

@@ -20,27 +20,33 @@ emulator/build-qemu.sh                      # QEMU v11.1.4 (pinned) + emulator/q
 python3 emulator/h700ctl.py selftest emulator/out/qemu-system-aarch64     # no image needed
 emulator/h700-test.sh out/<device image>.img[.zst]                        # boot the image and check it
 emulator/h700-test.sh --card-boot out/<device image>.img[.zst]            # boot it through its own SPL, TF-A, u-boot
+emulator/h700-test.sh --gpu out/<device image>.img[.zst]                  # boot it with the GPU model on (gpu=on)
 ```
 
 Host packages (Ubuntu 24.04): `git build-essential ninja-build python3-venv pkg-config libglib2.0-dev
-libpixman-1-dev libslirp-dev flex bison` to build; `mtools e2fsprogs fdisk zstd python3` to test. The build
-takes about 8 CPU-minutes (3 minutes on 4 fast cores); the test 5 to 8 minutes, the card-boot run about 2. No
-root is needed and nothing is written to a card or to the image: the test works on a copy.
+libpixman-1-dev libslirp-dev flex bison` to build; `mtools e2fsprogs fdisk zstd python3 ffmpeg` to test.
+`ffmpeg` makes the video engine's test streams (one MPEG-2, seven H.264 and one MBAFF stream) and their
+reference decodes on the host at each run (no binary is kept in the repository); the H.264 streams need its
+`libx264` encoder, which Ubuntu's package has. Without `ffmpeg` the MPEG-2 decode rows become one `info` row
+and the H.264 rows another (the H.264 rows also without `libx264`); everything else still runs. The build
+takes about 8 CPU-minutes (3 minutes on 4 fast cores); the test 6 to 9 minutes, the card-boot run about 2,
+the GPU run about 4. No root is needed and nothing is written to a card or to the
+image: the test works on a copy.
 
 In CI, `ci.yml` builds the emulator (cached per source state) and runs the self-test on every pull request, and
 boots main's newest device image on it when anything under `emulator/` changed; `device-image.yml` boots every
 image it builds and keeps the report, console log and screenshots as the `virtual-device-<run>` artifact. Both
-run the normal test first and the card-boot run after it.
+run the normal test first, the card-boot run after it and the GPU run last.
 
 `h700-test.sh` writes, next to the image, `<image>.h700.txt` (the report, one row per check),
 `<image>.h700.log` (the console), `<image>.h700.host.txt` (what the host side did),
 `<image>.h700.screen-*.png` (panel pictures) and `<image>.h700.unimp.txt` (registers of blocks that are not
-modelled which the image touched, most frequent first). Each check names its source basis in the script's
-header.
+modelled which the image touched, most frequent first). `--card-boot` and `--gpu` write the same set as
+`<image>.h700-card.*` and `<image>.h700-gpu.*`. Each check names its source basis in the script's header.
 
 ### What the test checks
 
-The normal run starts the image's kernel directly (`-kernel`) and makes 44 checks. `h700-guest-check`, put
+The normal run starts the image's kernel directly (`-kernel`) and makes 63 checks. `h700-guest-check`, put
 into the copy, reports what the kernel and drivers see; `h700ctl.py watch` does the outside events it asks for
 through QMP, and holds or repeats each one until the guest reports it, so a slow host does not change a result.
 
@@ -57,16 +63,64 @@ through QMP, and holds or repeats each one until the guest reports it, so a slow
 - Regulators: the PMIC model's read-out against the kernel's; the model's undervolt alarm must stay at zero
   over the whole run (the test steps through every CPU frequency for that).
 - Suspend to idle, woken by the power key.
+- Video engine: `cedrus` bound, its module loaded by the image itself, the H616 formats; all 7 pictures of a
+  small MPEG-2 stream decode through the driver and the model and are compared in the guest with ffmpeg's
+  decode of the same stream (I pictures within 1, P and B pictures within 1 + the depth of the prediction
+  chain, here 3: two conforming IDCTs may differ by 1 per IEEE 1180, and prediction adds one IDCT per step);
+  the 32x32 tiled output equals the untiled one; a damaged and a shortened picture, and dummy HEVC, VP8 and
+  empty H.264 jobs, come back with the error flag and no driver watchdog; no IOMMU fault; the model's counters.
+  The stream (176x144, coding order I P B B I B B) and the reference are made by the host's ffmpeg per run.
+- Video engine, H.264: seven streams (138 pictures) decode through `cedrus` and the model, and **every picture
+  must equal ffmpeg's decode byte for byte**. H.264 specifies its inverse transforms as integer operations
+  (ITU-T H.264 8.5.12, 8.5.13) and requires a conforming decoder to output exactly the specified samples
+  (C.4), so unlike MPEG-2 there is no tolerance. The subset covers CAVLC and CABAC; I, P and B pictures;
+  intra 4x4, 8x8 and 16x16; the 8x8 transform; sub-8x8 partitions; several reference pictures (3 and 5);
+  bi-prediction; spatial and temporal direct prediction; explicit and implicit weighted prediction; three
+  slices per picture; a size that needs cropping; I_PCM. A second row checks from the
+  model's counters that the streams really used those tools. Further rows: the four other capture layouts
+  give the same pictures; a damaged and a half-sent picture in a CAVLC and a CABAC stream end with the error
+  flag; an MBAFF stream is refused slice by slice. The streams are made per run by
+  `tools/h264-gen-streams.sh` (libx264, fixed options, one thread, `-bitexact`), 30 to 45 s of guest time here.
+  The reference is decoded with `-cpuflags 0`, ffmpeg's C code: it equals the SIMD code on every stream
+  that keeps the standard's rules, differs from it on a stream that breaks the 16-bit rule of 8.5.12.2 (where
+  the model equals the C code), and is the same on every host CPU. `H264_SET=full` decodes the generator's
+  full set of 32 streams instead (adds streams made for one tool each: both direct modes, weighted P and B,
+  scaling matrices, 4 slices, constrained intra, low and high quantisers, 1280x720, and six streams with
+  rewritten headers for what libx264 never writes; 594 pictures, about 100 s of guest time here).
+- GPU, as the default machine has it: no GPU object, `panfrost` fails to probe with -110 as it always has
+  here, and the frontend holds no render node (software rendering).
 - No register access to USB or the crypto engine is left on the unmodelled list.
 
 Where an image has no such tool, driver or service, the row reads `info ... not in this image` and does not
-fail (Beta 1, for example, has no LED service).
+fail (Beta 1, for example, has no LED service and cannot suspend with its Wi-Fi driver bound: 61 checks. It
+has `cedrus`, `panfrost` and `v4l2-ctl` like main, so its video engine and GPU rows are all checks).
 
 `--card-boot` starts the same copy without `-kernel`: the model's boot ROM step loads the image's SPL from
 the card, and TF-A and u-boot run as built. Its report (`<image>.h700-card.txt`, 12 checks) covers the stages
 only: SPL banner and DRAM size, BL31, u-boot's device-tree choice and extlinux entry, PSCI from the firmware,
 four cores, core off and on, power-off by the power key. The guest part reports just the boot facts in this
 run, because the image's default entry is `quiet` and the kernel's own lines never reach the console.
+
+`--gpu` starts the copy with `-M rg34xxsp,gpu=on` and reports the GPU only (`<image>.h700-gpu.txt`, 48
+checks): `panfrost` binds and reads the model's ID and feature registers, render node, interrupts and
+parameters are there (rows B). The frontend now draws through the GPU model (rows F): it holds the render
+node and the model has rendered its frames; every draw call was executed and none dropped (no unknown
+instruction, no draw outside the modelled set, no frame left to the clear path); and the panel picture
+passes the same rule as the normal run's panel row (720x480, at least 3 colours, at least half the panel
+lit). How equal that picture is to the software-rendered one is an `info` row, with no threshold: when the
+normal run of the same image has left `<image>.h700.screen-menu.png`, the report gives the pixels equal and
+within 2 per channel (the two are different boots, so the clock in the picture can differ). The test's own
+small panfrost client (`guest/gputest.py`) runs null, write-value and clear-colour fragment jobs, a queue of
+chains and a heap-growth fault through the driver's ioctls while the frontend is held (rows C).
+`guest/gltest.py` then draws through the image's own Mesa (EGL on GBM, GLES 2, a 64x64 framebuffer object)
+and compares `glReadPixels` with values it computes itself from the OpenGL ES specification, never from a
+renderer (rows E, 17 of them: coverage and fill rule, fans and strips, smooth and perspective-correct
+interpolation, nearest and linear textures, repeat, packed texture formats, blending, scissor, mediump,
+branches, discard; a shader with an instruction the model lacks must be dropped whole and counted, not
+half-drawn). Last, a job at an unmapped address, a job of an unknown type and a chain the host makes hang
+must each end with the driver's error line and leave the GPU usable (rows D). The kernel-log check of this
+run allows exactly the ten lines those three cause and no other line of level warning or worse. On Beta 1
+the frontend is RetroArch (its `rgui` menu through `gl` on `kms`): the same rows apply.
 
 ### By hand
 
@@ -88,6 +142,16 @@ extlinux entry). `-m` must then be 512M, 1G, 2G or 4G.
 - `index=0` is TF1 (the boot card), `index=1` is TF2 (the games card). A slot with no drive reads as empty.
   TF2 can be changed while the machine runs: QMP `blockdev-change-medium` and `eject` on device `sd10`.
 - `-M rg34xxsp,bluetooth=off` and `wifi=off` take the two halves of the radio chip out.
+- `-M rg34xxsp,gpu=on` adds a model of the Mali-G31: registers, MMU, job manager and a software renderer
+  that executes the draw calls `panfrost` submits (Bifrost vertex and fragment shaders interpreted, triangles
+  rasterised). The frontends then switch from llvmpipe to the GPU, and the Redux menu and RetroArch's menu
+  draw. **Off by default**, and then nothing changes: `panfrost` fails to probe and frontends draw by
+  software. It stays off because the renderer covers what those two menus use and little more (see "What is
+  not modelled"): anything with depth, clipping, mipmaps or a blend shader would draw wrong or not at all, a
+  full-screen shader costs 40 to 180 ms of host time per frame, and nothing was compared with a real G31.
+  A draw the model cannot do is dropped whole and counted on `/machine/mali` (`draws-dropped-*`,
+  `unknown-opcode-list`, `last-drop`). `-global rg34xxsp-gpu.render=off` gives the earlier behaviour (jobs
+  complete, a frame gets its clear colour only).
 - QEMU USB devices (`-device usb-kbd`) are not seen by the guest with the image's device tree, which routes
   the one port to the gadget side; `-global rg34xxsp-usb.host-port-always=on` is a test switch that ignores
   the route.
@@ -139,6 +203,8 @@ hardware:
 | `bt` | `link-state`, `firmware-loaded`, `firmware-bytes`, `firmware-fragments`, `baud`, `uart-baud`, `commands`, `unknown-commands`, `lost-rx-bytes`, `lost-tx-bytes`, `bad-frames` and more (read only) | the Bluetooth chip model's view of the link, the firmware download and the HCI traffic |
 | `wlan` | `powered`, `firmware-bytes`, `tx-count`, `rx-count`, `probe-responses` and more (read only) | the Wi-Fi chip model's power state and traffic counters |
 | `crypto` | `tasks`, `errors`, `cipher-tasks`, `hash-tasks`, `trng-tasks`, `unavailable` (read only) | tasks the engine served, and the algorithms this QEMU build cannot compute |
+| `video-engine` | `mpeg2-started`, `mpeg2-finished`, `mpeg2-errors`, `mpeg2-bitstream-bytes`, `mpeg2-macroblocks`, `last-width`, `last-height`, `last-picture-type`, `last-bitstream-bytes`, `last-error`, `h264-started`, `h264-finished`, `h264-errors`, `h264-unsupported`, `h264-bitstream-bytes`, `h264-slices-cavlc`, `h264-slices-cabac`, `h264-mb-intra`, `-p`, `-b`, `-skip`, `-pcm`, `h264-tools`, `h264-max-decode-us`, `h264-last-slice`, `h264-last-error`, `h264-last-unsupported`, `hevc-started`, `hevc-errors`, `vp8-started`, `vp8-errors`, `other-triggers`, `dma-faults` (read only) | decode jobs of the video engine by codec, the last picture and why the last failed one failed; for H.264 the slices by entropy coder, macroblocks by kind, how often each coding tool was used (`h264-tools`, with `transform-beyond-16-bit`), the longest decode in host time, the parameter registers of the last slice, the last error and the last refusal; triggers the model has nothing for, IOMMU faults of its memory accesses |
+| `mali` (only with `gpu=on`) | `resets`, `js<n>-started`, `-done`, `-faulted`, `-stopped` (n = 0 to 2), `jobs-<type>`, `jobs-not-executed`, `jobs-hung`, `mmu-faults`, `pages-walked`, `as-updates`, `frames`, `frames-cleared`, `frames-rendered`, `frames-render-fallback`, `frames-geometry-dropped`, `frames-preload-dropped`, `rt-unsupported`, `clear-pixels`, `draws-executed`, `draws-kept-lost`, `draws-dropped-opcode`, `-shader`, `-mode`, `-format`, `-state`, `-limit`, `unknown-opcodes`, `unknown-opcode-list`, `last-drop`, `vertices-shaded`, `triangles-in`, `-drawn`, `-culled`, `instructions-executed`, `texels-fetched`, `pixels-shaded`, `pixels-written`, `frame-ms-last`, `frame-ms-max`, `approx-lod`, `tie-break-other`, `last-position`, `id-reads`, `last-rt-base`, `last-rt-word1`, `last-clear-pixel`, `census` (read only); `hang-jobs` | job and fault counters of the GPU model; what its renderer did: draw calls executed, kept without a frame, or dropped whole by reason (with the unknown instructions named), vertices, triangles, pixels, texels and instructions, frames rendered and the host time of the last and the slowest one; `jobs-not-executed` counts compute, geometry and fused jobs; `census` says what draw calls asked for; `hang-jobs` = n makes the next n job chains never finish (for the driver's timeout path) |
 
 ## What is modelled
 
@@ -160,6 +226,8 @@ hardware:
 | GPADC and stick mux | 4 axes selected by PI1/PI2 | `sun20i-gpadc-iio.c`, board DT `adc-joystick` |
 | Thermal sensor, SID, RTC, PPU, system control, PWM | register models; PWM channel 2 is the vibration motor | `sun8i_thermal.c`, `sunxi_sid.c`, `rtc-sun6i.c`, `sun50i-h6-prcm-ppu.c`, `pwm-sun8i.c` (the ReduxOS kernel's driver), `pwm-vibra.c` |
 | Display: DE33 mixer, TCON TOP, TCON0, IOMMU | composes the UI layers the mixer is given, through the IOMMU page tables, onto a 720x480 console; the PWM backlight darkens it | `sun8i_mixer.c`, `sun8i_ui_layer.c`, `sun4i_tcon.c`, `sun50i-iommu.c`, the display patches under `kernel/` |
+| Video engine (`video-codec@1c0e000`) | register file behind its clock gate and reset; the MPEG-2 engine decodes frame pictures for real (I, P, B; frame and field prediction, frame and field DCT; 4:2:0, Main profile); the H.264 engine decodes frame pictures of progressive 4:2:0 streams for real, one slice per trigger as `cedrus` sends them: CAVLC and CABAC, I, P and B slices, all intra modes and I_PCM, all partition sizes, the 4x4 and 8x8 transforms with scaling lists, spatial and temporal direct prediction, default, explicit and implicit weighted prediction, up to 16 references, several slices per picture, the deblocking filter (modes 0, 1 and 2); both write NV12, NV21, planar or 32x32 tiled NV12 buffers through the IOMMU, with status bits and interrupt; the VP8 and HEVC engines keep their registers and end every decode with the error status | `drivers/staging/media/sunxi/cedrus/` (`cedrus_hw.c`, `cedrus_mpeg2.c`, `cedrus_h264.c`, `cedrus_h265.c`, `cedrus_vp8.c`, `cedrus_regs.h`), `pixfmt-yuv-planar.rst`, `ext-ctrls-codec-stateless.rst`; the decoding processes from ISO/IEC 13818-2 (clauses 6.2, 7.2 to 7.6, Annex A, Tables B-1 to B-4, B-9, B-10, B-12 to B-15) and ITU-T H.264 (clauses 6.4, 7.3, 8.3 to 8.5, 8.7, 9.2, 9.3 and their tables) |
+| Mali-G31 GPU (`gpu@1800000`), only with `gpu=on` | ID and feature registers, power, three interrupt groups, eight address spaces with a page-table walker and page faults, three job slots with a queue of two, soft and hard stop, reset; null, write-value and cache-flush jobs run. Draw calls are executed in software: vertex, tiler and indexed-vertex jobs are decoded, a Bifrost interpreter runs the position, varying and fragment shaders (16 instructions and 7 messages: NOP, MOV.i32, FMA.f32, FADD.f32, FMAX.f32, FMIN.f32, FRCP.f32, FRSQ.f32, FCMP.f32, LSHIFT_OR.i32, V2F32_TO_V2F16, F16_TO_F32, MKVEC.v2i16, JUMP, BRANCHZ.i16, DISCARD.f32; LD_ATTR_IMM, LEA_ATTR_IMM, ST_CVT, LD_VAR_IMM, VAR_TEX, ATEST, BLEND), and at fragment-job time a rasteriser draws the kept triangles: top-left fill rule with 8 sub-pixel bits, culling, scissor, perspective-correct varyings, 2D textures (nearest and linear; repeat, clamp to edge, mirrored repeat; 8-bit, 16-bit, float and packed formats), fixed-function blending with colour mask, one 8-bit RGBA target (linear or u-interleaved). Without geometry a fragment job writes its clear colour | `drivers/gpu/drm/panfrost/` (`panfrost_gpu.c`, `panfrost_mmu.c`, `panfrost_job.c`), `io-pgtable-arm.c`; formats read from Mesa 25.2.8 `src/panfrost` (`genxml/v7.xml`, `lib/pan_*.c`, `shared/pan_tiling.c`, `compiler/bifrost/disassemble.c`, `compiler/bifrost.h`, `compiler/bifrost/ISA.xml`, `bifrost_compile.c`, `bi_pack.c`); behaviour from the OpenGL ES 3.0.6 specification (2.1.6.1, 3.6.1, 3.8.7, 3.8.10, 4.1.7) |
 | Sound: DMA + internal codec | the DMA engine moves samples from guest memory to the codec's FIFO; the codec plays them on a QEMU audio backend at the rate the driver set | `sun6i-dma.c`, `sun4i-codec.c` (H616 path) |
 
 The kernel sources are read at the ReduxOS pin (`torvalds/linux` 97d73c8) with the patches under `kernel/`;
@@ -168,8 +236,60 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
 
 ## What is not modelled, and known differences
 
-- **No Mali GPU.** `panfrost` fails to probe (about 10 seconds of timeouts in the log); frontends run on
-  software rendering. No video engine or HDMI either: their drivers fail to probe or find nothing.
+- **No GPU by default; with `gpu=on` a renderer for 2D menus, not a G31.** Without `gpu=on` there is no
+  GPU model: `panfrost` fails to probe (two reset timeouts, about 10 seconds in the log) and frontends run
+  on software rendering. With `gpu=on` draw calls are executed, within these limits. The Bifrost interpreter
+  knows the 16 instructions and 7 messages the Redux menu, RetroArch's menu and the guest tests were seen to
+  use; a shader with anything else is refused before it runs and its draw is **dropped whole and counted**,
+  never half-drawn. Not modelled, each a counted drop where a draw needs it: depth and stencil tests,
+  multisampling and alpha to coverage, blend shaders, sRGB targets, more than one render target, 16-bit and
+  float targets. Silently different: there is **no clipping** (a triangle with a vertex at 1/w <= 0 is
+  rejected and counted with the culled ones, so 3D content loses triangles); **mip level 0 only**
+  (`approx-lod` counts it), no anisotropy, border colour, cube, 3D or array textures; pre-frame shaders are
+  not run (`frames-preload-dropped`). **The tiler's polygon list is not produced**: the model keeps each
+  draw's triangles itself and rasterises them at fragment-job time, and the tiler heap is never written.
+  Threads run one at a time (no quads, derivatives or helper invocations), arithmetic is the host's IEEE
+  single precision, and FRCP and FRSQ are exact where hardware uses tables. Both menus are flat colour,
+  nearest-filtered text and simple blending; filtering, perspective and blending accuracy rest on the guest
+  tests alone, against values computed from the GLES specification. One libretro core was tried by the
+  renderer's author (a software-rendered frame scaled to the panel); none with a GL renderer, which would
+  need depth. This, the frame time (one interpreted thread per pixel) and the fact that nothing was compared
+  with a real G31 are **why `gpu` stays off by default**. The GPU's ID and feature register values are
+  `inferred:` (remembered from public G31 logs, not cited and not measured on this device), except the
+  product id 0x7003, which `panfrost`'s own model table gives; a boot log from the device would settle
+  them. The model reports AFBC as absent (it has no AFBC coder; a real G31 may have it). Also not there: CRC
+  write-back, performance counter dumps, the AArch64 page-table format, GPU faults; the block does not
+  follow its clock gate, reset line or power domain, and a job takes a made-up 50 µs. The job-level test
+  client and the model are one reading of Mesa's descriptor layouts; the frontends' real frames and
+  `gltest.py`, which goes through Mesa and knows nothing of descriptors, check that reading independently.
+- **Video engine: MPEG-2 and H.264 frame pictures; no HEVC, no VP8.** MPEG-2 field pictures end with the
+  error status (ffmpeg cannot make a test stream of them, and `cedrus` cannot send the two fields of a frame
+  to one buffer for MPEG-2). **H.264: what ends with the error status** is field pictures, MBAFF, any
+  picture of a stream with `frame_mbs_only_flag` = 0, 4:0:0, 4:2:2 and 4:4:4, and SP and SI slices; the
+  model names the reason (`h264-last-unsupported`). **Long-term references cannot be told apart**: `cedrus`
+  passes no flag for them in the frame list, so the model treats every reference as short-term, and a stream
+  that uses long-term references in temporal direct prediction or implicit weighting would decode without
+  an error and with wrong samples in those blocks (not tested: the one known way to a wrong picture without
+  an error status). **A transform intermediate beyond 16 bits**, which 8.5.12.2 forbids in a stream, is
+  computed in 32 bits and counted (`transform-beyond-16-bit` in `h264-tools`); the model then equals
+  ffmpeg's C code, not its SIMD code, and what the hardware does is not known. **The co-located motion
+  buffer is in the model's own format**: the hardware's layout is not known and not imitated, so the model
+  could not read a buffer the real engine wrote, nor the reverse. The neighbour-data buffers are not used;
+  the picture in progress stays in host memory between its slices. `inferred:` choices, each marked in the
+  code: the header skip counts bits after emulation prevention bytes are removed; the driver's
+  "default scaling matrix" bit means flat 16; nothing is read past the programmed end of the data; an error
+  writes nothing; data that ends early is an error. Decoded but never tested: long-term references,
+  `P_8x8ref0`, parameter sets that change inside a stream, pictures above 1280x720. HEVC and VP8 have no
+  decoder: every such job ends with the engine's error status and interrupt, so only the driver's failure
+  path is shown. `VE_VERSION` reads 0 because no open source gives the H616 value (`cedrus` never reads
+  it). MPEG-2 dual-prime prediction and concealment vectors are written from the standard and untested
+  (ffmpeg's encoder makes neither). MPEG-1, MPEG-2 4:2:2 and 4:4:4, JPEG and MPEG-4 on the MPEG engine,
+  10-bit HEVC and the rotate/scale output are not modelled. Where no source shows the MPEG-2 hardware's
+  behaviour the model chooses and says so in the code: a missing reference picture or a slice outside the
+  programmed size is an error, data that ends early asks for more data (which `cedrus` treats as an error),
+  a failed picture writes nothing, and the interrupt comes a made-up 200 µs after the trigger. The decoders
+  are plain C: a 1280x720 H.264 slice took about 24 ms of host time. The decoded pictures are compared with
+  ffmpeg, never with the device. No HDMI: its driver finds nothing.
 - **No radio.** Wi-Fi: only an active scan sees the made-up access point (there are no beacons, so iwd's
   passive scans do not); nothing answers authentication, so nothing associates and no data flows. Bluetooth:
   inquiry and discovery end empty, connections time out. Both firmware files are accepted and dropped, not
@@ -241,11 +361,20 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
 | `qemu/hw/arm/rg34xxsp-bt.c` | Bluetooth half of the RTL8821CS, UART1's DesignWare registers |
 | `qemu/hw/arm/rg34xxsp-wifi.c` | Wi-Fi half of the RTL8821CS as an SDIO card |
 | `qemu/hw/arm/rg34xxsp-power.c` | TF2 slot, undervolt alarm |
+| `qemu/hw/arm/rg34xxsp-ve.c`, `rg34xxsp-ve-mpeg2.c`, `rg34xxsp-ve-mpeg2.h` | video engine: registers, interrupt and output formats; the MPEG-2 picture decoder |
+| `qemu/hw/arm/rg34xxsp-ve-h264.c`, `-recon.c`, `.h`, `-int.h` | the H.264 decoder of the video engine: unpacking of registers and table memory, CAVLC, CABAC, macroblock layer, motion vectors; transforms, prediction, deblocking |
+| `qemu/hw/arm/rg34xxsp-ve-h264-cabac.c` | CABAC context initialisation values (ITU-T H.264 Tables 9-12 to 9-23). **Generated** by `tools/gen-cabac-table.py` from the Linux kernel's copy of the same tables, `drivers/media/platform/rockchip/rkvdec/rkvdec-cabac.c` at the pinned commit; GPL-2.0-only, the kernel file's copyright line kept. To regenerate: `python3 emulator/tools/gen-cabac-table.py <linux>/drivers/media/platform/rockchip/rkvdec/rkvdec-cabac.c > emulator/qemu/hw/arm/rg34xxsp-ve-h264-cabac.c` |
+| `qemu/hw/arm/rg34xxsp-gpu.c` | Mali-G31 registers, MMU and job manager (machine property `gpu`, off by default) |
+| `qemu/hw/arm/rg34xxsp-gpu-decode.c`, `-bifrost.c`, `-raster.c`, `rg34xxsp-gpu-render.h` | the GPU model's renderer: job decode and vertex stage, Bifrost interpreter, rasteriser with textures and blending |
 | `qemu/patches/0001-*.patch` | the only changes to files QEMU already has: H616 SD host classes, SDIO card interrupt, build entries |
 | `build-qemu.sh` | fetches QEMU at the pinned commit, adds the above, builds |
 | `mkpanel.py` | the test's panel file (generic timing, no vendor data) |
-| `h700-test.sh`, `h700-guest-check`, `h700ctl.py` | the test: runner and report (normal and `--card-boot`), in-guest part, host part and self-test |
+| `h700-test.sh`, `h700-guest-check`, `h700ctl.py` | the test: runner and report (normal, `--card-boot` and `--gpu`), in-guest part, host part and self-test |
+| `guest/gputest.py`, `guest/gltest.py`, `guest/ve-mpeg2-client.py`, `guest/ve-h264-client.py`, `guest/h264parse.py`, `guest/ve-other-codec-probe.py` | the test's clients inside the guest (Python standard library; put into the copy, never shipped): a small `panfrost` client that builds job descriptors by hand, a drawing test through the image's EGL and GLES libraries with its expected pixels computed from the specification, V4L2 stateless MPEG-2 and H.264 clients (the latter with its stream parser), and a probe that queues one dummy job per other codec |
+| `tools/h264-gen-streams.sh`, `tools/h264-rewrite.py` | host: make the H.264 test streams and their reference decodes with ffmpeg/libx264 (`subset`, what the test uses, or `full`, 32 streams); the second rewrites headers for six streams of the full set |
+| `tools/gen-cabac-table.py` | host: regenerates `rg34xxsp-ve-h264-cabac.c` from the kernel file (see above) |
 
 QEMU is GPL-2.0-or-later; the new machine files carry the same licence so they could be offered upstream.
-The scripts are GPL-2.0-only like the rest of ReduxOS. No QEMU binary is committed; pin and licence are in
+The scripts are GPL-2.0-only like the rest of ReduxOS, except the H.264 test tools (`guest/ve-h264-client.py`,
+`guest/h264parse.py`, `tools/h264-gen-streams.sh`, `tools/h264-rewrite.py`), which are GPL-2.0-or-later. No QEMU binary is committed; pin and licence are in
 [`PROVENANCE.md`](../PROVENANCE.md).
