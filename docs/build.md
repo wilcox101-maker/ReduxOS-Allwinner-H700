@@ -118,6 +118,21 @@ runs on pushes to `main` that touch `kernel/`, `uboot/`, `image/` or `tools/` (L
 It has no panel file (the owner adds theirs, [`panel.md`](panel.md)) and only public cores. Not a release, and not
 run on hardware until a bench says so.
 
+## The virtual RG34XX-SP (`emulator/`)
+`emulator/build-qemu.sh` builds QEMU at a pinned release with a model of the H700 hardware (`-M rg34xxsp`), and
+`emulator/h700-test.sh <device image>` boots a device image on it, unchanged, with its own kernel, device tree and
+drivers, then checks the drivers, the panel picture, every button, the sticks, lid, battery, temperature, backlight,
+sound, USB (drivers and a gadget seeing the cable), Bluetooth (`hci0` up, no radio), Wi-Fi (a scan that lists the
+model's made-up access point, no association), the crypto engine's driver, a card going in and out of TF2, LEDs,
+vibration, the headphone jack, regulators, the video engine (an MPEG-2 and seven H.264 test streams, made on the host with `ffmpeg`,
+decoded through `cedrus` and compared with ffmpeg's decode; the H.264 pictures must be byte-identical), suspend to idle and a clean power-off.
+`emulator/h700-test.sh --card-boot <device image>` boots the same image through its own SPL, TF-A and u-boot and
+checks those stages; `emulator/h700-test.sh --gpu <device image>` boots it with the GPU model on and checks
+`panfrost`'s probe, what the frontend draws through the model's software renderer, drawing tests through the image's
+own Mesa, and the job and error paths (the renderer covers 2D menus only, so the GPU model is off by default). CI runs all three on
+every image `device-image.yml` builds and keeps the reports and screenshots next to the image artifact. Desk only: the model was written from the open drivers and datasheets and was never
+compared with the device, so a pass is not a bench pass. What is and is not modelled: [`emulator/README.md`](../emulator/README.md).
+
 ## Writing to a card (manual)
 > **Destructive — double-check the device node.** `zstdcat out/<image>.img.zst | sudo dd of=/dev/sdX bs=4M
 > status=progress conv=fsync` (replace `/dev/sdX` with your card). Nothing in this repo writes a card

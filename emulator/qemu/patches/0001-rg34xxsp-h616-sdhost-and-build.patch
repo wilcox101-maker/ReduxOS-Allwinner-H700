@@ -1,0 +1,256 @@
+QEMU v11.1.4: H616 SD/MMC host classes and the rg34xxsp machine's build entries
+
+Part of ReduxOS emulator/ (the virtual Anbernic RG34XX-SP). The machine itself is new files that
+emulator/build-qemu.sh copies into the tree (hw/arm/anbernic-rg34xxsp.c, hw/arm/rg34xxsp-*.c,
+include/hw/arm/rg34xxsp.h); this patch holds every change to files QEMU already has.
+
+hw/sd/allwinner-sdhost: two new classes for the H616 family (H616, H618, H700).
+  The H616 MMC controller stores the IDMA descriptor base (DLBA), the "next" pointer and the buffer
+  address of each descriptor shifted right by 2 (Linux drivers/mmc/host/sunxi-mmc.c idma_des_shift,
+  sun50i_h616_cfg and sun50i_a100_emmc_cfg at torvalds/linux 97d73c8). The existing classes keep their
+  behaviour: without a shift the buffer address is masked exactly as before.
+    allwinner-sdhost-sun50i-h616       64 KiB descriptors (mmc0, mmc1)
+    allwinner-sdhost-sun50i-h616-emmc   8 KiB descriptors (mmc2)
+
+hw/sd/allwinner-sdhost: the SDIO interrupt follows the card (for the Wi-Fi chip model on SMHC1).
+  The interrupt status takes its SDIO bit from DAT1, which an SDIO card holds low while it has an
+  interrupt pending, and a finished DMA transfer no longer sets that bit by itself (it did so on every
+  transfer; with a real SDIO function that gave 25,488 host interrupts for one scan against 7,056).
+  This applies to all three hosts; memory cards never pull DAT1 low.
+
+hw/arm/Kconfig, hw/arm/meson.build: CONFIG_ANBERNIC_RG34XXSP and its source files.
+
+Desk work: checked by booting the ReduxOS image on the model, not against the device.
+SPDX-License-Identifier: GPL-2.0-or-later
+---
+diff --git a/hw/arm/Kconfig b/hw/arm/Kconfig
+index 6f5b2ad..eb03fc1 100644
+--- a/hw/arm/Kconfig
++++ b/hw/arm/Kconfig
+@@ -727,3 +727,17 @@ config ARMSSE
+     select UNIMP
+     select SSE_COUNTER
+     select SSE_TIMER
++
++config ANBERNIC_RG34XXSP
++    bool
++    default y
++    depends on TCG && AARCH64
++    # ALLWINNER_H3 is what builds hw/sd/allwinner-sdhost.c
++    select ALLWINNER_H3
++    select ALLWINNER_A10_PIT
++    select ALLWINNER_WDT
++    select ALLWINNER_I2C
++    select SERIAL_MM
++    select ARM_GIC
++    select UNIMP
++    select SD
+diff --git a/hw/arm/meson.build b/hw/arm/meson.build
+index 4233a80..0168928 100644
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -24,6 +24,29 @@ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic.c'))
+ arm_common_ss.add(when: 'CONFIG_OMAP', if_true: files('omap1.c'))
+ arm_common_ss.add(when: 'CONFIG_ALLWINNER_A10', if_true: files('allwinner-a10.c', 'cubieboard.c'))
+ arm_common_ss.add(when: 'CONFIG_ALLWINNER_H3', if_true: files('allwinner-h3.c', 'orangepi.c'))
++arm_common_ss.add(when: 'CONFIG_ANBERNIC_RG34XXSP', if_true: [pixman, files(
++  'anbernic-rg34xxsp.c',
++  'rg34xxsp-audio.c',
++  'rg34xxsp-axp717.c',
++  'rg34xxsp-boot.c',
++  'rg34xxsp-bt.c',
++  'rg34xxsp-crypto.c',
++  'rg34xxsp-display.c',
++  'rg34xxsp-gpu.c',
++  'rg34xxsp-gpu-bifrost.c',
++  'rg34xxsp-gpu-decode.c',
++  'rg34xxsp-gpu-raster.c',
++  'rg34xxsp-misc.c',
++  'rg34xxsp-pio.c',
++  'rg34xxsp-power.c',
++  'rg34xxsp-usb.c',
++  'rg34xxsp-ve.c',
++  'rg34xxsp-ve-mpeg2.c',
++  'rg34xxsp-ve-h264.c',
++  'rg34xxsp-ve-h264-recon.c',
++  'rg34xxsp-ve-h264-cabac.c',
++  'rg34xxsp-wifi.c',
++)])
+ arm_common_ss.add(when: 'CONFIG_ALLWINNER_R40', if_true: files('allwinner-r40.c', 'bananapi_m2u.c'))
+ arm_common_ss.add(when: 'CONFIG_MAX78000_SOC', if_true: files('max78000_soc.c'))
+ arm_common_ss.add(when: 'CONFIG_RASPI', if_true: files(
+diff --git a/hw/sd/allwinner-sdhost.c b/hw/sd/allwinner-sdhost.c
+index 87bb7df..0a95f9b 100644
+--- a/hw/sd/allwinner-sdhost.c
++++ b/hw/sd/allwinner-sdhost.c
+@@ -186,6 +186,11 @@ static void allwinner_sdhost_update_irq(AwSdHostState *s)
+ {
+     uint32_t irq;
+ 
++    /* An SDIO card signals its interrupt by holding DAT1 low */
++    if (!(sdbus_get_dat_lines(&s->sdbus) & 2)) {
++        s->irq_status |= SD_RISR_SDIO_INTR;
++    }
++
+     if (s->global_ctl & SD_GCTL_INT_ENB) {
+         irq = s->irq_status & s->irq_mask;
+     } else {
+@@ -313,6 +318,32 @@ static void read_descriptor(AwSdHostState *s, hwaddr desc_addr,
+     desc->next = le32_to_cpu(desc_words[3]);
+ }
+ 
++/*
++ * Bus address held in DLBA or in the "next" word of a descriptor. Some
++ * controllers store these addresses shifted right (Linux sunxi-mmc.c
++ * idma_des_shift), so that they reach beyond 4 GiB.
++ */
++static hwaddr aw_sdhost_dma_addr(AwSdHostState *s, uint32_t v)
++{
++    return (hwaddr)v << AW_SDHOST_GET_CLASS(s)->desc_shift;
++}
++
++/*
++ * Bus address of the data buffer of a descriptor. Without a shift the two
++ * low bits of the word are ignored. With a shift every bit of the word is
++ * an address bit: the buffer only has to be word aligned (Linux
++ * sunxi_mmc_map_dma()), so bits 1:0 of the word are bits 3:2 of the address.
++ */
++static hwaddr aw_sdhost_desc_buf_addr(AwSdHostState *s,
++                                      const TransferDescriptor *desc)
++{
++    if (AW_SDHOST_GET_CLASS(s)->desc_shift) {
++        return aw_sdhost_dma_addr(s, desc->addr);
++    }
++
++    return desc->addr & DESC_SIZE_MASK;
++}
++
+ static void write_descriptor(AwSdHostState *s, hwaddr desc_addr,
+                              const TransferDescriptor *desc)
+ {
+@@ -361,7 +392,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
+         /* Write to SD bus */
+         if (is_write) {
+             dma_memory_read(&s->dma_as,
+-                            (desc->addr & DESC_SIZE_MASK) + num_done, buf,
++                            aw_sdhost_desc_buf_addr(s, desc) + num_done, buf,
+                             buf_bytes, MEMTXATTRS_UNSPECIFIED);
+             sdbus_write_data(&s->sdbus, buf, buf_bytes);
+ 
+@@ -369,7 +400,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
+         } else {
+             sdbus_read_data(&s->sdbus, buf, buf_bytes);
+             dma_memory_write(&s->dma_as,
+-                             (desc->addr & DESC_SIZE_MASK) + num_done, buf,
++                             aw_sdhost_desc_buf_addr(s, desc) + num_done, buf,
+                              buf_bytes, MEMTXATTRS_UNSPECIFIED);
+         }
+         num_done += buf_bytes;
+@@ -385,7 +416,7 @@ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
+ static void allwinner_sdhost_dma(AwSdHostState *s)
+ {
+     TransferDescriptor desc;
+-    hwaddr desc_addr = s->desc_base;
++    hwaddr desc_addr = aw_sdhost_dma_addr(s, s->desc_base);
+     bool is_write = (s->command & SD_CMDR_WRITE);
+     uint32_t bytes_done = 0;
+ 
+@@ -418,12 +449,12 @@ static void allwinner_sdhost_dma(AwSdHostState *s)
+         if (desc.status & DESC_STATUS_LAST) {
+             break;
+         } else {
+-            desc_addr = desc.next;
++            desc_addr = aw_sdhost_dma_addr(s, desc.next);
+         }
+     }
+ 
+     /* Raise IRQ to signal DMA is completed */
+-    s->irq_status |= SD_RISR_DATA_COMPLETE | SD_RISR_SDIO_INTR;
++    s->irq_status |= SD_RISR_DATA_COMPLETE;
+ 
+     /* Update DMAC bits */
+     s->dmac_status |= SD_IDST_INT_SUMMARY;
+@@ -939,6 +970,28 @@ static void allwinner_sdhost_sun50i_a64_emmc_class_init(ObjectClass *klass,
+     sc->can_calibrate = true;
+ }
+ 
++static void allwinner_sdhost_sun50i_h616_class_init(ObjectClass *klass,
++                                                    const void *data)
++{
++    AwSdHostClass *sc = AW_SDHOST_CLASS(klass);
++    /* Linux sunxi-mmc.c sun50i_h616_cfg: 16 size bits, addresses >> 2 */
++    sc->max_desc_size = 64 * KiB;
++    sc->is_sun4i = false;
++    sc->can_calibrate = true;
++    sc->desc_shift = 2;
++}
++
++static void allwinner_sdhost_sun50i_h616_emmc_class_init(ObjectClass *klass,
++                                                         const void *data)
++{
++    AwSdHostClass *sc = AW_SDHOST_CLASS(klass);
++    /* Linux sunxi-mmc.c sun50i_a100_emmc_cfg: 13 size bits, addresses >> 2 */
++    sc->max_desc_size = 8 * KiB;
++    sc->is_sun4i = false;
++    sc->can_calibrate = true;
++    sc->desc_shift = 2;
++}
++
+ static const TypeInfo allwinner_sdhost_info = {
+     .name          = TYPE_AW_SDHOST,
+     .parent        = TYPE_SYS_BUS_DEVICE,
+@@ -973,6 +1026,18 @@ static const TypeInfo allwinner_sdhost_sun50i_a64_emmc_info = {
+     .class_init    = allwinner_sdhost_sun50i_a64_emmc_class_init,
+ };
+ 
++static const TypeInfo allwinner_sdhost_sun50i_h616_info = {
++    .name          = TYPE_AW_SDHOST_SUN50I_H616,
++    .parent        = TYPE_AW_SDHOST,
++    .class_init    = allwinner_sdhost_sun50i_h616_class_init,
++};
++
++static const TypeInfo allwinner_sdhost_sun50i_h616_emmc_info = {
++    .name          = TYPE_AW_SDHOST_SUN50I_H616_EMMC,
++    .parent        = TYPE_AW_SDHOST,
++    .class_init    = allwinner_sdhost_sun50i_h616_emmc_class_init,
++};
++
+ static const TypeInfo allwinner_sdhost_bus_info = {
+     .name = TYPE_AW_SDHOST_BUS,
+     .parent = TYPE_SD_BUS,
+@@ -987,6 +1052,8 @@ static void allwinner_sdhost_register_types(void)
+     type_register_static(&allwinner_sdhost_sun5i_info);
+     type_register_static(&allwinner_sdhost_sun50i_a64_info);
+     type_register_static(&allwinner_sdhost_sun50i_a64_emmc_info);
++    type_register_static(&allwinner_sdhost_sun50i_h616_info);
++    type_register_static(&allwinner_sdhost_sun50i_h616_emmc_info);
+     type_register_static(&allwinner_sdhost_bus_info);
+ }
+ 
+diff --git a/include/hw/sd/allwinner-sdhost.h b/include/hw/sd/allwinner-sdhost.h
+index d154d81..bb7374f 100644
+--- a/include/hw/sd/allwinner-sdhost.h
++++ b/include/hw/sd/allwinner-sdhost.h
+@@ -44,6 +44,12 @@
+ /** Allwinner sun50i-a64 emmc */
+ #define TYPE_AW_SDHOST_SUN50I_A64_EMMC  TYPE_AW_SDHOST "-sun50i-a64-emmc"
+ 
++/** Allwinner sun50i-h616 (H616, H618, H700): IDMA addresses stored >> 2 */
++#define TYPE_AW_SDHOST_SUN50I_H616      TYPE_AW_SDHOST "-sun50i-h616"
++
++/** Allwinner sun50i-h616 emmc */
++#define TYPE_AW_SDHOST_SUN50I_H616_EMMC TYPE_AW_SDHOST "-sun50i-h616-emmc"
++
+ /** @} */
+ 
+ /**
+@@ -139,6 +145,9 @@ struct AwSdHostClass {
+     size_t max_desc_size;
+     bool   is_sun4i;
+ 
++    /** DLBA and descriptor addresses are stored shifted right by this */
++    uint8_t desc_shift;
++
+     /** does the IP block support autocalibration? */
+     bool can_calibrate;
+ };

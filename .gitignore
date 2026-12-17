@@ -19,3 +19,5 @@ id_*
 .idea/
 .vscode/
 __pycache__/
+/emulator/out/
+__pycache__/

@@ -210,3 +210,53 @@ jobs:
             out/*.sources.tsv
             out/*.boot-layout.txt
             out/genimage.log
+
+  # Boot each image this run built on the virtual RG34XX-SP (emulator/: QEMU with a model of the H700
+  # hardware), unchanged, with its own kernel, device tree and drivers, and check drivers, panel picture,
+  # controls, battery, sound, USB, the radio chip's two halves (no radio), TF2, suspend and power-off; then
+  # once more through its own SPL, TF-A and u-boot (card boot), and once with the GPU model on (--gpu: panfrost's
+  # probe, the frontend and drawing tests through the model's renderer, job, fault and reset paths). ffmpeg (with
+  # libx264) makes the video engine's test streams on the runner. Desk only: never a bench result. The image artifact is uploaded
+  # before this job starts, so a failure here does not take the image away.
+  virtual-device:
+    needs: [ image ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ninja-build python3-venv pkg-config \
+            libglib2.0-dev libpixman-1-dev libslirp-dev flex bison mtools fdisk zstd ffmpeg
+      - name: Restore the emulator build
+        id: emu
+        uses: actions/cache@v4
+        with:
+          path: emulator/out
+          key: h700-emulator-${{ hashFiles('emulator/build-qemu.sh', 'emulator/qemu/**') }}
+      - name: Build QEMU (pinned) with the rg34xxsp machine
+        if: steps.emu.outputs.cache-hit != 'true'
+        run: ./emulator/build-qemu.sh
+      - uses: actions/download-artifact@v4
+        with: { pattern: reduxos-device-*, path: img }
+      - name: Boot the image(s) on the virtual RG34XX-SP
+        run: |
+          rc=0
+          for img in img/*/*.img.zst; do
+            echo "::group::$img"; ./emulator/h700-test.sh "$img" || rc=1; echo "::endgroup::"
+            echo "::group::$img (card boot)"; ./emulator/h700-test.sh --card-boot "$img" || rc=1; echo "::endgroup::"
+            echo "::group::$img (GPU model on)"; ./emulator/h700-test.sh --gpu "$img" || rc=1; echo "::endgroup::"
+          done
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: virtual-device${{ inputs.include_nc && '-PRIVATE-nc' || '' }}-${{ github.run_id }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            img/*/*.h700.*
+            img/*/*.h700-card.*
+            img/*/*.h700-gpu.*
+
