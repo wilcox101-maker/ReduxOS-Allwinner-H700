@@ -69,8 +69,13 @@
 			reset-gpios = <&pio 8 14 GPIO_ACTIVE_LOW>;	/* PI14 */
 			power-supply = <&reg_lcd>;
 			backlight = <&backlight>;
+			/*
+			 * Sleep state = stock lcd0_suspend (PD0-PD27 mux 7, no pull; stock board.dts lcd0
+			 * "active", "sleep"), as ROCKNIX 0162: pads off while the panel rail is down.
+			 */
 			pinctrl-0 = <&lcd0_rgb888_pins>;
-			pinctrl-names = "default";
+			pinctrl-1 = <&lcd0_suspend_pins>;
+			pinctrl-names = "default", "sleep";
 
 			port {
 				panel_in_rgb: endpoint {

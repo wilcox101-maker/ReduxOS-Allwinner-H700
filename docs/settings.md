@@ -11,7 +11,7 @@ the player (`redux-brightness`, ALSA state).
 | `system.turbo` | `on`, `off` | `off` | `cpufreq/boost` (the 1512 MHz OPP) |
 | `system.threads` | `1` … number of cores | all | `cpuN/online` (cpu0 always on) |
 | `system.gpumaxfreq` | any of the GPU's devfreq `available_frequencies` (Hz) | highest (648 MHz) | GPU `max_freq` |
-| `system.suspendmode` | `s2idle`, `off` | `s2idle` | `/run/systemd/sleep.conf.d/60-reduxos.conf` |
+| `system.suspendmode` | `s2idle`, `deep` (only when the kernel lists it), `off` | `s2idle` | `/sys/power/mem_sleep`; `off` also `/run/systemd/sleep.conf.d/60-reduxos.conf`. Deep sleep: [hardware/sleep.md](hardware/sleep.md) |
 | `wifi.enabled` | `on`, `off` | `on` | soft block of every `wlan` rfkill switch |
 | `bluetooth.enabled` | `on`, `off` | `on` | soft block of every `bluetooth` rfkill switch |
 | `led.mode` | `auto`, `green`, `red`, `off` | `auto` (stock: green, red on battery at or below `led.lowbattery`) | power LED (`reduxos-led`) |

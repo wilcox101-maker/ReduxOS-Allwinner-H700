@@ -22,9 +22,12 @@
 #   system.gpumaxfreq   GPU top clock in Hz, one of the GPU's devfreq available_frequencies (default: the top OPP,
 #                       648 MHz as stock). ROCKNIX's GPU overclock toggle (quirks/platforms/H700/bin/gpu_overclock,
 #                       600 <-> 648 MHz) as a cap; every GPU OPP runs at the same 0.94 V rail, so no voltage changes.
-#   system.suspendmode  s2idle | off. ReduxOS can only sleep in s2idle (TF-A has no SYSTEM_SUSPEND:
-#                       docs/hardware/input.md, rtl8821cs.md), so ROCKNIX's mem/standby are not offered. off writes
-#                       AllowSuspend=no to /run/systemd/sleep.conf.d/ (nothing under /etc changes).
+#   system.suspendmode  s2idle | deep | off. Written to /sys/power/mem_sleep at every apply. deep is offered only
+#                       when the kernel lists it (TF-A PSCI SYSTEM_SUSPEND + the suspend stub, uboot/build-uboot.sh);
+#                       ROCKNIX's mem. The boot line pins mem_sleep_default=s2idle (/etc/default/u-boot); the
+#                       default here writes s2idle too, so an unset key undoes a deep chosen earlier this boot.
+#                       standby is not offered (TF-A has no standby state). off writes AllowSuspend=no to
+#                       /run/systemd/sleep.conf.d/ (nothing under /etc changes).
 #   wifi.enabled        on | off: soft-blocks every wlan rfkill switch (ROCKNIX wifi.enabled, autostart/080-network).
 #   bluetooth.enabled   on | off: soft-blocks every bluetooth rfkill switch (ROCKNIX controllers.bluetooth.enabled).
 #                       Both default on. Applied again whenever a switch appears (70-reduxos-rfkill.rules runs
@@ -54,6 +57,7 @@ CPUS=$P/sys/devices/system/cpu
 RFKILL=$P/sys/class/rfkill
 ZONEINFO=$P/usr/share/zoneinfo
 SLEEP_DROPIN=$P/run/systemd/sleep.conf.d/60-reduxos.conf
+MEMSLEEP=$P/sys/power/mem_sleep
 REQ=$P/run/reduxos/request/setting
 REQ_WORK=$P/run/reduxos/settings-work
 STATUS=$P/run/reduxos/setting.status
@@ -94,6 +98,9 @@ ok_gpufreq() {
 	return 1
 }
 ok_turbo() { case "$1" in on|off) [ -e "$CPUFREQ/boost" ] ;; *) return 1 ;; esac; }
+ok_suspend() {
+	case "$1" in s2idle|off) return 0 ;; deep) grep -qw deep "$MEMSLEEP" 2>/dev/null ;; *) return 1 ;; esac
+}
 ncpu() { n=0; for c in "$CPUS"/cpu[0-9]*; do [ -d "$c" ] && n=$((n + 1)); done; echo "$n"; }
 ok_threads() {
 	case "$1" in ''|*[!0-9]*) return 1 ;; esac
@@ -123,7 +130,6 @@ unit_set() {   # $1 on|off, then units. Only touches /etc when the state really 
 }
 ok_ledmode() { case "$1" in auto|green|red|off) return 0 ;; esac; return 1; }
 ok_ledlow() { case "$1" in off|4|10|15|20|25) return 0 ;; esac; return 1; }
-ok_suspend() { case "$1" in s2idle|off) return 0 ;; esac; return 1; }
 ok_timezone() {
 	case "$1" in ''|/*|*..*|*//*|*/|*[!A-Za-z0-9_+/-]*) return 1 ;; esac
 	f=$ZONEINFO/$1
@@ -194,6 +200,8 @@ apply_key() {
 			fi
 			echo "$v" > "$GPUFREQ/max_freq" ;;
 		system.suspendmode)
+			ms=s2idle; [ "$v" = deep ] && ms=deep
+			if [ -w "$MEMSLEEP" ] && grep -qw "$ms" "$MEMSLEEP"; then echo "$ms" > "$MEMSLEEP"; fi
 			if [ "$v" = off ]; then
 				mkdir -p "$(dirname "$SLEEP_DROPIN")"
 				printf '# reduxos-settings: system.suspendmode=off\n[Sleep]\nAllowSuspend=no\n' > "$SLEEP_DROPIN"
@@ -217,7 +225,7 @@ choices() {   # allowed values, one per line, for the menu
 		system.threads)     i=1; while [ "$i" -le "$(ncpu)" ]; do echo "$i"; i=$((i + 1)); done ;;
 		wifi.enabled|bluetooth.enabled) printf 'on\noff\n' ;;
 		system.gpumaxfreq)  tr ' ' '\n' < "$GPUFREQ/available_frequencies" 2>/dev/null | grep -E '^[0-9]+$' | sort -n ;;
-		system.suspendmode) printf 's2idle\noff\n' ;;
+		system.suspendmode) echo s2idle; grep -qw deep "$MEMSLEEP" 2>/dev/null && echo deep; echo off ;;
 		led.mode)           printf 'auto\ngreen\nred\noff\n' ;;
 		led.lowbattery)     printf '4\n10\n15\n20\n25\noff\n' ;;
 		led.sleep|ssh.enabled|samba.enabled) printf 'on\noff\n' ;;
