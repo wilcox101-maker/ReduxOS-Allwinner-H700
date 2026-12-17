@@ -6,6 +6,8 @@
 # ES 3.0.6 section 3.6.1; nearest/linear texture filtering: 3.8.10; blending: 4.1.7; unorm conversion: 2.1.6.1).
 # Tests: info flat fan strip edges smooth persp texnearest texlinear texrepeat blend scissor mediump tex4444
 #        tex565 texla branch discard whole
+#        depth depth24s8 depthmask stencil clip-nearfar clip-w clip-side cull polyoffset mipmap (added later)
+#        flatvary fragcoord alu intattr texfetch (added with the 3D emulator core's instructions)
 # SPDX-License-Identifier: GPL-2.0-only
 import ctypes, glob, math, os, struct, sys
 from ctypes import c_void_p, c_int, c_uint, c_float, c_char_p, byref, POINTER
@@ -549,10 +551,454 @@ TESTS = [('info', t_info), ('flat', t_flat), ('fan', t_fan), ('strip', t_strip),
          ('texrepeat', t_texrepeat), ('blend', t_blend), ('scissor', t_scissor), ('mediump', t_mediump),
          ('tex4444', t_tex4444), ('tex565', t_tex565), ('texla', t_texla), ('branch', t_branch), ('discard', t_discard), ('whole', t_whole)]
 
+# ---- 3D state (added for depth/stencil, clipping, culling, polygon offset, mipmaps) ----
+# References: OpenGL ES 3.0.6 sections 2.13.1 (viewport and depth range: z_w = (f - n) / 2 * z_ndc + (n + f) / 2),
+# "Primitive Clipping" (ES 3.2 section 12.4: the clip volume -w <= x, y, z <= w; clipped vertices and their
+# varyings at the same t), 3.6.1 (face: sign of the window-space area; window z interpolated linearly), 3.6.2 (polygon
+# offset: o = m * factor + r * units, m = max |dz/dx|, |dz/dy| allowed), 3.8.10 (level of detail, mipmap level
+# selection), 4.1.4 (stencil), 4.1.5 (depth). Everything expected is computed here from those rules.
+
+GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_POLYGON_OFFSET_FILL = 0x0B71, 0x0B90, 0x0B44, 0x8037
+
+def attach_zs(g, fmt):
+    # a depth (or depth+stencil) renderbuffer on the test framebuffer: fmt 0x81A5 DEPTH_COMPONENT16,
+    # 0x88F0 DEPTH24_STENCIL8 (OES_packed_depth_stencil / ES 3.0)
+    gl = g.gl
+    rb = c_uint(); gl.glGenRenderbuffers(1, byref(rb)); gl.glBindRenderbuffer(0x8D41, rb)
+    gl.glRenderbufferStorage(0x8D41, fmt, W, H)
+    gl.glFramebufferRenderbuffer(0x8D40, 0x8D00, 0x8D41, rb)
+    if fmt == 0x88F0:
+        gl.glFramebufferRenderbuffer(0x8D40, 0x8D20, 0x8D41, rb)
+    st = gl.glCheckFramebufferStatus(0x8D40)
+    g.zs_rb = rb
+    return st == 0x8CD5
+
+def detach_zs(g):
+    gl = g.gl
+    gl.glFramebufferRenderbuffer(0x8D40, 0x8D00, 0x8D41, 0)
+    gl.glFramebufferRenderbuffer(0x8D40, 0x8D20, 0x8D41, 0)
+    gl.glDeleteRenderbuffers(1, byref(g.zs_rb))
+    for cap in (GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_POLYGON_OFFSET_FILL):
+        gl.glDisable(cap)
+    gl.glDepthMask(1); gl.glColorMask(1, 1, 1, 1); gl.glStencilMask(0xff)
+
+def clear_zs(g, col, depth=1.0, stencil=0):
+    gl = g.gl
+    gl.glClearColor(*[c_float(c) for c in col]); gl.glClearDepthf(c_float(depth)); gl.glClearStencil(stencil)
+    gl.glClear(0x4000 | 0x0100 | 0x0400)
+
+def draw_clip(g, verts, mode, col):
+    # verts: clip coordinates (x, y, z, w), one flat colour
+    p = g.program(VS_FLAT, FS_FLAT)
+    g.gl.glUniform4f(g.gl.glGetUniformLocation(p, b'c'), *[c_float(c) for c in col])
+    flat = []
+    for v in verts:
+        flat += list(v)
+    g.attribs((4, flat))
+    g.gl.glDrawArrays(mode, 0, len(verts))
+
+def win_of(v):          # clip (x, y, z, w) -> window (x, y, z) with the default depth range [0, 1]
+    return ((v[0] / v[3] + 1) * W / 2, (v[1] / v[3] + 1) * H / 2, (v[2] / v[3] + 1) / 2)
+
+def zplane(tri3):
+    # window z as an affine function of the pixel centre over a triangle given in window (x, y, z)
+    (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = tri3
+    d = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+    a = ((z1 - z0) * (y2 - y0) - (z2 - z0) * (y1 - y0)) / d
+    b = ((x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0)) / d
+    return lambda x, y: z0 + a * (x + 0.5 - x0) + b * (y + 0.5 - y0), a, b
+
+def t_depth(g, name='depth', fmt=0x81A5):
+    # two intersecting triangles (their planes cross inside the picture); LESS keeps the nearer one at each pixel
+    gl = g.gl
+    if not attach_zs(g, fmt):
+        report(name, 0, 1, None, 'framebuffer incomplete'); return
+    clear_zs(g, (0, 0, 0, 1), 1.0)
+    gl.glEnable(GL_DEPTH_TEST); gl.glDepthFunc(0x0201)            # GL_LESS
+    A = [(-0.9, -0.9, -0.6, 1), (0.9, -0.85, 0.7, 1), (0.0, 0.9, 0.1, 1)]
+    B = [(-0.85, 0.8, 0.6, 1), (0.95, 0.75, -0.5, 1), (0.05, -0.95, 0.2, 1)]
+    draw_clip(g, A, 4, (1, 0, 0, 1))
+    draw_clip(g, B, 4, (0, 0, 1, 1))
+    wa = [win_of(v) for v in A]; wb = [win_of(v) for v in B]
+    za = zplane(wa)[0]; zb = zplane(wb)[0]
+    ta = [(v[0], v[1]) for v in wa]; tb = [(v[0], v[1]) for v in wb]
+    def e(x, y):
+        ca, cb = near(ta, x, y), near(tb, x, y)
+        if 'edge' in (ca, cb):
+            return None
+        if ca == 'in' and cb == 'in':
+            if abs(za(x, y) - zb(x, y)) < 2.0 / 65535:
+                return None
+            return (255, 0, 0, 255) if za(x, y) < zb(x, y) else (0, 0, 255, 255)
+        if ca == 'in':
+            return (255, 0, 0, 255)
+        if cb == 'in':
+            return (0, 0, 255, 255)
+        return (0, 0, 0, 255)
+    buf = g.read()
+    n, bad, first = compare(buf, e)
+    both = sum(1 for y in range(H) for x in range(W) if near(ta, x, y) == 'in' and near(tb, x, y) == 'in')
+    # depth write mask off: a third, farther triangle drawn after a masked one must still pass where only the
+    # masked one was
+    detach_zs(g)
+    report(name, n, bad, first, 'overlap-pixels=%d' % both)
+
+def t_depth24(g):
+    t_depth(g, 'depth24s8', 0x88F0)
+
+def t_depthmask(g):
+    # GL_LEQUAL with depth writes off for the first (nearest) quad: a second quad farther away still covers it
+    # (4.1.5: the buffer kept the clear value there); a third, farther than the second, is hidden by the second
+    gl = g.gl
+    if not attach_zs(g, 0x81A5):
+        report('depthmask', 0, 1, None, 'framebuffer incomplete'); return
+    clear_zs(g, (0, 0, 0, 1), 1.0)
+    gl.glEnable(GL_DEPTH_TEST); gl.glDepthFunc(0x0203)            # GL_LEQUAL
+    q = lambda x0, y0, x1, y1, z: [(x0, y0, z, 1), (x1, y0, z, 1), (x1, y1, z, 1), (x0, y0, z, 1), (x1, y1, z, 1), (x0, y1, z, 1)]
+    gl.glDepthMask(0)
+    draw_clip(g, q(-0.5, -0.5, 0.5, 0.5, -0.5), 4, (1, 0, 0, 1))        # near, not written
+    gl.glDepthMask(1)
+    draw_clip(g, q(-0.75, -0.75, 0.0, 0.0, -0.2), 4, (0, 1, 0, 1))      # farther than red, written
+    draw_clip(g, q(-0.25, -0.25, 0.75, 0.75, 0.0), 4, (0, 0, 1, 1))     # farther still: hidden where green is
+    def e(x, y):
+        inr = 16 <= x < 48 and 16 <= y < 48
+        ing = 8 <= x < 32 and 8 <= y < 32
+        inb = 24 <= x < 56 and 24 <= y < 56
+        if inb and not ing:
+            return (0, 0, 255, 255)
+        if ing:
+            return (0, 255, 0, 255)
+        if inr:
+            return (255, 0, 0, 255)
+        return (0, 0, 0, 255)
+    n, bad, first = compare(g.read(), e)
+    detach_zs(g)
+    report('depthmask', n, bad, first)
+
+def t_stencil(g):
+    # 4.1.4: two overlapping triangles drawn with colour writes off and INCR, then a full-screen quad with
+    # stencil EQUAL 2 (only the overlap), then one with EQUAL 1 and KEEP (the parts covered once)
+    gl = g.gl
+    if not attach_zs(g, 0x88F0):
+        report('stencil', 0, 1, None, 'framebuffer incomplete'); return
+    clear_zs(g, (0, 0, 0, 1), 1.0, 0)
+    gl.glEnable(GL_STENCIL_TEST)
+    gl.glColorMask(0, 0, 0, 0)
+    gl.glStencilFunc(0x0207, 0, 0xff); gl.glStencilOp(0x1E00, 0x1E00, 0x1E02)       # ALWAYS; KEEP KEEP INCR
+    A = [(-0.71, -0.62), (0.83, -0.41), (-0.12, 0.77)]
+    B = [(-0.6, 0.6), (0.7, 0.81), (0.4, -0.85)]
+    draw_flat(g, A, 4, (1, 1, 1, 1)); draw_flat(g, B, 4, (1, 1, 1, 1))
+    gl.glColorMask(1, 1, 1, 1)
+    gl.glStencilOp(0x1E00, 0x1E00, 0x1E00)
+    full = [(-1, -1), (1, -1), (1, 1), (-1, -1), (1, 1), (-1, 1)]
+    gl.glStencilFunc(0x0202, 2, 0xff); draw_flat(g, full, 4, (1, 1, 0, 1))          # EQUAL 2: yellow
+    gl.glStencilFunc(0x0202, 1, 0xff); draw_flat(g, full, 4, (0, 1, 1, 1))          # EQUAL 1: cyan
+    ta = [to_win((v[0], v[1], 1.0)) for v in A]; tb = [to_win((v[0], v[1], 1.0)) for v in B]
+    def e(x, y):
+        ca, cb = near(ta, x, y), near(tb, x, y)
+        if 'edge' in (ca, cb):
+            return None
+        k = (ca == 'in') + (cb == 'in')
+        return [(0, 0, 0, 255), (0, 255, 255, 255), (255, 255, 0, 255)][k]
+    n, bad, first = compare(g.read(), e)
+    detach_zs(g)
+    report('stencil', n, bad, first)
+
+def clip_poly(poly):
+    # Sutherland-Hodgman in clip space against -w <= x, y, z <= w; vertices are (x, y, z, w, r, g, b, a)
+    planes = [lambda v, i=i, s=s: v[3] + s * v[i] for i in range(3) for s in (1, -1)]
+    for d in planes:
+        out = []
+        for i in range(len(poly)):
+            a, b = poly[i], poly[(i + 1) % len(poly)]
+            da, db = d(a), d(b)
+            if da >= 0:
+                out.append(a)
+            if (da >= 0) != (db >= 0):
+                t = da / (da - db)
+                out.append(tuple(a[k] + t * (b[k] - a[k]) for k in range(len(a))))
+        poly = out
+        if not poly:
+            break
+    return poly
+
+def poly_expect(poly, bg, tol_note=None):
+    # expected picture of a clipped polygon with a colour varying: perspective-correct over its fan triangles
+    win = [((v[0] / v[3] + 1) * W / 2, (v[1] / v[3] + 1) * H / 2) for v in poly]
+    tris = [(0, i, i + 1) for i in range(1, len(poly) - 1)]
+    def e(x, y):
+        res = None; edge = False
+        for t in tris:
+            tw = [win[i] for i in t]
+            c = near(tw, x, y)
+            if c == 'edge':
+                edge = True
+            elif c == 'in':
+                b = bary(tw, x, y)
+                q = [b[k] / poly[t[k]][3] for k in range(3)]
+                s = sum(q)
+                res = tuple(unorm(sum(q[k] * poly[t[k]][4 + ch] for k in range(3)) / s) for ch in range(4))
+        if res:
+            return res
+        return None if edge else bg
+    return e, win
+
+def draw_clip_col(g, verts):
+    g.program(VS_COL, FS_COL)
+    flat = []; cf = []
+    for v in verts:
+        flat += list(v[:4]); cf += list(v[4:])
+    g.attribs((4, flat), (4, cf))
+    g.gl.glDrawArrays(4, 0, 3)
+
+def t_clip(g, name, tri):
+    g.clear(0, 0, 0, 0)
+    draw_clip_col(g, tri)
+    poly = clip_poly(tri)
+    e, win = poly_expect(poly, (0, 0, 0, 0))
+    buf = g.read()
+    n, bad, first = compare(buf, e, 2)
+    inside = sum(1 for y in range(H) for x in range(W) if e(x, y) not in (None, (0, 0, 0, 0)))
+    report(name, n, bad, first, 'tolerance=2 clipped-vertices=%d drawn-pixels=%d' % (len(poly), inside))
+
+def t_clipz(g):
+    # crosses the near plane (v0: z = -1.6 w) and the far plane (v1: z = 1.5 w), all w > 0
+    t_clip(g, 'clip-nearfar', [(-0.9, -0.8, -1.6, 1.0, 1, 0, 0, 1), (1.8, -1.2, 3.0, 2.0, 0, 1, 0, 1),
+                               (0.15, 1.35, 0.3, 1.5, 0, 0, 1, 1)])
+
+def t_clipw(g):
+    # one vertex behind the eye (w < 0) and one far left of the view volume: without clipping the projected
+    # triangle would be inside out
+    t_clip(g, 'clip-w', [(-3.0, 0.2, 0.0, 1.0, 1, 0, 0, 1), (0.6, -0.7, 0.1, 1.0, 0, 1, 0, 1),
+                         (0.4, 0.8, 0.5, -0.6, 0, 0, 1, 1)])
+
+def t_clipside(g):
+    # a large triangle crossing all four side planes, varying w
+    t_clip(g, 'clip-side', [(-4.0, -3.0, 0.0, 1.5, 1, 0, 0, 1), (5.0, -1.0, 0.2, 2.5, 0, 1, 0, 1),
+                            (0.5, 6.0, -0.2, 2.0, 0, 0, 1, 1)])
+
+def t_cull(g):
+    # 3.6.1: CCW in window coordinates is front with glFrontFace(GL_CCW); cull GL_BACK, then GL_FRONT with GL_CW
+    gl = g.gl
+    ccw = [(-0.9, -0.9), (-0.1, -0.9), (-0.5, -0.1)]          # counter-clockwise (y up)
+    cw = [(0.1, 0.1), (0.5, 0.9), (0.9, 0.1)]                 # clockwise
+    res = []
+    for front, cullface, want in ((0x0901, 0x0405, (True, False)), (0x0900, 0x0404, (True, False)),
+                                  (0x0901, 0x0404, (False, True)), (0x0900, 0x0405, (False, True))):
+        g.clear(0, 0, 0, 1)
+        gl.glEnable(GL_CULL_FACE); gl.glFrontFace(front); gl.glCullFace(cullface)
+        draw_flat(g, ccw, 4, (1, 1, 1, 1)); draw_flat(g, cw, 4, (1, 1, 1, 1))
+        gl.glDisable(GL_CULL_FACE)
+        buf = g.read()
+        a = px(buf, 16, 12)[0] == 255; b = px(buf, 48, 44)[0] == 255
+        # GL_CW front + cull GL_FRONT culls the clockwise one: (True, False); see the table above
+        res.append((a, b) == want)
+        if os.environ.get('GLTEST_DEBUG'):
+            print(front, cullface, px(buf, 16, 12), px(buf, 48, 44))
+    report('cull', 4, res.count(False), None, 'cases=%s' % res)
+
+def t_polyoffset(g):
+    # 3.6.2. A tilted quad, then the same quad again with GL_LESS: without offset it fails everywhere (equal z);
+    # with factor -1 (o = -m, m = |dz/dx| = 0.4 / 64 per pixel here, far above r) it passes; with factor +1 it fails.
+    # Then a flat quad (m = 0) with units -4: passes (o = -4 r); units +4: fails.
+    gl = g.gl
+    if not attach_zs(g, 0x88F0):
+        report('polyoffset', 0, 1, None, 'framebuffer incomplete'); return
+    gl.glEnable(GL_DEPTH_TEST); gl.glDepthFunc(0x0201)
+    def quad(z0, z1):
+        return [(-1, -1, z0, 1), (1, -1, z1, 1), (1, 1, z1, 1), (-1, -1, z0, 1), (1, 1, z1, 1), (-1, 1, z0, 1)]
+    out = []
+    for q, fac, units, want in ((quad(-0.4, 0.4), 0, 0, False), (quad(-0.4, 0.4), -1, 0, True),
+                                (quad(-0.4, 0.4), 1, 0, False), (quad(0.1, 0.1), 0, -4, True),
+                                (quad(0.1, 0.1), 0, 4, False)):
+        clear_zs(g, (0, 0, 0, 1), 1.0)
+        draw_clip(g, q, 4, (1, 0, 0, 1))
+        gl.glEnable(GL_POLYGON_OFFSET_FILL); gl.glPolygonOffset(c_float(fac), c_float(units))
+        draw_clip(g, q, 4, (0, 1, 0, 1))
+        gl.glDisable(GL_POLYGON_OFFSET_FILL)
+        buf = g.read()
+        greens = sum(1 for y in range(2, H - 2) for x in range(2, W - 2) if px(buf, x, y)[1] == 255)
+        total = (W - 4) * (H - 4)
+        out.append((greens == total) if want else (greens == 0))
+    detach_zs(g)
+    report('polyoffset', 5, out.count(False), None, 'cases=%s' % out)
+
+MIP_COLS = [(255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255), (255, 255, 0, 255), (255, 0, 255, 255),
+            (0, 255, 255, 255), (255, 255, 255, 255)]
+
+def t_mipmap(g):
+    # a 64 x 64 texture whose levels are solid colours (level l: MIP_COLS[l]); four 32 x 32 quadrants, each a
+    # quad with texture coordinates spanning rho * 32 / 64, so that rho (3.8.10) is 0.75, 2, 4, 8 there:
+    # NEAREST_MIPMAP_NEAREST gives levels 0 (magnified), 1, 2, 3. Then LINEAR_MIPMAP_LINEAR at rho = 2^1.5:
+    # an even mix of levels 1 and 2. Then MAX_LOD 1 (ES 3.0 TEXTURE_MAX_LOD) at rho = 8: level 1.
+    gl = g.gl
+    t = c_uint(); gl.glGenTextures(1, byref(t)); gl.glActiveTexture(0x84C0); gl.glBindTexture(0x0DE1, t)
+    gl.glPixelStorei(0x0CF5, 1)
+    for lvl in range(7):
+        sz = 64 >> lvl
+        gl.glTexImage2D(0x0DE1, lvl, 0x1908, sz, sz, 0, 0x1908, 0x1401, bytes(MIP_COLS[lvl]) * (sz * sz))
+    gl.glTexParameteri(0x0DE1, 0x2802, 0x2901); gl.glTexParameteri(0x0DE1, 0x2803, 0x2901)    # REPEAT
+    gl.glTexParameteri(0x0DE1, 0x2800, 0x2600)                                                 # MAG NEAREST
+    p = g.program(VS_TEX, FS_TEX)
+    gl.glUniform1i(gl.glGetUniformLocation(p, b's'), 0)
+    def draw_quads(rhos):
+        flat = []; tc = []
+        for i, rho in enumerate(rhos):
+            x0 = -1 + (i % 2); y0 = -1 + (i // 2)
+            span = rho * 32 / 64
+            for (dx, dy) in ((0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)):
+                flat += [x0 + dx, y0 + dy, 0.0, 1.0]; tc += [dx * span, dy * span]
+        g.attribs((4, flat), (2, tc))
+        gl.glDrawArrays(4, 0, 6 * len(rhos))
+    res = []
+    g.clear(0, 0, 0, 1)
+    gl.glTexParameteri(0x0DE1, 0x2801, 0x2700)                      # NEAREST_MIPMAP_NEAREST
+    draw_quads([0.75, 2, 4, 8])
+    buf = g.read()
+    want = [MIP_COLS[0], MIP_COLS[1], MIP_COLS[2], MIP_COLS[3]]
+    n1, bad1, f1 = compare(buf, lambda x, y: want[(x >= 32) + 2 * (y >= 32)])
+    g.clear(0, 0, 0, 1)
+    gl.glTexParameteri(0x0DE1, 0x2801, 0x2703)                      # LINEAR_MIPMAP_LINEAR
+    draw_quads([2 ** 1.5] * 4)
+    mix = tuple(unorm((MIP_COLS[1][k] + MIP_COLS[2][k]) / 2 / 255.0) for k in range(4))
+    n2, bad2, f2 = compare(g.read(), lambda x, y: mix, 2)
+    g.clear(0, 0, 0, 1)
+    gl.glTexParameteri(0x0DE1, 0x2801, 0x2700)
+    gl.glTexParameterf(0x0DE1, 0x813B, c_float(1.0))                # TEXTURE_MAX_LOD
+    draw_quads([8] * 4)
+    gl.glTexParameterf(0x0DE1, 0x813B, c_float(1000.0))
+    n3, bad3, f3 = compare(g.read(), lambda x, y: MIP_COLS[1])
+    gl.glDeleteTextures(1, byref(t))
+    report('mipmap', n1 + n2 + n3, bad1 + bad2 + bad3, f1 or f2 or f3,
+           'nearest-wrong=%d trilinear-wrong=%d maxlod-wrong=%d mix=%s' % (bad1, bad2, bad3, mix))
+
+# ---- shader features the 3D emulator core needed (added with the instruction work) ----
+# GLSL ES 3.00 sources need an ES 3 context; Mesa returns one for version 2 requests when it can (checked by the
+# version string). References: ES 3.0.6 section 2.18 (flat shading: the provoking vertex of independent triangle i
+# is vertex 3i + 3, the last one), 3.9.2 (gl_FragCoord: window x, y of the pixel centre, z the fragment depth, w
+# 1/w_c interpolated linearly in screen space), 2.9 (non-normalized integer attributes read as float become
+# the integer value), GLSL ES 3.00 section 8 (built-in functions).
+
+def es3(g):
+    return g.version.startswith('OpenGL ES 3')
+
+def t_flatvary(g):
+    if not es3(g):
+        print('== gl-flatvary: FAIL no ES 3 context (%s)' % g.version); return
+    vs = ('#version 300 es\nin vec4 a0; in vec4 a1; flat out vec4 v;\n'
+          'void main() { gl_Position = a0; v = a1; }')
+    fs = '#version 300 es\nprecision highp float; flat in vec4 v; out vec4 o; void main() { o = v; }'
+    g.program(vs, fs)
+    verts = [(-0.71, -0.62), (0.83, -0.41), (-0.12, 0.77)]
+    cols = [(1, 0, 0, 1), (0, 1, 0, 1), (0.25, 0.5, 1, 1)]
+    pos = []; col = []
+    for v, c in zip(verts, cols):
+        pos += [v[0], v[1], 0.0, 1.0]; col += list(c)
+    g.clear(0, 0, 0, 1)
+    g.attribs((4, pos), (4, col))
+    g.gl.glDrawArrays(4, 0, 3)
+    tri = [to_win((v[0], v[1], 1.0)) for v in verts]
+    n, bad, first = compare(g.read(), tri_expect([tri], (64, 128, 255, 255), (0, 0, 0, 255)))
+    report('flatvary', n, bad, first, 'provoking=last')
+
+def t_fragcoord(g):
+    # a perspective triangle; the colour is (x/64, y/64, z, w_c-reciprocal scaled) from gl_FragCoord
+    vs = 'attribute vec4 a0; void main() { gl_Position = a0; }'
+    fs = ('precision highp float; void main() { gl_FragColor = vec4(gl_FragCoord.x / 64.0, gl_FragCoord.y / 64.0, '
+          'gl_FragCoord.z, gl_FragCoord.w * 0.5); }')
+    g.program(vs, fs)
+    cv = [(-0.9, -0.8, 0.2, 1.0), (1.6, -1.2, 1.0, 2.0), (-0.3, 2.4, 1.9, 3.0)]
+    pos = []
+    for v in cv:
+        pos += list(v)
+    g.clear(0, 0, 0, 0)
+    g.attribs((4, pos))
+    g.gl.glDrawArrays(4, 0, 3)
+    win = [win_of(v) for v in cv]
+    tri = [(w[0], w[1]) for w in win]
+    def e(x, y):
+        cls = near(tri, x, y)
+        if cls != 'in':
+            return (0, 0, 0, 0) if cls == 'out' else None
+        b = bary(tri, x, y)
+        z = sum(b[i] * win[i][2] for i in range(3))                     # window z: linear in screen space
+        q = sum(b[i] / cv[i][3] for i in range(3))                       # 1/w_c: linear in screen space
+        return (unorm((x + 0.5) / 64), unorm((y + 0.5) / 64), unorm(z), unorm(q * 0.5))
+    n, bad, first = compare(g.read(), e, tol=1)
+    report('fragcoord', n, bad, first, 'tol=1')
+
+def t_alu(g):
+    # a full-window quad; per pixel t = (x + 0.5) / 64 from a varying; the shader computes values with floor, exp2,
+    # log2, pow, integer xor/shift and mediump (16-bit) arithmetic; the expected values are computed here
+    vs = 'attribute vec4 a0; varying highp float t; void main() { gl_Position = a0; t = a0.x * 0.5 + 0.5; }'
+    fs = ('precision highp float; varying highp float t;\n'
+          'void main() {\n'
+          '  mediump float m = t * 0.75 + 0.125; mediump float mm = m * m - 0.0625 * m;\n'
+          '  int i = int(floor(t * 16.0)); int k = (i * 3) - (i / 4);\n'
+          '  gl_FragColor = vec4(exp2(t * 3.0) / 8.0, log2(1.0 + t * 15.0) / 4.0, pow(t, 2.2) * 0.5 + mm * 0.5,\n'
+          '                      float(k) / 64.0);\n'
+          '}')
+    try:
+        g.program(vs, fs)
+    except RuntimeError as ex:
+        print('== gl-alu: FAIL %s' % ex); return
+    g.clear(0, 0, 0, 0)
+    g.attribs((4, [-1, -1, 0, 1, 1, -1, 0, 1, 1, 1, 0, 1, -1, -1, 0, 1, 1, 1, 0, 1, -1, 1, 0, 1]))
+    g.gl.glDrawArrays(4, 0, 6)
+    def e(x, y):
+        t = (x + 0.5) / 64
+        m = t * 0.75 + 0.125; mm = m * m - 0.0625 * m
+        i = int(math.floor(t * 16)); k = i * 3 - i // 4
+        return (unorm(math.pow(2, t * 3) / 8), unorm(math.log2(1 + t * 15) / 4), unorm(t ** 2.2 * 0.5 + mm * 0.5),
+                unorm(k / 64))
+    n, bad, first = compare(g.read(), e, tol=2)
+    report('alu', n, bad, first, 'tol=2 (mediump and transcendental precision)')
+
+def t_intattr(g):
+    # positions as non-normalized GL_BYTE attributes (ES 2.0/3.0 section 2.9: converted to float as they are)
+    vs = 'attribute vec4 a0; void main() { gl_Position = vec4(a0.xy / 64.0, 0.0, 1.0); }'
+    g.program(vs, FS_FLAT)
+    gl = g.gl
+    gl.glUniform4f(gl.glGetUniformLocation(g.progs[(vs, FS_FLAT)], b'c'), c_float(0.0), c_float(1.0),
+                   c_float(0.5), c_float(1.0))
+    data = (ctypes.c_int8 * 12)(-45, -40, 0, 0, 53, -26, 0, 0, -7, 49, 0, 0)
+    g.keep = [data]
+    g.clear(0, 0, 0, 1)
+    gl.glVertexAttribPointer(0, 4, 0x1400, 0, 0, data); gl.glEnableVertexAttribArray(0)
+    gl.glDisableVertexAttribArray(1); gl.glDisableVertexAttribArray(2)
+    gl.glDrawArrays(4, 0, 3)
+    verts = [(-45 / 64, -40 / 64), (53 / 64, -26 / 64), (-7 / 64, 49 / 64)]
+    tri = [to_win((v[0], v[1], 1.0)) for v in verts]
+    n, bad, first = compare(g.read(), tri_expect([tri], (0, 255, 128, 255), (0, 0, 0, 255)))
+    report('intattr', n, bad, first)
+
+def t_texfetch(g):
+    # texelFetch (GLSL ES 3.00 section 8.8): pixel (x, y) shows texel (x / 4, y / 4) of level 0 of a 16x16 texture,
+    # no filtering whatever the sampler says (here LINEAR)
+    if not es3(g):
+        print('== gl-texfetch: FAIL no ES 3 context (%s)' % g.version); return
+    vs = '#version 300 es\nin vec4 a0; void main() { gl_Position = a0; }'
+    fs = ('#version 300 es\nprecision highp float; uniform highp sampler2D s; out vec4 o;\n'
+          'void main() { o = texelFetch(s, ivec2(gl_FragCoord.xy) / 4, 0); }')
+    p = g.program(vs, fs)
+    gl = g.gl
+    tex = make_tex(g, 16, 16, 0x2601, 0x812F, texel_fn)
+    gl.glUniform1i(gl.glGetUniformLocation(p, b's'), 0)
+    g.clear(0, 0, 0, 0)
+    g.attribs((4, [-1, -1, 0, 1, 1, -1, 0, 1, 1, 1, 0, 1, -1, -1, 0, 1, 1, 1, 0, 1, -1, 1, 0, 1]))
+    gl.glDrawArrays(4, 0, 6)
+    n, bad, first = compare(g.read(), lambda x, y: texel_fn(x // 4, y // 4))
+    report('texfetch', n, bad, first)
+
+TESTS3D = [('depth', t_depth), ('depth24s8', t_depth24), ('depthmask', t_depthmask), ('stencil', t_stencil),
+           ('clip-nearfar', t_clipz), ('clip-w', t_clipw), ('clip-side', t_clipside), ('cull', t_cull),
+           ('polyoffset', t_polyoffset), ('mipmap', t_mipmap), ('flatvary', t_flatvary), ('fragcoord', t_fragcoord),
+           ('alu', t_alu), ('intattr', t_intattr), ('texfetch', t_texfetch)]
+
 def main():
     want = sys.argv[1:]
     g = GL()
-    for name, fn in TESTS:
+    for name, fn in TESTS + TESTS3D:
         if want and name not in want:
             continue
         try:

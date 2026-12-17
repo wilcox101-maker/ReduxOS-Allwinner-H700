@@ -29,8 +29,8 @@ libpixman-1-dev libslirp-dev flex bison` to build; `mtools e2fsprogs fdisk zstd 
 reference decodes on the host at each run (no binary is kept in the repository); the H.264 streams need its
 `libx264` encoder, which Ubuntu's package has. Without `ffmpeg` the MPEG-2 decode rows become one `info` row
 and the H.264 rows another (the H.264 rows also without `libx264`); everything else still runs. The build
-takes about 8 CPU-minutes (3 minutes on 4 fast cores); the test 6 to 9 minutes, the card-boot run about 2,
-the GPU run about 4. No root is needed and nothing is written to a card or to the
+takes about 8 CPU-minutes (3 minutes on 4 fast cores); the test 7 to 10 minutes, the card-boot run about 2,
+the GPU run about 5. No root is needed and nothing is written to a card or to the
 image: the test works on a copy.
 
 In CI, `ci.yml` builds the emulator (cached per source state) and runs the self-test on every pull request, and
@@ -88,7 +88,9 @@ through QMP, and holds or repeats each one until the guest reports it, so a slow
   scaling matrices, 4 slices, constrained intra, low and high quantisers, 1280x720, and six streams with
   rewritten headers for what libx264 never writes; 594 pictures, about 100 s of guest time here).
 - GPU, as the default machine has it: no GPU object, `panfrost` fails to probe with -110 as it always has
-  here, and the frontend holds no render node (software rendering).
+  here, and the frontend holds no render node (software rendering). At its end the run also starts the
+  image's RetroArch with its `mupen64plus_next` core on the test's own N64 program (below) and keeps that
+  software-rendered picture, `<image>.h700.screen-n64.png`, for the GPU run to compare with (an `info` row).
 - No register access to USB or the crypto engine is left on the unmodelled list.
 
 Where an image has no such tool, driver or service, the row reads `info ... not in this image` and does not
@@ -101,26 +103,40 @@ only: SPL banner and DRAM size, BL31, u-boot's device-tree choice and extlinux e
 four cores, core off and on, power-off by the power key. The guest part reports just the boot facts in this
 run, because the image's default entry is `quiet` and the kernel's own lines never reach the console.
 
-`--gpu` starts the copy with `-M rg34xxsp,gpu=on` and reports the GPU only (`<image>.h700-gpu.txt`, 48
+`--gpu` starts the copy with `-M rg34xxsp,gpu=on` and reports the GPU only (`<image>.h700-gpu.txt`, 60
 checks): `panfrost` binds and reads the model's ID and feature registers, render node, interrupts and
 parameters are there (rows B). The frontend now draws through the GPU model (rows F): it holds the render
 node and the model has rendered its frames; every draw call was executed and none dropped (no unknown
-instruction, no draw outside the modelled set, no frame left to the clear path); and the panel picture
+instruction, no draw outside the modelled set, no frame left to the clear path, no pre-frame shader the
+model does not recognise, no depth/stencil target it cannot write); and the panel picture
 passes the same rule as the normal run's panel row (720x480, at least 3 colours, at least half the panel
 lit). How equal that picture is to the software-rendered one is an `info` row, with no threshold: when the
 normal run of the same image has left `<image>.h700.screen-menu.png`, the report gives the pixels equal and
 within 2 per channel (the two are different boots, so the clock in the picture can differ). The test's own
 small panfrost client (`guest/gputest.py`) runs null, write-value and clear-colour fragment jobs, a queue of
 chains and a heap-growth fault through the driver's ioctls while the frontend is held (rows C).
-`guest/gltest.py` then draws through the image's own Mesa (EGL on GBM, GLES 2, a 64x64 framebuffer object)
-and compares `glReadPixels` with values it computes itself from the OpenGL ES specification, never from a
-renderer (rows E, 17 of them: coverage and fill rule, fans and strips, smooth and perspective-correct
-interpolation, nearest and linear textures, repeat, packed texture formats, blending, scissor, mediump,
-branches, discard; a shader with an instruction the model lacks must be dropped whole and counted, not
-half-drawn). Last, a job at an unmapped address, a job of an unknown type and a chain the host makes hang
-must each end with the driver's error line and leave the GPU usable (rows D). The kernel-log check of this
-run allows exactly the ten lines those three cause and no other line of level warning or worse. On Beta 1
-the frontend is RetroArch (its `rgui` menu through `gl` on `kms`): the same rows apply.
+`guest/gltest.py` then draws through the image's own Mesa (EGL on GBM, GLES 2 and 3, a 64x64 framebuffer
+object) and compares `glReadPixels` with values it computes itself from the OpenGL ES specification, never
+from a renderer (rows E, 26 of them, 33 tests: coverage and fill rule, fans and strips, smooth and
+perspective-correct interpolation, nearest and linear textures, repeat, packed texture formats, blending,
+scissor, mediump, branches, discard; a shader with an instruction the model lacks must be dropped whole and
+counted, not half-drawn; then depth on D16 and D24S8 targets and the depth write mask, stencil, clipping at
+the near and far planes, behind the eye and at the sides, face culling, polygon offset, mipmaps (nearest,
+trilinear, LOD clamp), flat varyings, `gl_FragCoord`, the shader arithmetic, integer attributes and
+`texelFetch` that the 3D core's shaders need; E26 checks that the model's own depth, stencil, clipping,
+culling and mip counters saw those draws). Then a job at an unmapped address, a job of an unknown type and a
+chain the host makes hang must each end with the driver's error line and leave the GPU usable (rows D). The
+kernel-log check of those allows exactly the ten lines the three cause and no other line of level warning or
+worse. Last (rows G), the image's own RetroArch runs its `mupen64plus_next` core (GLideN64 on GLES 3) on an
+N64 test program that `tools/n64scene.py` makes on the host for each run (a static scene of depth-buffered,
+intersecting, Gouraud-shaded triangles; its own boot code, no vendor code, no commercial ROM or BIOS; nothing
+binary is committed): RetroArch must hold the render node with Mesa naming the Mali-G31 and the model must
+render its frames (G1); in those frames draw calls run with the depth test, and nothing is dropped, unknown
+or left to the clear path (G2); the picture after 50 s passes the panel rule (G3). Its equality with the
+normal run's llvmpipe picture of the same program is an `info` row with no threshold, as for the menu; a
+second `info` row gives the frame times and any "gpu sched timeout" of the driver during the core's run. An
+image without the core gets `info` rows saying so. On Beta 1 the frontend is RetroArch (its `rgui` menu
+through `gl` on `kms`): the same rows apply; both images have the core.
 
 ### By hand
 
@@ -144,11 +160,12 @@ extlinux entry). `-m` must then be 512M, 1G, 2G or 4G.
 - `-M rg34xxsp,bluetooth=off` and `wifi=off` take the two halves of the radio chip out.
 - `-M rg34xxsp,gpu=on` adds a model of the Mali-G31: registers, MMU, job manager and a software renderer
   that executes the draw calls `panfrost` submits (Bifrost vertex and fragment shaders interpreted, triangles
-  rasterised). The frontends then switch from llvmpipe to the GPU, and the Redux menu and RetroArch's menu
-  draw. **Off by default**, and then nothing changes: `panfrost` fails to probe and frontends draw by
-  software. It stays off because the renderer covers what those two menus use and little more (see "What is
-  not modelled"): anything with depth, clipping, mipmaps or a blend shader would draw wrong or not at all, a
-  full-screen shader costs 40 to 180 ms of host time per frame, and nothing was compared with a real G31.
+  rasterised, with depth and stencil, clipping, culling, polygon offset and mipmaps). The frontends then switch
+  from llvmpipe to the GPU: the Redux menu and RetroArch's menu draw, and so does a 3D core
+  (`mupen64plus_next`) on the test's N64 program. **Off by default**, and then nothing changes: `panfrost`
+  fails to probe and frontends draw by software. Why it stays off: see "What is not modelled" (frame times
+  of 10 to 80 ms under TCG with peaks near 0.85 s for a full 640x480 3D frame, an occasional driver job
+  timeout, the approximations listed there, and nothing compared with a real G31).
   A draw the model cannot do is dropped whole and counted on `/machine/mali` (`draws-dropped-*`,
   `unknown-opcode-list`, `last-drop`). `-global rg34xxsp-gpu.render=off` gives the earlier behaviour (jobs
   complete, a frame gets its clear colour only).
@@ -204,7 +221,7 @@ hardware:
 | `wlan` | `powered`, `firmware-bytes`, `tx-count`, `rx-count`, `probe-responses` and more (read only) | the Wi-Fi chip model's power state and traffic counters |
 | `crypto` | `tasks`, `errors`, `cipher-tasks`, `hash-tasks`, `trng-tasks`, `unavailable` (read only) | tasks the engine served, and the algorithms this QEMU build cannot compute |
 | `video-engine` | `mpeg2-started`, `mpeg2-finished`, `mpeg2-errors`, `mpeg2-bitstream-bytes`, `mpeg2-macroblocks`, `last-width`, `last-height`, `last-picture-type`, `last-bitstream-bytes`, `last-error`, `h264-started`, `h264-finished`, `h264-errors`, `h264-unsupported`, `h264-bitstream-bytes`, `h264-slices-cavlc`, `h264-slices-cabac`, `h264-mb-intra`, `-p`, `-b`, `-skip`, `-pcm`, `h264-tools`, `h264-max-decode-us`, `h264-last-slice`, `h264-last-error`, `h264-last-unsupported`, `hevc-started`, `hevc-errors`, `vp8-started`, `vp8-errors`, `other-triggers`, `dma-faults` (read only) | decode jobs of the video engine by codec, the last picture and why the last failed one failed; for H.264 the slices by entropy coder, macroblocks by kind, how often each coding tool was used (`h264-tools`, with `transform-beyond-16-bit`), the longest decode in host time, the parameter registers of the last slice, the last error and the last refusal; triggers the model has nothing for, IOMMU faults of its memory accesses |
-| `mali` (only with `gpu=on`) | `resets`, `js<n>-started`, `-done`, `-faulted`, `-stopped` (n = 0 to 2), `jobs-<type>`, `jobs-not-executed`, `jobs-hung`, `mmu-faults`, `pages-walked`, `as-updates`, `frames`, `frames-cleared`, `frames-rendered`, `frames-render-fallback`, `frames-geometry-dropped`, `frames-preload-dropped`, `rt-unsupported`, `clear-pixels`, `draws-executed`, `draws-kept-lost`, `draws-dropped-opcode`, `-shader`, `-mode`, `-format`, `-state`, `-limit`, `unknown-opcodes`, `unknown-opcode-list`, `last-drop`, `vertices-shaded`, `triangles-in`, `-drawn`, `-culled`, `instructions-executed`, `texels-fetched`, `pixels-shaded`, `pixels-written`, `frame-ms-last`, `frame-ms-max`, `approx-lod`, `tie-break-other`, `last-position`, `id-reads`, `last-rt-base`, `last-rt-word1`, `last-clear-pixel`, `census` (read only); `hang-jobs` | job and fault counters of the GPU model; what its renderer did: draw calls executed, kept without a frame, or dropped whole by reason (with the unknown instructions named), vertices, triangles, pixels, texels and instructions, frames rendered and the host time of the last and the slowest one; `jobs-not-executed` counts compute, geometry and fused jobs; `census` says what draw calls asked for; `hang-jobs` = n makes the next n job chains never finish (for the driver's timeout path) |
+| `mali` (only with `gpu=on`) | `resets`, `js<n>-started`, `-done`, `-faulted`, `-stopped` (n = 0 to 2), `jobs-<type>`, `jobs-not-executed`, `jobs-hung`, `mmu-faults`, `pages-walked`, `as-updates`, `frames`, `frames-cleared`, `frames-rendered`, `frames-render-fallback`, `frames-geometry-dropped`, `frames-preload-dropped`, `rt-unsupported`, `clear-pixels`, `draws-executed`, `draws-kept-lost`, `draws-dropped-opcode`, `-shader`, `-mode`, `-format`, `-state`, `-limit`, `unknown-opcodes`, `unknown-opcode-list`, `last-drop`, `vertices-shaded`, `triangles-in`, `-drawn`, `-culled`, `instructions-executed`, `texels-fetched`, `pixels-shaded`, `pixels-written`, `frame-ms-last`, `frame-ms-max`, `frame-ms-max-what`, `approx-lod`, `tie-break-other`, `lane-ops-approx`, `depth-tests-passed`, `-failed`, `stencil-tests-passed`, `-failed`, `zs-early-killed`, `zs-frames-written`, `zs-frames-preloaded`, `zs-unsupported`, `zs-cleared-without-draws`, `primitives-clipped`, `primitives-clipped-away`, `clip-vertices`, `mip-samples-level0` to `-level2`, `mip-samples-level3-up`, `mip-level-max`, `frame-shaders-recognised`, `frame-shaders-unknown`, `last-position`, `id-reads`, `last-rt-base`, `last-rt-word1`, `last-clear-pixel`, `census` (read only); `hang-jobs` | job and fault counters of the GPU model; what its renderer did: draw calls executed, kept without a frame, or dropped whole by reason (with the unknown instructions named), vertices, triangles, pixels, texels and instructions, frames rendered and the host time of the last and the slowest one (and what the slowest was); depth and stencil tests, clipped primitives, samples per mip level, pre-frame shaders recognised or not, lane operations approximated; `jobs-not-executed` counts compute, geometry and fused jobs; `census` says what draw calls asked for; `hang-jobs` = n makes the next n job chains never finish (for the driver's timeout path) |
 
 ## What is modelled
 
@@ -227,7 +244,7 @@ hardware:
 | Thermal sensor, SID, RTC, PPU, system control, PWM | register models; PWM channel 2 is the vibration motor | `sun8i_thermal.c`, `sunxi_sid.c`, `rtc-sun6i.c`, `sun50i-h6-prcm-ppu.c`, `pwm-sun8i.c` (the ReduxOS kernel's driver), `pwm-vibra.c` |
 | Display: DE33 mixer, TCON TOP, TCON0, IOMMU | composes the UI layers the mixer is given, through the IOMMU page tables, onto a 720x480 console; the PWM backlight darkens it | `sun8i_mixer.c`, `sun8i_ui_layer.c`, `sun4i_tcon.c`, `sun50i-iommu.c`, the display patches under `kernel/` |
 | Video engine (`video-codec@1c0e000`) | register file behind its clock gate and reset; the MPEG-2 engine decodes frame pictures for real (I, P, B; frame and field prediction, frame and field DCT; 4:2:0, Main profile); the H.264 engine decodes frame pictures of progressive 4:2:0 streams for real, one slice per trigger as `cedrus` sends them: CAVLC and CABAC, I, P and B slices, all intra modes and I_PCM, all partition sizes, the 4x4 and 8x8 transforms with scaling lists, spatial and temporal direct prediction, default, explicit and implicit weighted prediction, up to 16 references, several slices per picture, the deblocking filter (modes 0, 1 and 2); both write NV12, NV21, planar or 32x32 tiled NV12 buffers through the IOMMU, with status bits and interrupt; the VP8 and HEVC engines keep their registers and end every decode with the error status | `drivers/staging/media/sunxi/cedrus/` (`cedrus_hw.c`, `cedrus_mpeg2.c`, `cedrus_h264.c`, `cedrus_h265.c`, `cedrus_vp8.c`, `cedrus_regs.h`), `pixfmt-yuv-planar.rst`, `ext-ctrls-codec-stateless.rst`; the decoding processes from ISO/IEC 13818-2 (clauses 6.2, 7.2 to 7.6, Annex A, Tables B-1 to B-4, B-9, B-10, B-12 to B-15) and ITU-T H.264 (clauses 6.4, 7.3, 8.3 to 8.5, 8.7, 9.2, 9.3 and their tables) |
-| Mali-G31 GPU (`gpu@1800000`), only with `gpu=on` | ID and feature registers, power, three interrupt groups, eight address spaces with a page-table walker and page faults, three job slots with a queue of two, soft and hard stop, reset; null, write-value and cache-flush jobs run. Draw calls are executed in software: vertex, tiler and indexed-vertex jobs are decoded, a Bifrost interpreter runs the position, varying and fragment shaders (16 instructions and 7 messages: NOP, MOV.i32, FMA.f32, FADD.f32, FMAX.f32, FMIN.f32, FRCP.f32, FRSQ.f32, FCMP.f32, LSHIFT_OR.i32, V2F32_TO_V2F16, F16_TO_F32, MKVEC.v2i16, JUMP, BRANCHZ.i16, DISCARD.f32; LD_ATTR_IMM, LEA_ATTR_IMM, ST_CVT, LD_VAR_IMM, VAR_TEX, ATEST, BLEND), and at fragment-job time a rasteriser draws the kept triangles: top-left fill rule with 8 sub-pixel bits, culling, scissor, perspective-correct varyings, 2D textures (nearest and linear; repeat, clamp to edge, mirrored repeat; 8-bit, 16-bit, float and packed formats), fixed-function blending with colour mask, one 8-bit RGBA target (linear or u-interleaved). Without geometry a fragment job writes its clear colour | `drivers/gpu/drm/panfrost/` (`panfrost_gpu.c`, `panfrost_mmu.c`, `panfrost_job.c`), `io-pgtable-arm.c`; formats read from Mesa 25.2.8 `src/panfrost` (`genxml/v7.xml`, `lib/pan_*.c`, `shared/pan_tiling.c`, `compiler/bifrost/disassemble.c`, `compiler/bifrost.h`, `compiler/bifrost/ISA.xml`, `bifrost_compile.c`, `bi_pack.c`); behaviour from the OpenGL ES 3.0.6 specification (2.1.6.1, 3.6.1, 3.8.7, 3.8.10, 4.1.7) |
+| Mali-G31 GPU (`gpu@1800000`), only with `gpu=on` | ID and feature registers, power, three interrupt groups, eight address spaces with a page-table walker and page faults, three job slots with a queue of two, soft and hard stop, reset; null, write-value and cache-flush jobs run. Draw calls are executed in software: vertex, tiler and indexed-vertex jobs are decoded, a Bifrost interpreter runs the position, varying and fragment shaders (the instructions and messages the two menus, the guest tests and the 3D core were seen to use: f32 and v2f16 arithmetic, compares, selects, shifts, integer arithmetic, conversions, rounding, FRCP/FRSQ, FLOGD/FEXP, branches, discard; attribute, varying (also flat and gl_FragCoord), texture (TEXS, VAR_TEX, TEXC fetch), ATEST, BLEND), and at fragment-job time a rasteriser draws the kept triangles: top-left fill rule with 8 sub-pixel bits, clipping, culling, scissor, perspective-correct varyings, depth and stencil tests with polygon offset on D16/D24/D32 and S8 targets, 2D textures with mipmaps (nearest and linear; repeat, clamp to edge, mirrored repeat; 8-bit, 16-bit, float and packed formats), fixed-function blending with colour mask, one 8-bit RGBA target (linear or u-interleaved); pre-frame reloads of colour and Z/S by Mesa's pattern. Without geometry a fragment job writes its clear colour | `drivers/gpu/drm/panfrost/` (`panfrost_gpu.c`, `panfrost_mmu.c`, `panfrost_job.c`), `io-pgtable-arm.c`; formats read from Mesa 25.2.8 `src/panfrost` (`genxml/v7.xml`, `lib/pan_*.c`, `shared/pan_tiling.c`, `compiler/bifrost/disassemble.c`, `compiler/bifrost.h`, `compiler/bifrost/ISA.xml`, `bifrost_compile.c`, `bi_pack.c`); behaviour from the OpenGL ES 3.0.6 specification (2.1.6.1, 2.13, 2.13.1, 3.6.1, 3.6.2, 3.8.7, 3.8.10, 3.8.11, 4.1.4, 4.1.5, 4.1.7); for the 3D part also `lib/pan_earlyzs.c`, gallium `pan_fb_preload.c`, `nir_lower_viewport_transform.c` |
 | Sound: DMA + internal codec | the DMA engine moves samples from guest memory to the codec's FIFO; the codec plays them on a QEMU audio backend at the rate the driver set | `sun6i-dma.c`, `sun4i-codec.c` (H616 path) |
 
 The kernel sources are read at the ReduxOS pin (`torvalds/linux` 97d73c8) with the patches under `kernel/`;
@@ -236,32 +253,53 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
 
 ## What is not modelled, and known differences
 
-- **No GPU by default; with `gpu=on` a renderer for 2D menus, not a G31.** Without `gpu=on` there is no
-  GPU model: `panfrost` fails to probe (two reset timeouts, about 10 seconds in the log) and frontends run
-  on software rendering. With `gpu=on` draw calls are executed, within these limits. The Bifrost interpreter
-  knows the 16 instructions and 7 messages the Redux menu, RetroArch's menu and the guest tests were seen to
-  use; a shader with anything else is refused before it runs and its draw is **dropped whole and counted**,
-  never half-drawn. Not modelled, each a counted drop where a draw needs it: depth and stencil tests,
-  multisampling and alpha to coverage, blend shaders, sRGB targets, more than one render target, 16-bit and
-  float targets. Silently different: there is **no clipping** (a triangle with a vertex at 1/w <= 0 is
-  rejected and counted with the culled ones, so 3D content loses triangles); **mip level 0 only**
-  (`approx-lod` counts it), no anisotropy, border colour, cube, 3D or array textures; pre-frame shaders are
-  not run (`frames-preload-dropped`). **The tiler's polygon list is not produced**: the model keeps each
-  draw's triangles itself and rasterises them at fragment-job time, and the tiler heap is never written.
-  Threads run one at a time (no quads, derivatives or helper invocations), arithmetic is the host's IEEE
-  single precision, and FRCP and FRSQ are exact where hardware uses tables. Both menus are flat colour,
-  nearest-filtered text and simple blending; filtering, perspective and blending accuracy rest on the guest
-  tests alone, against values computed from the GLES specification. One libretro core was tried by the
-  renderer's author (a software-rendered frame scaled to the panel); none with a GL renderer, which would
-  need depth. This, the frame time (one interpreted thread per pixel) and the fact that nothing was compared
-  with a real G31 are **why `gpu` stays off by default**. The GPU's ID and feature register values are
+- **No GPU by default; with `gpu=on` a software renderer that draws menus and a 3D core, not a G31.** Without
+  `gpu=on` there is no GPU model: `panfrost` fails to probe (two reset timeouts, about 10 seconds in the log)
+  and frontends run on software rendering. With `gpu=on` draw calls are executed: depth and stencil tests
+  (D16, D24X8, D24S8, D32, D32 with separate S8; linear and u-interleaved), polygon offset, early and late
+  Z/S, clipping against the near and far planes, w > 0 and the sides, face culling, mipmaps (level
+  selection, nearest and linear mip filter, LOD clamp, base level), flat varyings, integer attributes,
+  `gl_FragCoord`, `texelFetch` and the further Bifrost instructions the 3D core's shaders use. Checked against
+  values computed from the GLES specification (33 tests of `gltest.py`) and, for one N64 scene drawn by
+  `mupen64plus_next`, against llvmpipe's picture of the same frame (the GPU worker's own run: 99.988 % of
+  pixels equal, all within 2; this test reports the number and sets no bound). **What still does not draw,
+  or draws approximately:**
+  - **Quad derivatives are approximated**: threads run one pixel at a time, not in 2x2 quads, so the lane
+    exchange (CLPER) returns the thread's own value (`lane-ops-approx` counts it) and `dFdx`/`dFdy` are zero.
+  - **The LOD for computed derivatives is approximated**: texture instructions with derivatives the shader
+    computes use an analytic rho from the triangle's attribute gradients, where llvmpipe uses per-quad
+    differences (GLES 3.8.10 allows both; up to 16 levels of a channel apart on a far mipmapped ground);
+    implicit-LOD TEXS falls back to level 0 where the LOD matters and counts `approx-lod`.
+  - **Not modelled**, a counted drop of the whole draw where a draw needs it: FSIN/FCOS (their table
+    operations), TEXC beyond `texelFetch` (gather, explicit gradients, shadow compare), integer textures,
+    shader-written depth (ZS_EMIT), multisampling and alpha to coverage, AFBC (the model reports it absent;
+    a real G31 may have it), blend shaders, sRGB targets, more than one render target, 16-bit and float
+    targets, post-frame shaders, occlusion queries; also no anisotropy, border colour, cube, 3D or array
+    textures.
+  - **Pre-frame shaders are recognised by pattern, not run**: the model knows Mesa 25.2.8's two preload
+    draws (colour reload, Z/S reload; `pan_fb_preload.c`) by their renderer state and copies the targets
+    itself; anything else in a pre-frame slot is counted in `frame-shaders-unknown` and the frame is drawn
+    without it. Another Mesa may write them differently. `frames-preload-dropped` still counts every frame
+    that has a pre-frame shader, recognised or not.
+  - **An occasional "gpu sched timeout"** of the driver was seen 0 to 3 times per run of the 3D core (0 to 2
+    in the GPU worker's runs; 3 in one `--gpu` run of Beta 1 here, all on job slot 0 with `JS_STATUS` 0x1,
+    DONE, which `panfrost_job_timedout()` reads after `synchronize_irq()`); the cause is not found. A frame takes 10 to 80 ms of
+    host time under TCG, with peaks of 0.5 to 0.85 s for a full 640x480 frame (about 600 000 shaded
+    pixels), and the model finishes a job synchronously, while `panfrost` gives a job 500 ms
+    (`JOB_TIMEOUT_MS`). The G rows of `--gpu` report what each run saw.
+  - **The tiler's polygon list is not produced**: the model keeps each draw's triangles itself and
+    rasterises them at fragment-job time, and the tiler heap is never written. Arithmetic is the host's IEEE
+    single precision, and FRCP and FRSQ are exact where hardware uses tables.
+
+  The frame times, the job timeouts, these approximations and the fact that nothing was compared with a
+  real G31 are **why `gpu` stays off by default**. The GPU's ID and feature register values are
   `inferred:` (remembered from public G31 logs, not cited and not measured on this device), except the
   product id 0x7003, which `panfrost`'s own model table gives; a boot log from the device would settle
-  them. The model reports AFBC as absent (it has no AFBC coder; a real G31 may have it). Also not there: CRC
-  write-back, performance counter dumps, the AArch64 page-table format, GPU faults; the block does not
-  follow its clock gate, reset line or power domain, and a job takes a made-up 50 µs. The job-level test
-  client and the model are one reading of Mesa's descriptor layouts; the frontends' real frames and
-  `gltest.py`, which goes through Mesa and knows nothing of descriptors, check that reading independently.
+  them. Also not there: CRC write-back, performance counter dumps, the AArch64 page-table format, GPU
+  faults; the block does not follow its clock gate, reset line or power domain, and a job takes a made-up
+  50 µs. The job-level test client and the model are one reading of Mesa's descriptor layouts; the
+  frontends' real frames, the 3D core's frames and `gltest.py`, which goes through Mesa and knows nothing of
+  descriptors, check that reading independently.
 - **Video engine: MPEG-2 and H.264 frame pictures; no HEVC, no VP8.** MPEG-2 field pictures end with the
   error status (ffmpeg cannot make a test stream of them, and `cedrus` cannot send the two fields of a frame
   to one buffer for MPEG-2). **H.264: what ends with the error status** is field pictures, MBAFF, any
@@ -321,7 +359,7 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
   off in it: entering and waking work here whatever the device does, so this says nothing about a hang on
   hardware. LEDs are on or off.
 - **TF2:** the slot model samples the drive every 100 ms of guest time; only this slot is hot-pluggable.
-- **Two things the model shows about the images, not about itself** (desk only, for the kernel's owner):
+- **Three things the model shows about the images, not about itself** (desk only, for the kernel's owner):
   the kernel's Bluetooth UART probe has a race (`hci_h5.c` `h5_open()` arms its timer one jiffy ahead,
   `hci_serdev.c` initialises `write_work` only after `open` returns: an ordering in the source, which a
   slow moment of the emulator merely brings out). When the timer wins, the kernel prints
@@ -330,6 +368,14 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
   failures; `H700_STRICT=1` makes them failures). It was seen in two boots of eight here. And Beta 1
   cannot suspend while its Wi-Fi driver is bound (its device tree lacks `keep-power-in-suspend` on the SDIO
   host); the test reports that as an info row and does not ask it to sleep.
+  Third, one s2idle run of main (40ef131) in many never woke: the power key was handled, devices resumed,
+  then resume waited for ever. Stacks read from guest memory: the `leds` workqueue (`led-class.c`
+  `alloc_ordered_workqueue("leds", 0)`, not freezable) ran the rtw88 LED's `brightness_set_blocking`
+  (`rtw88/led.c`, mac80211 throughput trigger) during the suspend; its `sdio_writeb` went to an SDIO host
+  already stopped by `pm_runtime_force_suspend` (`sunxi-mmc.c`), the request never completed, and
+  `mmc_sdio_resume` then waited for the host claim it held. Upstream met the same class of bug in 2020
+  ("leds: core: Flush scheduled work for system suspend"). Not fixed here and not seen on the device;
+  the test reports it as a failed suspend row.
 - **Display:** only the UI (RGB) layers are drawn; YUV video planes are not. The panel's SPI init commands
   are accepted and ignored. IOMMU faults are reported only while a frame is being composed.
 - **Cards:** the SD host inherits one QEMU quirk (a DMA read with no data raises nothing). The image's
@@ -365,7 +411,7 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
 | `qemu/hw/arm/rg34xxsp-ve-h264.c`, `-recon.c`, `.h`, `-int.h` | the H.264 decoder of the video engine: unpacking of registers and table memory, CAVLC, CABAC, macroblock layer, motion vectors; transforms, prediction, deblocking |
 | `qemu/hw/arm/rg34xxsp-ve-h264-cabac.c` | CABAC context initialisation values (ITU-T H.264 Tables 9-12 to 9-23). **Generated** by `tools/gen-cabac-table.py` from the Linux kernel's copy of the same tables, `drivers/media/platform/rockchip/rkvdec/rkvdec-cabac.c` at the pinned commit; GPL-2.0-only, the kernel file's copyright line kept. To regenerate: `python3 emulator/tools/gen-cabac-table.py <linux>/drivers/media/platform/rockchip/rkvdec/rkvdec-cabac.c > emulator/qemu/hw/arm/rg34xxsp-ve-h264-cabac.c` |
 | `qemu/hw/arm/rg34xxsp-gpu.c` | Mali-G31 registers, MMU and job manager (machine property `gpu`, off by default) |
-| `qemu/hw/arm/rg34xxsp-gpu-decode.c`, `-bifrost.c`, `-raster.c`, `rg34xxsp-gpu-render.h` | the GPU model's renderer: job decode and vertex stage, Bifrost interpreter, rasteriser with textures and blending |
+| `qemu/hw/arm/rg34xxsp-gpu-decode.c`, `-bifrost.c`, `-raster.c`, `-zs.c`, `-clip.c`, `rg34xxsp-gpu-render.h` | the GPU model's renderer: job decode and vertex stage, Bifrost interpreter, rasteriser with textures, mipmaps, culling and blending; depth/stencil targets and tests, polygon offset; primitive clipping |
 | `qemu/patches/0001-*.patch` | the only changes to files QEMU already has: H616 SD host classes, SDIO card interrupt, build entries |
 | `build-qemu.sh` | fetches QEMU at the pinned commit, adds the above, builds |
 | `mkpanel.py` | the test's panel file (generic timing, no vendor data) |
@@ -373,8 +419,10 @@ Every other H616 block is an "unimplemented device": reads give 0, and `-d unimp
 | `guest/gputest.py`, `guest/gltest.py`, `guest/ve-mpeg2-client.py`, `guest/ve-h264-client.py`, `guest/h264parse.py`, `guest/ve-other-codec-probe.py` | the test's clients inside the guest (Python standard library; put into the copy, never shipped): a small `panfrost` client that builds job descriptors by hand, a drawing test through the image's EGL and GLES libraries with its expected pixels computed from the specification, V4L2 stateless MPEG-2 and H.264 clients (the latter with its stream parser), and a probe that queues one dummy job per other codec |
 | `tools/h264-gen-streams.sh`, `tools/h264-rewrite.py` | host: make the H.264 test streams and their reference decodes with ffmpeg/libx264 (`subset`, what the test uses, or `full`, 32 streams); the second rewrites headers for six streams of the full set |
 | `tools/gen-cabac-table.py` | host: regenerates `rg34xxsp-ve-h264-cabac.c` from the kernel file (see above) |
+| `tools/n64scene.py` | host: writes the 3D core's N64 test program at each run (its own boot code and RDP command lists, formats from the public n64brew wiki; no vendor code, nothing binary committed) |
 
 QEMU is GPL-2.0-or-later; the new machine files carry the same licence so they could be offered upstream.
 The scripts are GPL-2.0-only like the rest of ReduxOS, except the H.264 test tools (`guest/ve-h264-client.py`,
-`guest/h264parse.py`, `tools/h264-gen-streams.sh`, `tools/h264-rewrite.py`), which are GPL-2.0-or-later. No QEMU binary is committed; pin and licence are in
+`guest/h264parse.py`, `tools/h264-gen-streams.sh`, `tools/h264-rewrite.py`) and `tools/n64scene.py` with the
+program it writes, which are GPL-2.0-or-later. No QEMU binary is committed; pin and licence are in
 [`PROVENANCE.md`](../PROVENANCE.md).

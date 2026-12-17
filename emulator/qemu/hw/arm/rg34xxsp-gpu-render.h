@@ -75,9 +75,19 @@ struct RgBiThread {
     int (*st_cvt)(RgBiThread *t, uint64_t addr, uint32_t conv, unsigned ncomp, const uint32_t *in);
     int (*ld_var)(RgBiThread *t, unsigned index, unsigned regfmt, unsigned ncomp, uint32_t *out);
     int (*var_tex)(RgBiThread *t, unsigned varying, unsigned texture, bool zero_lod, unsigned regfmt, uint32_t *out);
+    /* LD_VAR_SPECIAL: name 2 = gl_FragCoord.w, 3 = gl_FragCoord.z */
+    int (*ld_special)(RgBiThread *t, unsigned name, unsigned regfmt, uint32_t *out);
+    /* TEXS_2D: texture and sampler index, coordinates, level 0 only, result format */
+    int (*tex2d)(RgBiThread *t, unsigned texture, unsigned sampler, float s, float tc, bool zero_lod,
+                 unsigned regfmt, uint32_t *out);
+    /* TEXC FETCH: texel (x, y) of a level of a texture */
+    int (*texfetch)(RgBiThread *t, unsigned texture, int x, int y, unsigned level, unsigned regfmt, uint32_t *out);
+    /* LD_VAR_FLAT_IMM: the provoking vertex's value of a varying */
+    int (*ld_flat)(RgBiThread *t, unsigned index, unsigned regfmt, unsigned ncomp, uint32_t *out);
     int (*atest)(RgBiThread *t, uint32_t coverage, uint32_t alpha, uint32_t *out);
     int (*blend)(RgBiThread *t, uint32_t coverage, uint64_t desc, const uint32_t *rgba);
     uint64_t insns;             /* tuples' instructions executed (NOPs not counted) */
+    uint64_t lane_approx;       /* CLPER_OLD executed without a quad (see bifrost.c) */
     bool discarded;             /* set by DISCARD; cleared when a thread starts */
     /* set with RG_BI_UNKNOWN */
     bool bad_add;
@@ -99,6 +109,7 @@ typedef struct RgGpuKeptDraw {
     unsigned as;
     uint32_t draw[32];          /* the fragment-side "Draw" descriptor, as it was at tiler time */
     uint32_t mode;              /* "Draw Mode" */
+    uint32_t prim0;             /* "Primitive" word 0 (depth cull bits [17:16]) */
     uint32_t count;             /* vertices named by the primitive */
     uint32_t *index;            /* their numbers in the position buffer */
 } RgGpuKeptDraw;
@@ -111,7 +122,8 @@ typedef struct RgGpuKeptCtx {
 } RgGpuKeptCtx;
 
 #define RG_RENDER_MAX_CTX       16
-#define RG_RENDER_MAX_UNKNOWN   32
+#define RG_RENDER_MIP_COUNTERS  4       /* samples at level 0, 1, 2, 3 or above */
+#define RG_RENDER_MAX_UNKNOWN   64
 
 struct RgGpuRender {
     void *opaque;
@@ -123,16 +135,26 @@ struct RgGpuRender {
     uint32_t draws_executed, draws_dropped[RG_DROP_COUNT], draws_kept_lost;
     uint32_t vertices_shaded, triangles_in, triangles_culled, triangles_drawn;
     uint64_t insns, texels, pixels_shaded, pixels_written;
+    uint64_t lane_approx;       /* CLPER_OLD without a quad */
+    uint32_t frame_shaders_done, frame_shaders_unknown;
+    uint32_t zs_cleared_only;   /* frames without draws whose depth/stencil target was cleared */    /* pre-frame shaders recognised / not */
     uint32_t frames_rendered, frames_fallback, frame_ms_last, frame_ms_max;
     uint32_t unknown_opcodes;   /* shader loads or runs that met one */
     uint32_t approx_lod, approx_tiebreak;
     uint32_t last_pos[4];       /* the last position a vertex shader stored (raw words) */
+    /* depth/stencil, clipping, mipmaps (rg34xxsp-gpu-zs.c, -clip.c, -raster.c) */
+    uint64_t depth_passed, depth_failed, stencil_passed, stencil_failed, zs_early_killed;
+    uint32_t zs_written, zs_preloaded, zs_unsupported;
+    uint32_t prims_clipped, prims_clip_rejected, clip_vertices_made;
+    uint64_t mip_samples[RG_RENDER_MIP_COUNTERS];
+    uint32_t mip_level_max;
     struct {
         bool add;
         uint32_t bits;
         uint32_t count;
     } unknown[RG_RENDER_MAX_UNKNOWN];
     char last_drop[160];
+    char frame_max_what[96];    /* the slowest frame so far: size, draws, reloads */
 };
 
 /* rg34xxsp-gpu-decode.c */
@@ -141,12 +163,14 @@ void rg_render_wr(RgGpuRender *r, unsigned as, uint64_t va, const void *buf, siz
 void rg_render_rd32(RgGpuRender *r, unsigned as, uint64_t va, uint32_t *w, unsigned nwords);
 void rg_render_drop(RgGpuRender *r, unsigned reason, const char *fmt, ...) G_GNUC_PRINTF(3, 4);
 void rg_render_unknown(RgGpuRender *r, const RgBiThread *t);
+void rg_render_note_unknown(RgGpuRender *r, bool add, uint32_t bits);
 int rg_render_bi_err(RgGpuRender *r, int err, const RgBiThread *t, const char *what);
 /* decode "n" components of a vertex-buffer or varying element; false: format not modelled */
 bool rg_render_fetch(uint32_t pixfmt, const uint8_t *src, float out[4]);
 float rg_half_to_float(uint16_t h);
 uint16_t rg_float_to_half(float f);
 unsigned rg_render_format_bytes(uint32_t pixfmt);
+bool rg_render_is_raw32(uint32_t pixfmt);
 
 /* descriptor layouts, Mesa 25.2.8 src/panfrost/genxml/v7.xml (word = 32 bits, little endian) */
 #define DRAW_W0                 0       /* front face CCW [5], cull front [6], cull back [7] */
@@ -163,6 +187,57 @@ unsigned rg_render_format_bytes(uint32_t pixfmt);
 #define DRAW_VARYS              22
 #define DRAW_VIEWPORT           24
 #define DRAW_WORDS              32
+
+/* rg34xxsp-gpu-zs.c: the frame's depth/stencil buffer and a draw's state */
+typedef struct RgZs {
+    unsigned as, width, height;
+    unsigned zbits;             /* tile precision: 16, 24, or 32 (float) */
+    uint32_t *z;                /* quantised depth per pixel (rg_zs_quantize()) */
+    uint8_t *s;
+    bool z_write, s_write, z_ok, s_ok;
+    unsigned z_fmt, z_block, z_msaa, s_fmt, s_block, s_msaa;
+    uint64_t z_base, s_base;
+    uint32_t z_stride, s_stride;
+} RgZs;
+
+typedef struct RgZsDraw {
+    bool active;                /* anything to test or write */
+    unsigned kill, update;      /* "Pixel Kill" values */
+    float units, factor, clamp, minz, maxz;
+    unsigned zfunc;
+    bool zwrite, near_discard, far_discard, stencil, bias[2];
+    uint8_t swmask[2];
+    uint32_t st[2];             /* "Stencil" front, back */
+} RgZsDraw;
+
+uint32_t rg_zs_quantize(const RgZs *zs, float z);
+void rg_zs_begin(RgGpuRender *r, RgZs *zs, unsigned as, unsigned width, unsigned height, const uint32_t *fb,
+                 const uint32_t *ext, bool pre_z, bool pre_s);
+void rg_zs_end(RgGpuRender *r, RgZs *zs, const uint8_t *want, unsigned bw);
+void rg_zs_draw_setup(RgZsDraw *zd, const uint32_t *rs, const uint32_t *vp);
+bool rg_zs_test(RgGpuRender *r, RgZs *zs, const RgZsDraw *zd, int x, int y, uint32_t zq, bool front);
+float rg_zs_offset(const RgZs *zs, const RgZsDraw *zd, bool front, float dzdx, float dzdy, float zmax);
+
+/* rg34xxsp-gpu-clip.c: a vertex in homogeneous window form, with its varyings */
+#define RG_CLIP_MAX_VARY        16
+#define RG_CLIP_MAX_VERTS       12
+
+typedef struct RgClipVert {
+    float h[4];                 /* x_w * w, y_w * w, z_w * w, w (w = 1 / the stored 1/w) */
+    float v[RG_CLIP_MAX_VARY][4];
+} RgClipVert;
+
+/* planes to clip against (bits): */
+#define RG_CLIP_NEAR            BIT(0)  /* z_w >= minimum z */
+#define RG_CLIP_FAR             BIT(1)  /* z_w <= maximum z */
+
+/*
+ * Clip the triangle in[0..2] (nvary varyings each) against the view volume;
+ * out receives the polygon (at most RG_CLIP_MAX_VERTS vertices). Returns its
+ * vertex count (0: nothing left) and sets *clipped when a plane cut it.
+ */
+unsigned rg_clip_triangle(const RgClipVert *in, unsigned nvary, unsigned planes, float minz, float maxz,
+                          RgClipVert *out, bool *clipped);
 
 static inline uint64_t rg_w64(const uint32_t *w, unsigned i)
 {

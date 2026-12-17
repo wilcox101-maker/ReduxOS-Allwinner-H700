@@ -704,7 +704,7 @@ static int rg_gpu_fragment_job(RgGpuState *s, unsigned as, uint64_t job)
      * dropped, or "render" off) or the target is one it cannot write; then
      * the clear path below applies as before.
      */
-    if (s->render_on && (fb[FBD_TILER / 4] | fb[FBD_TILER / 4 + 1])) {
+    if (s->render_on) {     /* also without a tiler context: a cleared depth/stencil target (raster.c) */
         r = rg_gpu_render_frame(s->render, as, job);
         if (r == RG_RENDER_OK) {
             rendered = true;

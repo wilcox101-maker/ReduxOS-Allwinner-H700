@@ -14,7 +14,9 @@
 #        emulator/h700-test.sh --gpu IMAGE.img[.zst]       boot the copy with -M rg34xxsp,gpu=on (the GPU model, off by
 #                                                          default) and check panfrost's probe, what the frontend
 #                                                          draws through the model, the job path, drawing through
-#                                                          the image's own Mesa and, last, the error paths
+#                                                          the image's own Mesa, the error paths and, last, the
+#                                                          image's 3D core (RetroArch, mupen64plus_next) on a test
+#                                                          program made here
 #                                                          -> IMAGE.h700-gpu.log, .h700-gpu.txt, ...
 #        emulator/h700-test.sh --check-log LOG            only check an existing run (LOG = IMAGE.h700.log,
 #                                                          IMAGE.h700-card.log or IMAGE.h700-gpu.log)
@@ -37,12 +39,14 @@
 # engine, an MPEG-2 stream and its reference decode, both made here with the host's ffmpeg for this run (176x144,
 # 7 pictures from ffmpeg's own testsrc2 pattern, fixed options, -bitexact) and H.264 streams with theirs
 # (emulator/tools/h264-gen-streams.sh: libx264, fixed options, one thread, -bitexact; the reference is decoded
-# with -cpuflags 0, ffmpeg's C code): no binary is kept in the repository.
+# with -cpuflags 0, ffmpeg's C code), and the 3D core's N64 test program (emulator/tools/n64scene.py, written for
+# these tests: its own boot code, no vendor code, GPL-2.0-or-later): no binary is kept in the repository.
 # With --gpu the machine gets gpu=on and h700-guest-check reports the GPU facts only (the word "gpu" in
 # /usr/local/lib/h700/mode tells it); the error-path tests run last, and the kernel-log check of that run allows
 # exactly the driver error lines they must cause. The frontend's picture is saved as .screen-gpumenu.png; when
 # the normal run of the same image has left its .h700.screen-menu.png next to it, the report says how many pixels
-# of the two are equal (information: no threshold).
+# of the two are equal (information: no threshold). The same holds for the 3D core's picture (.screen-n64.png),
+# which the normal run takes with software rendering at its end.
 #
 # Source basis of the checks (ReduxOS rule: no check without one):
 #   drivers bound      the board device tree's enabled nodes (kernel/dts/) and their Linux drivers at 97d73c8
@@ -129,7 +133,9 @@
 #                      compute, geometry and fused jobs are the ones counted as not executed
 #   GPU, the frontend  the renderer's own counters on /machine/mali (rg34xxsp-gpu-decode.c): a draw call outside
 #                      the modelled set is dropped whole and counted by reason, an unknown Bifrost instruction is
-#                      counted and named; Mesa kmsro opens the panfrost render node for the display driver. The
+#                      counted and named; a pre-frame shader the renderer does not recognise (rg34xxsp-gpu-raster.c
+#                      rg_frag_frame_shaders(), Mesa pan_fb_preload.c) and a depth/stencil target it cannot write
+#                      (rg34xxsp-gpu-zs.c) are counted too; Mesa kmsro opens the panfrost render node for the display driver. The
 #                      picture: the same rule as the normal run's panel row (720x480, >= 3 colours, >= half the
 #                      panel lit: sun4i-drm scan-out as the display model shows it); how equal it is to the
 #                      software-rendered picture of the normal run is reported only, no source gives a bound
@@ -139,7 +145,20 @@
 #                      equation 3.9), 2.9.1 (fans, strips), 3.8.7 (wrap modes), 3.8.10 (nearest, linear), 4.1.7
 #                      (blending), 4.1.2 (scissor), 2.1.6.1 and the pixel transfer rules (packed texture types);
 #                      Mesa bifrost_compile.c emit_if() (BRANCHZ, JUMP) and bifrost_preprocess_nir() (DISCARD);
-#                      tolerances 0 to 2 as stated per test in gltest.py (16-bit float colours, sub-pixel snapping)
+#                      tolerances 0 to 2 as stated per test in gltest.py (16-bit float colours, sub-pixel snapping);
+#                      3D state (E18 to E25, GLES 3): 2.13.1 (depth range), 4.1.5 (depth test), 4.1.4 (stencil),
+#                      2.13 and ES 3.2 12.4 (primitive clipping, the clip volume), 3.6.1 (face from the sign of the
+#                      area, culling), 3.6.2 (polygon offset), 3.8.10 and 3.8.11 (mipmap level selection, LOD clamp),
+#                      2.18 (flat shading, provoking vertex), GLSL ES 3.00 7.1 (gl_FragCoord), 8 (precision of the
+#                      built-ins), 8.8 (texelFetch); Mesa pan_desc.c translate_zs_format() (D24S8), pan_cmdstream.c
+#                      panfrost_z_depth_offset(). E26: the counters rg34xxsp-gpu-zs.c, -clip.c and -raster.c keep
+#                      for what those tests draw (gltest.py t_depth, t_stencil, t_clip*, t_cull, t_mipmap)
+#   GPU, 3D core       the image's RetroArch (/etc/retroarch.cfg: video gl, context kms) with its mupen64plus_next core
+#                      (GLideN64) on emulator/tools/n64scene.py's program, whose RDP command list enables the depth
+#                      compare and update (Set Other Modes "z compare", "z update": n64brew "Reality Display Processor/Commands/
+#                      Other modes"), so depth tests must pass in the model; the counters as for F2. The picture: the
+#                      panel row's rule; its equality with the normal run's llvmpipe picture of the same program is
+#                      reported only. RetroArch's log line "[GL] Vendor: Mesa, Renderer: ..." names the GL driver
 #   card boot          u-boot tools/sunxi_egon.c + arch-sunxi/boot0.h (SPL header, AArch32 stub), dram_sun50i_h616.c
 #                      (DRAM line), TF-A plat/allwinner/common/sunxi_bl31_setup.c + sunxi_common.c (BL31 lines, SoC
 #                      id for SMCCC_ARCH_SOC_ID; QEMU's own PSCI has none), uboot/patches/0001 (PE6 -> device tree),
@@ -230,6 +249,17 @@ else
 			H264STREAM="h264-streams: made=yes $(printf '%s\n' "$hout" | sed -n 's/^h264-streams: //p' | tail -1) written=$(grep -c '^Allocated inode' "$W/h264.dbg")"
 		fi
 	fi
+	# The 3D core's test program (N64, 1 MiB), made here by emulator/tools/n64scene.py for the --gpu run and for the
+	# normal run, whose software-rendered picture of it the --gpu run compares its own with
+	N64PROG="n64-program: made=no"
+	if [ "$MODE" != card ]; then
+		if python3 -I "$HERE/tools/n64scene.py" "$W/n64test.z64" > /dev/null 2> "$W/n64.err" &&
+		   [[ "$(debugfs -w -R "write $W/n64test.z64 /usr/local/lib/h700/n64test.z64" "$W/p2" 2>&1)" == *"Allocated inode"* ]]; then
+			N64PROG="n64-program: made=yes bytes=$(stat -c %s "$W/n64test.z64") md5=$(md5sum < "$W/n64test.z64" | cut -c1-12)"
+		else
+			N64PROG="$N64PROG error=$(tr '\n' ' ' < "$W/n64.err" | tr -s ' ' '_' | cut -c1-120)"
+		fi
+	fi
 	dd if="$W/p2" of="$W/card.img" bs=512 seek="$P2" conv=notrunc status=none; rm -f "$W/p2"
 	# the card the tf2-insert step puts into the second slot: 64 MiB (the SD card model takes powers of two), one
 	# FAT file system with a label and a marker file, made here; no partition table
@@ -265,6 +295,7 @@ else
 	echo "unimp usb-crypto: $(grep -cE '^(usb[0-9]*|crypto): unimplemented' "$W/qemu-d.log" 2>/dev/null)" >> "$P.host.txt"
 	echo "unimp ve-gpu: video-engine=$(grep -cE '^video-engine: unimplemented' "$W/qemu-d.log" 2>/dev/null) gpu=$(grep -cE '^gpu: unimplemented' "$W/qemu-d.log" 2>/dev/null)" >> "$P.host.txt"
 	[ "$MODE" != kernel ] || { echo "$VESTREAM"; echo "$H264STREAM"; } >> "$P.host.txt"
+	[ "$MODE" = card ] || echo "$N64PROG" >> "$P.host.txt"
 	# the GPU model's own "not modelled" lines (a dropped draw call, an unknown Bifrost instruction, a mipmap level)
 	[ "$MODE" != gpu ] || echo "gpu-render-log: lines=$(grep -c '^rg34xxsp-gpu: ' "$W/qemu-d.log" 2>/dev/null) instructions=$(grep '^rg34xxsp-gpu: Bifrost instruction not modelled' "$W/qemu-d.log" 2>/dev/null | sed 's/^.*modelled: //; s/ (first.*//' | tr ' ' ':' | paste -sd, - | cut -c1-200)" >> "$P.host.txt"
 	echo "log: $LOG"
@@ -379,9 +410,9 @@ r=$?; d="${gc:-none}; model: frames=${fm:-?} frames-rendered=${fr:-?}"; [ $fe = 
 check_if $fe "F1 with a GPU the frontend renders through it: it holds the render node, and the model has rendered frames for it" $r "$d"
 dr=0; dl=; for k in opcode shader mode format state limit; do x=$(hp menu "draws-dropped-$k"); dl+="$k=${x:-?} "; [ "$x" = 0 ] || dr=1; done
 de=$(hp menu draws-executed); td=$(hp menu triangles-drawn)
-[ $dr = 0 ] && [ "$(hp menu unknown-opcodes)" = 0 ] && [ "$(hp menu frames-preload-dropped)" = 0 ] && [ "$(hp menu frames-render-fallback)" = 0 ] && num "$td" && [ "$td" -gt 0 ] && num "$de" && [ "$de" -gt 0 ]
-r=$?; d="draws-executed=${de:-?} triangles-drawn=${td:-?}; dropped: ${dl}unknown-opcodes=$(hp menu unknown-opcodes) frames-preload-dropped=$(hp menu frames-preload-dropped) frames-render-fallback=$(hp menu frames-render-fallback); also: draws-kept-lost=$(hp menu draws-kept-lost) frames-geometry-dropped=$(hp menu frames-geometry-dropped) triangles-culled=$(hp menu triangles-culled) last-drop=$(hp menu last-drop)"; [ $fe = 0 ] || d="a running frontend"
-check_if $fe "F2 the frontend's draw calls are executed and none is dropped: no unknown instruction, no draw outside the modelled set, no frame left to the clear path, triangles drawn" $r "$d"
+[ $dr = 0 ] && [ "$(hp menu unknown-opcodes)" = 0 ] && [ "$(hp menu frames-preload-dropped)" = 0 ] && [ "$(hp menu frames-render-fallback)" = 0 ] && [ "$(hp menu frame-shaders-unknown)" = 0 ] && [ "$(hp menu zs-unsupported)" = 0 ] && num "$td" && [ "$td" -gt 0 ] && num "$de" && [ "$de" -gt 0 ]
+r=$?; d="draws-executed=${de:-?} triangles-drawn=${td:-?}; dropped: ${dl}unknown-opcodes=$(hp menu unknown-opcodes) frames-preload-dropped=$(hp menu frames-preload-dropped) frames-render-fallback=$(hp menu frames-render-fallback) frame-shaders-unknown=$(hp menu frame-shaders-unknown) zs-unsupported=$(hp menu zs-unsupported); also: draws-kept-lost=$(hp menu draws-kept-lost) frames-geometry-dropped=$(hp menu frames-geometry-dropped) triangles-culled=$(hp menu triangles-culled) lane-ops-approx=$(hp menu lane-ops-approx) approx-lod=$(hp menu approx-lod) last-drop=$(hp menu last-drop)"; [ $fe = 0 ] || d="a running frontend"
+check_if $fe "F2 the frontend's draw calls are executed and none is dropped: no unknown instruction, no draw outside the modelled set, no frame left to the clear path, no pre-frame shader the model does not recognise, no depth/stencil target it cannot write, triangles drawn" $r "$d"
 ncol=$(field "$sh" colours); lit=$(field "$sh" lit); lit=${lit%\%}
 [[ "$sh" == screen=720x480* ]] && num "$ncol" && [ "$ncol" -ge 3 ] && num "$lit" && [ "$lit" -ge 50 ]
 r=$?; d="${sh:-no screenshot}; frontend $(field "$gc" name)"; [ $fe = 0 ] || d="a running frontend"
@@ -416,7 +447,7 @@ check "C12 the model's counters agree: at least 20 chains done on slots 0 and 1 
 # E: drawing through the image's own Mesa (gltest.py; expected pixels computed in the test from the specification)
 if [ -z "$(val gl-info)" ]; then check "E the drawing tests ran" 1 "$(val gl-draws | grep . || echo "no gl-info line")"; else
 ge() { local k r=0 d=; for k in $2; do [[ "$(val "gl-$k")" == $3 ]] || r=1; d+="${d:+; }$k: $(val "gl-$k" | grep . || echo none)"; done; check "$1" $r "$d"; }   # ge <name> <keys> <pattern>
-ge "E1 the test draws through the image's Mesa on the model (EGL on GBM, GLES 2, panfrost)" info '*renderer="Mali-G31 (Panfrost)"*'
+ge "E1 the test draws through the image's Mesa on the model (EGL on GBM, GLES 2 and 3, panfrost)" info '*renderer="Mali-G31 (Panfrost)"*'
 ge "E2 a flat triangle covers exactly the pixels whose centres are inside (ES 3.0.6 section 3.6.1)" flat "ok * wrong=0 *"
 ge "E3 a triangle fan and a triangle strip form the triangles of section 2.9.1" "fan strip" "ok * wrong=0"
 ge "E4 fill rule: a shared edge through pixel centres is drawn exactly once (section 3.6.1)" edges "ok * wrong=0 * covered=64 (want 64) other-values=0"
@@ -440,6 +471,17 @@ esac
 check "E16 nothing is half-drawn: a shader with an instruction the model lacks (floor, sin) is drawn completely or dropped whole, and a drop is counted and names the instruction" $r "${wh:-none}; model: draws-dropped-opcode rose by $od, unknown-opcode-list=${ul:-?}; other drops during the drawing tests: shader +$(rose after gl draws-dropped-shader) mode +$(rose after gl draws-dropped-mode) format +$(rose after gl draws-dropped-format) state +$(rose after gl draws-dropped-state) limit +$(rose after gl draws-dropped-limit); emulator log: $(hval gpu-render-log)"
 ed=$(val gpu-errors-after-draws); [ "$ed" = 0 ]
 check "E17 the drawing tests left no driver error line" $? "${ed:-?} fault, timeout or error lines of the GPU in the kernel log after the drawing tests"
+ge "E18 depth test on D16 and D24S8 targets, and a draw with the depth write mask off leaves the depth buffer alone (sections 4.1.5, 2.13.1)" "depth depth24s8 depthmask" "ok * wrong=0*"
+ge "E19 stencil test and operations: REPLACE, then an EQUAL test masks the second draw (section 4.1.4)" stencil "ok * wrong=0*"
+ge "E20 clipping: triangles crossing the near and far planes, behind the eye (w < 0) and the sides are cut, not dropped or wrapped (section 2.13, tolerance 2)" "clip-nearfar clip-w clip-side" "ok * wrong=0 *"
+ge "E21 face culling: front and back faces, clockwise and counter-clockwise (section 3.6.1)" cull "ok * wrong=0 *"
+ge "E22 polygon offset: factor and units decide which of two coplanar draws wins (section 3.6.2)" polyoffset "ok * wrong=0 *"
+ge "E23 mipmaps: nearest-mipmap, trilinear and the maximum-LOD clamp (sections 3.8.10, 3.8.11)" mipmap "ok * wrong=0 *"
+ge "E24 flat varyings take the provoking (last) vertex, gl_FragCoord is the pixel centre and depth (tolerance 1)" "flatvary fragcoord" "ok * wrong=0*"
+ge "E25 the instructions the 3D core's shaders need: f16/f32 arithmetic, exp2/log2, rounding and integer operations (tolerance 2), integer vertex attributes, texelFetch" "alu intattr texfetch" "ok * wrong=0*"
+r=0; d=; for k in depth-tests-passed depth-tests-failed stencil-tests-passed stencil-tests-failed primitives-clipped triangles-culled mip-samples-level1; do x=$(rose after gl "$k"); d+="$k +$x, "; num "$x" && [ "$x" -gt 0 ] || r=1; done
+for k in zs-unsupported frame-shaders-unknown; do x=$(rose after gl "$k"); d+="$k +$x, "; [ "$x" = 0 ] || r=1; done
+check "E26 the model's own counters saw what E18 to E23 drew: depth and stencil tests that passed and failed, clipped primitives, culled triangles, samples from mip level 1, and no depth/stencil target or pre-frame shader it could not handle" $r "${d}lane-ops-approx +$(rose after gl lane-ops-approx), approx-lod +$(rose after gl approx-lod), mip-level-max=$(hp gl mip-level-max)"
 fi
 # D: the error paths, and the kernel lines they must leave (h700-guest-check reports every line of level warning
 # or worse from the start of D). Each expected line is taken off the list; nothing may be left.
@@ -459,6 +501,27 @@ check "D3 a chain the model never finishes (host test property): the driver's 50
 left=$(printf '%s\n' "$KM" | grep -vE "$PF|$JF1|$JF2|$TO|$PFC" | grep -c .); nk=$(val gpu-kmsg-lines)
 [ "$left" = 0 ] && [ "$nk" = 10 ] && [ "$(printf '%s\n' "$KM" | grep -c .)" = 10 ] && [ "$(km "$PFC")" = 6 ]
 check "D the error paths left exactly their own kernel lines of level warning or worse (the page fault report of 7 lines, two job faults, one timeout) and no other" $? "$nk lines, $left not expected$([ "$left" = 0 ] || echo ": $(printf '%s\n' "$KM" | grep -vE "$PF|$JF1|$JF2|$TO|$PFC" | head -3 | paste -sd';' - | cut -c1-300)")"
+# G: the 3D core (h700-guest-check n64_run): the image's RetroArch with mupen64plus_next on the test's N64 program
+ns=$(val n64-setup); nr=$(val n64-run); nf=$(field "$(hval 'frames n64')" rendered)
+[ -n "$ns" ] && lacks "$ns"; there=$?; [ -n "$ns" ] || there=0
+rn=$(field "$nr" render-node-fds); [ "$(field "$nr" running)" = yes ] && num "$rn" && [ "$rn" -gt 0 ] && [ "$(field "$nr" renderer)" = "Mali-G31_(Panfrost)" ] && num "$nf" && [ "$nf" -gt 0 ]
+r=$?; d="${nr:-no n64-run line (${ns:-no n64-setup line})}; frames rendered by the model while it ran: ${nf:-?}; $(hval n64-program)"; [ $there = 0 ] || d="$ns"
+check_if $there "G1 the image's RetroArch runs the 3D core (mupen64plus_next, GLideN64 on GLES 3) on the test's N64 program through the GPU: it holds the render node, Mesa names the Mali-G31, the model renders its frames" $r "$d"
+r=0; d=; for k in draws-executed triangles-drawn depth-tests-passed; do x=$(rose n64a n64 "$k"); d+="$k +$x "; num "$x" && [ "$x" -gt 0 ] || r=1; done
+d+="; must stay: "; for k in draws-dropped-opcode draws-dropped-shader draws-dropped-mode draws-dropped-format draws-dropped-state draws-dropped-limit unknown-opcodes frames-render-fallback frame-shaders-unknown zs-unsupported; do x=$(rose n64a n64 "$k"); d+="${k#draws-} +$x "; [ "$x" = 0 ] || r=1; done
+d+="; also: frame-shaders-recognised +$(rose n64a n64 frame-shaders-recognised) frames-preload-dropped +$(rose n64a n64 frames-preload-dropped) lane-ops-approx +$(rose n64a n64 lane-ops-approx) approx-lod +$(rose n64a n64 approx-lod) primitives-clipped +$(rose n64a n64 primitives-clipped); over the whole run (E16's intended drop included): unknown-opcode-list=$(hp n64 unknown-opcode-list) last-drop=$(hp n64 last-drop)"
+check_if $there "G2 the 3D core's frames are drawn whole: draw calls executed, triangles drawn with the depth test (the program's scene is depth-buffered), no draw dropped, no unknown instruction, no frame left to the clear path, no unrecognised pre-frame shader, no depth/stencil target the model cannot write" $r "$d"
+sh=$(hval 'shot n64'); ncol=$(field "$sh" colours); lit=$(field "$sh" lit); lit=${lit%\%}
+[[ "$sh" == screen=720x480* ]] && num "$ncol" && [ "$ncol" -ge 3 ] && num "$lit" && [ "$lit" -ge 50 ]
+check_if $there "G3 the 3D core's picture with gpu=on, by the rule of the normal run's panel row (720x480, ≥3 colours, ≥50% lit)" $? "${sh:-no screenshot}"
+sm=$(hval 'same n64 gpu-off'); px=$(field "$sm" pixels); eq=$(field "$sm" equal); w2=$(field "$sm" within2)
+if [ $there != 0 ]; then :
+elif num "$px" && num "$eq" && num "$w2" && [ "$px" -gt 0 ]; then
+	info "G3 the same picture against the normal run's software-rendered one (gpu=off, llvmpipe; $(basename "${P%-gpu}").screen-n64.png)" "$eq of $px pixels equal ($(awk -v a="$eq" -v b="$px" 'BEGIN{printf "%.3f", a * 100 / b}') %), $w2 within 2 per channel ($(awk -v a="$w2" -v b="$px" 'BEGIN{printf "%.3f", a * 100 / b}') %). Reported only: no source gives a bound for two renderers (ES 3.0.6 allows differences in rasterisation and LOD); look at both pictures when the number is low"
+else
+	info "G3 the same picture against the normal run's software-rendered one (gpu=off)" "not compared: ${sm:-no note} (run emulator/h700-test.sh on the same image first; its $(basename "${P%-gpu}").screen-n64.png is the other picture)"
+fi
+[ $there != 0 ] || info "G host time per frame in the model's renderer, and the driver's job timeout during the 3D core" "frames rendered in the 50 s: ${nf:-?}; last $(hp n64 frame-ms-last) ms, longest of the whole run $(hp n64 frame-ms-max) ms ($(hp n64 frame-ms-max-what | tr '_' ' ')); $(val n64-kmsg) (panfrost's JOB_TIMEOUT_MS is 500; a frame the model takes longer for can end in \"gpu sched timeout\": seen 0 to 2 times per run before, cause not found)"
 fi
 fi
 bad=$(val dmesg-bad); [ "$bad" = 0 ] && ! grep -aqE 'Kernel panic|Unable to handle kernel|Internal error: Oops' "$LOG"
@@ -769,6 +832,7 @@ gc=$(val gpu-client); gn=$(field "$gc" name); { [ -z "$gc" ] || [ "$gn" != none 
 [ "$(field "$gc" render-node-fds)" = 0 ]
 r=$?; d=${gc:-none}; [ $there = 0 ] || d="a running frontend"
 check_if $there "GPU: the frontend holds no render node, so it draws by software (the picture rows above are llvmpipe's work)" $r "$d"
+info "GPU: the 3D core on the test's N64 program with software rendering (llvmpipe), the picture the --gpu run compares with" "$(val n64-setup); $(val n64-run | grep . || echo "not run"); $(hval 'shot n64' | grep . || echo "no picture"); $(hval n64-program)"
 
 # --- the test itself, the unmodelled list ---
 na=$(printf '%s\n' "$OUT" | sed -n 's/^== no-answer: //p' | paste -sd';' -); hf=$(printf '%s\n' "$HOST" | grep -E '^(FAILED|no .* from the guest)' | paste -sd';' - | cut -c1-300)
