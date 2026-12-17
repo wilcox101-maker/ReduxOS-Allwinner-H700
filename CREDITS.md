@@ -46,3 +46,11 @@ These rows credit the build recipes and choices taken from other distributions.
 | Default cores on H700: snes9x for SNES, picodrive/Genesis Plus GX family for Sega 8-bit, flycast for Atomiswave | [Knulli](https://github.com/knulli-cfw/distribution) `package/batocera/core/batocera-configgen/configs/configgen-defaults.yml` and `configgen-defaults-h700.yml` | Knulli and Batocera contributors | choice only, no code | `image/rootfs/usr/share/reduxos/systems.tsv` |
 | `gearcoleco`, `tyrquake`, `ecwolf` pins and build dirs | ROCKNIX `packages/emulators/libretro/{gearcoleco,tyrquake,ecwolf}-lr/package.mk` | ROCKNIX contributors | GPL-2.0 (recipe; pin and flags only) | `tools/cores.tsv` |
 | `nxengine`, `xrick`, `dinothawr` pins and makefiles | Knulli `package/batocera/emulators/retroarch/libretro/libretro-{nxengine,xrick,dinothawr}/*.mk` | Knulli and Batocera contributors | GPL-2.0 (recipe; pin and flags only) | `tools/cores.tsv` |
+
+## Emulator (`emulator/`, a development tool)
+
+| What | Taken from | Author | Licence | Here |
+|---|---|---|---|---|
+| The emulator itself and the device models the machine reuses unchanged: Arm CPU and GIC, PSCI, `allwinner-A10-timer`, `allwinner-wdt-sun6i`, `allwinner-i2c`, 16550 UART, SD card, audio and console layers | [QEMU](https://gitlab.com/qemu-project/qemu) tag `v11.1.4` (`d82d183`) | the QEMU contributors | GPL-2.0-or-later | `emulator/build-qemu.sh` (built from source at the pin) |
+| `allwinner-sdhost`, extended with two H616 classes (descriptor addresses shifted by 2) | QEMU `hw/sd/allwinner-sdhost.c` | Niek Linnenbank and the QEMU contributors | GPL-2.0-or-later | `emulator/qemu/patches/0001-rg34xxsp-h616-sdhost-and-build.patch` |
+| Register behaviour of every modelled block, read from the drivers (reference only, no code taken) | [torvalds/linux](https://github.com/torvalds/linux) at `97d73c8`: `drivers/clk/sunxi-ng`, `pinctrl/sunxi`, `mmc/host/sunxi-mmc.c`, `mfd/axp20x.c` and the AXP power drivers, `iio/adc/sun20i-gpadc-iio.c`, `thermal/sun8i_thermal.c`, `gpu/drm/sun4i`, `iommu/sun50i-iommu.c`, `dma/sun6i-dma.c`, `sound/soc/sunxi/sun4i-codec.c` | the linux-sunxi and kernel contributors named in each file | GPL-2.0 | named per behaviour in the comments of `emulator/qemu/hw/arm/*.c` |
