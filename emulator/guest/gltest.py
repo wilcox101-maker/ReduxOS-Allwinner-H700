@@ -482,16 +482,21 @@ def t_discard(g):
                             ((255, 255, 0, 255) if x < 32 else (0, 0, 255, 255)))
     report('discard', n, bad, first)
 
-FS_WHOLE = ('precision highp float; varying highp vec2 t; '
-            'void main() { gl_FragColor = vec4(floor(t.x * 4.0) / 4.0, sin(t.y * 3.0), 0.0, 1.0); }')
+# GLSL ES 3.10 bitCount (section 8.8): Mesa 25.2.8 compiles it to POPCOUNT.i32, which the model does not have (sin, the
+# instruction this test used before, is modelled since FSIN_TABLE/FCOS_TABLE: E27)
+VS_WHOLE = '#version 310 es\nin vec4 a0; in vec2 a1; out highp vec2 t; void main() { gl_Position = a0; t = a1; }'
+FS_WHOLE = ('#version 310 es\nprecision highp float; in highp vec2 t; out vec4 o; '
+            'void main() { o = vec4(floor(t.x * 4.0) / 4.0, float(bitCount(uint(t.y * 64.0))) / 8.0, 0.0, 1.0); }')
 
 def t_whole(g):
-    # A shader with operations (floor, sin) an emulated GPU may not have. Two honest outcomes: the draw is right,
+    # A shader with operations (floor, bitCount) an emulated GPU may not have. Two honest outcomes: the draw is right,
     # or it was dropped whole and every pixel still has the clear colour (the host counter says which
     # instruction). Anything in between (some pixels drawn, or drawn wrong) is a failure.
     gl = g.gl
     g.clear(0, 0, 1, 1)
-    g.program(VS_TEX, FS_WHOLE)
+    if not es3(g):
+        print('== gl-whole: FAIL no ES 3 context (%s)' % g.version); return
+    g.program(VS_WHOLE, FS_WHOLE)
     q = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
     flat = []; tf = []
     for i in [0, 1, 2, 0, 2, 3]:
@@ -500,7 +505,7 @@ def t_whole(g):
     gl.glDrawArrays(4, 0, 6)
     buf = g.read()
     def e(x, y):
-        return (unorm(math.floor((x + 0.5) / 64 * 4) / 4), unorm(math.sin((y + 0.5) / 64 * 3)), 0, 255)
+        return (unorm(math.floor((x + 0.5) / 64 * 4) / 4), unorm(bin(y).count('1') / 8), 0, 255)
     n, bad, first = compare(buf, e, 2)
     n2, bad2, first2 = compare(buf, lambda x, y: (0, 0, 255, 255))
     if bad == 0:
@@ -990,10 +995,37 @@ def t_texfetch(g):
     n, bad, first = compare(g.read(), lambda x, y: texel_fn(x // 4, y // 4))
     report('texfetch', n, bad, first)
 
+def t_trig(g):
+    # sin, cos (GLSL ES 1.00 section 8.1; Mesa 25.2.8 builds them from FSIN_TABLE/FCOS_TABLE and a Taylor step,
+    # bi_lower_fsincos_32()), inversesqrt (8.2; FRSQ) and a mediump vec2 max (8.3; FMAX.v2f16 when Mesa packs it), all
+    # over t = (x + 0.5) / 64 and (y + 0.5) / 64. The GLSL ES 3.00 table of precisions (4.5.1) gives sin and cos an
+    # absolute error of 2^-11 on [-pi, pi]; tolerance 1 of 255 covers that and mediump's 10-bit mantissa.
+    vs = 'attribute vec4 a0; varying highp vec2 t; void main() { gl_Position = a0; t = a0.xy * 0.5 + 0.5; }'
+    fs = ('precision highp float; varying highp vec2 t;\n'
+          'void main() {\n'
+          '  float a = (t.x * 2.0 - 1.0) * 3.14159265;\n'
+          '  mediump vec2 m = max(vec2(t.x, t.y), vec2(0.5, 0.25));\n'
+          '  gl_FragColor = vec4(0.5 + 0.5 * sin(a), 0.5 + 0.5 * cos(a), inversesqrt(1.0 + t.y * 3.0), m.x * m.y);\n'
+          '}')
+    try:
+        g.program(vs, fs)
+    except RuntimeError as ex:
+        print('== gl-trig: FAIL %s' % ex); return
+    g.clear(0, 0, 0, 0)
+    g.attribs((4, [-1, -1, 0, 1, 1, -1, 0, 1, 1, 1, 0, 1, -1, -1, 0, 1, 1, 1, 0, 1, -1, 1, 0, 1]))
+    g.gl.glDrawArrays(4, 0, 6)
+    def e(x, y):
+        tx, ty = (x + 0.5) / 64, (y + 0.5) / 64
+        a = (tx * 2 - 1) * 3.14159265
+        return (unorm(0.5 + 0.5 * math.sin(a)), unorm(0.5 + 0.5 * math.cos(a)), unorm(1 / math.sqrt(1 + ty * 3)),
+                unorm(max(tx, 0.5) * max(ty, 0.25)))
+    n, bad, first = compare(g.read(), e, tol=1)
+    report('trig', n, bad, first, 'tol=1')
+
 TESTS3D = [('depth', t_depth), ('depth24s8', t_depth24), ('depthmask', t_depthmask), ('stencil', t_stencil),
            ('clip-nearfar', t_clipz), ('clip-w', t_clipw), ('clip-side', t_clipside), ('cull', t_cull),
            ('polyoffset', t_polyoffset), ('mipmap', t_mipmap), ('flatvary', t_flatvary), ('fragcoord', t_fragcoord),
-           ('alu', t_alu), ('intattr', t_intattr), ('texfetch', t_texfetch)]
+           ('alu', t_alu), ('intattr', t_intattr), ('texfetch', t_texfetch), ('trig', t_trig)]
 
 def main():
     want = sys.argv[1:]

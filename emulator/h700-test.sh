@@ -159,6 +159,14 @@
 #                      Other modes"), so depth tests must pass in the model; the counters as for F2. The picture: the
 #                      panel row's rule; its equality with the normal run's llvmpipe picture of the same program is
 #                      reported only. RetroArch's log line "[GL] Vendor: Mesa, Renderer: ..." names the GL driver
+#   GPU, shader presets the image's reduxos-ra-assets GLSL presets (the folder redux-game-settings offers; docs/settings.md)
+#                      over the same program, launched as redux-run does (video_shader_enable in --appendconfig, the
+#                      preset with --set-shader); the set: Knulli's default shader sets (knulli.org/configure/customization/
+#                      shaders: sharp-bilinear-simple, zfast-crt, zfast-lcd, crt-pi, crt-easymode, crt-lottes-fast) and
+#                      the Retro Game Corps handheld guide (lcd3x, bevel, crt-geom). RetroArch 1.22.2 gfx/drivers_shader/
+#                      shader_glsl.c: "Linking GLSL program." per program, RARCH_ERR lines on failure, "Stock GLSL
+#                      shaders will be used." when no preset loads. Draws: the counters as for F2. E27: GLSL ES 3.00
+#                      4.5.1 (sin, cos: absolute error 2^-11 on [-pi, pi]) and Mesa bi_lower_fsincos_32()
 #   card boot          u-boot tools/sunxi_egon.c + arch-sunxi/boot0.h (SPL header, AArch32 stub), dram_sun50i_h616.c
 #                      (DRAM line), TF-A plat/allwinner/common/sunxi_bl31_setup.c + sunxi_common.c (BL31 lines, SoC
 #                      id for SMCCC_ARCH_SOC_ID; QEMU's own PSCI has none), uboot/patches/0001 (PE6 -> device tree),
@@ -333,6 +341,36 @@ known() {   # known <name> <ok:0/1> <detail>: like check, but a failure the race
 }
 # check_if <part of the image this needs: 0 = there> <name> <ok> <detail>: a check, or an info row when the image
 # has no such tool, driver or service (the two images differ, as their frontends do)
+# shader_rows <gpu|llvmpipe>: the RetroArch shader presets drawn over the 3D core's program (h700-guest-check
+# shader_runs; tags sh1, sh2, ...). S1: every preset loaded and linked with no GLSL error; with the GPU model, S2: every
+# preset's draws ran whole (as F2), and S3 (information): each picture against the normal run's.
+shader_rows() {
+	local set n i pre sr ok=0 d= d2= d3= r2=0 k x tag
+	set=$(val shader-set); n=$(field "$set" n)
+	if ! num "$n" || [ "$n" = 0 ]; then info "S shader presets" "not run: ${set:-no shader-set line} ($(val sh1-setup))"; return; fi
+	for i in $(seq 1 "$n"); do
+		tag=sh$i; pre=$(field "$(val $tag-setup)" preset); sr=$(val $tag-shader)
+		[ "$(field "$(val $tag-run)" running)" = yes ] && num "$(field "$sr" links)" && [ "$(field "$sr" links)" -gt 0 ] &&
+			[ "$(field "$sr" errors)" = 0 ] && [ "$(field "$sr" stock-only)" = 0 ] || { ok=1; d+="${pre:-$tag} FAILED ($(val $tag-run | cut -c1-60); ${sr:-no shader line}; $(val $tag-shader-line | cut -c1-120)); "; }
+		d+="${pre##*/} links=$(field "$sr" links); "
+		[ "$1" = gpu ] || continue
+		x=$(rose ${tag}a $tag draws-executed); d2+="${pre##*/}: draws +$x"
+		num "$x" && [ "$x" -gt 0 ] || r2=1
+		for k in draws-dropped-opcode draws-dropped-shader draws-dropped-mode draws-dropped-format draws-dropped-state draws-dropped-limit frames-geometry-dropped frames-render-fallback frame-shaders-unknown; do
+			x=$(rose ${tag}a $tag "$k"); [ "$x" = 0 ] || { r2=1; d2+=" ${k#draws-}+$x"; }
+		done
+		d2+=" frames +$(field "$(hval "frames $tag")" rendered); "
+		sm=$(hval "same $tag gpu-off"); px=$(field "$sm" pixels)
+		if num "$px" && [ "$px" -gt 0 ]; then
+			d3+="${pre##*/} $(awk -v a="$(field "$sm" equal)" -v w="$(field "$sm" within2)" -v b="$px" 'BEGIN{printf "%.2f%% equal, %.2f%% within 2", a * 100 / b, w * 100 / b}'); "
+		else d3+="${pre##*/} not compared (${sm:-no note}); "; fi
+	done
+	check "S1 RetroArch's shader presets (reduxos-ra-assets) load over the 3D core with $1: each preset's programs linked, no GLSL error, no fall-back to the stock shader" $ok "${d% }"
+	[ "$1" = gpu ] || return 0
+	d2+="unknown-opcode-list over the run (E16's intended drop included): $(hp sh$n unknown-opcode-list); last-drop=$(hp sh$n last-drop)"
+	check "S2 each preset's draw calls run whole in the GPU model: draws executed, none dropped (opcode, shader, mode, format, state, limit), no frame without its geometry, none left to the clear path or with an unknown pre-frame shader" $r2 "$d2"
+	info "S3 each preset's picture against the normal run's software-rendered one (llvmpipe; reported only, as G3)" "${d3% }"
+}
 check_if() {
 	if [ "$1" = 0 ]; then check "$2" "$3" "$4"
 	else case "$4" in "not run:"*) info "$2" "$4" ;; *) info "$2" "not in this image: $4" ;; esac; fi
@@ -468,7 +506,7 @@ case "$wh" in
 "ok dropped-whole "*"untouched=4096") [ "$od" = 1 ] && [ -n "$ul" ] && [ "$ul" != - ]; r=$? ;;
 *) r=1 ;;
 esac
-check "E16 nothing is half-drawn: a shader with an instruction the model lacks (floor, sin) is drawn completely or dropped whole, and a drop is counted and names the instruction" $r "${wh:-none}; model: draws-dropped-opcode rose by $od, unknown-opcode-list=${ul:-?}; other drops during the drawing tests: shader +$(rose after gl draws-dropped-shader) mode +$(rose after gl draws-dropped-mode) format +$(rose after gl draws-dropped-format) state +$(rose after gl draws-dropped-state) limit +$(rose after gl draws-dropped-limit); emulator log: $(hval gpu-render-log)"
+check "E16 nothing is half-drawn: a shader with an instruction the model lacks (floor, bitCount) is drawn completely or dropped whole, and a drop is counted and names the instruction" $r "${wh:-none}; model: draws-dropped-opcode rose by $od, unknown-opcode-list=${ul:-?}; other drops during the drawing tests: shader +$(rose after gl draws-dropped-shader) mode +$(rose after gl draws-dropped-mode) format +$(rose after gl draws-dropped-format) state +$(rose after gl draws-dropped-state) limit +$(rose after gl draws-dropped-limit); emulator log: $(hval gpu-render-log)"
 ed=$(val gpu-errors-after-draws); [ "$ed" = 0 ]
 check "E17 the drawing tests left no driver error line" $? "${ed:-?} fault, timeout or error lines of the GPU in the kernel log after the drawing tests"
 ge "E18 depth test on D16 and D24S8 targets, and a draw with the depth write mask off leaves the depth buffer alone (sections 4.1.5, 2.13.1)" "depth depth24s8 depthmask" "ok * wrong=0*"
@@ -478,6 +516,7 @@ ge "E21 face culling: front and back faces, clockwise and counter-clockwise (sec
 ge "E22 polygon offset: factor and units decide which of two coplanar draws wins (section 3.6.2)" polyoffset "ok * wrong=0 *"
 ge "E23 mipmaps: nearest-mipmap, trilinear and the maximum-LOD clamp (sections 3.8.10, 3.8.11)" mipmap "ok * wrong=0 *"
 ge "E24 flat varyings take the provoking (last) vertex, gl_FragCoord is the pixel centre and depth (tolerance 1)" "flatvary fragcoord" "ok * wrong=0*"
+ge "E27 sin and cos (FSIN_TABLE, FCOS_TABLE and Mesa's Taylor step), inversesqrt (FRSQ) and a mediump max (tolerance 1)" trig "ok * wrong=0*"
 ge "E25 the instructions the 3D core's shaders need: f16/f32 arithmetic, exp2/log2, rounding and integer operations (tolerance 2), integer vertex attributes, texelFetch" "alu intattr texfetch" "ok * wrong=0*"
 r=0; d=; for k in depth-tests-passed depth-tests-failed stencil-tests-passed stencil-tests-failed primitives-clipped triangles-culled mip-samples-level1; do x=$(rose after gl "$k"); d+="$k +$x, "; num "$x" && [ "$x" -gt 0 ] || r=1; done
 for k in zs-unsupported frame-shaders-unknown; do x=$(rose after gl "$k"); d+="$k +$x, "; [ "$x" = 0 ] || r=1; done
@@ -523,6 +562,7 @@ else
 fi
 [ $there != 0 ] || info "G host time per frame in the model's renderer, and the driver's job timeout during the 3D core" "frames rendered in the 50 s: ${nf:-?}; last $(hp n64 frame-ms-last) ms, longest of the whole run $(hp n64 frame-ms-max) ms ($(hp n64 frame-ms-max-what | tr '_' ' ')); $(val n64-kmsg) (panfrost's JOB_TIMEOUT_MS is 500; a frame the model takes longer for can end in \"gpu sched timeout\": seen 0 to 2 times per run before, cause not found)"
 fi
+shader_rows gpu
 fi
 bad=$(val dmesg-bad); [ "$bad" = 0 ] && ! grep -aqE 'Kernel panic|Unable to handle kernel|Internal error: Oops' "$LOG"
 r=$?; kc=check; nl=$(printf '%s\n' "$OUT" | grep -c '^== dmesg-line: ')
@@ -833,6 +873,7 @@ gc=$(val gpu-client); gn=$(field "$gc" name); { [ -z "$gc" ] || [ "$gn" != none 
 r=$?; d=${gc:-none}; [ $there = 0 ] || d="a running frontend"
 check_if $there "GPU: the frontend holds no render node, so it draws by software (the picture rows above are llvmpipe's work)" $r "$d"
 info "GPU: the 3D core on the test's N64 program with software rendering (llvmpipe), the picture the --gpu run compares with" "$(val n64-setup); $(val n64-run | grep . || echo "not run"); $(hval 'shot n64' | grep . || echo "no picture"); $(hval n64-program)"
+shader_rows llvmpipe
 
 # --- the test itself, the unmodelled list ---
 na=$(printf '%s\n' "$OUT" | sed -n 's/^== no-answer: //p' | paste -sd';' -); hf=$(printf '%s\n' "$HOST" | grep -E '^(FAILED|no .* from the guest)' | paste -sd';' - | cut -c1-300)

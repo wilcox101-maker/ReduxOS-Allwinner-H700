@@ -620,7 +620,9 @@ static int rg_frag_var_tex(RgBiThread *t, unsigned varying, unsigned texture, bo
 }
 
 /*
- * TEXS_2D: a 2D texture at coordinates the shader computed. The model keeps
+ * TEXS_2D and TEXC TEX: a 2D texture at coordinates the shader computed, at
+ * an explicit level of detail or a computed one plus the shader's bias
+ * (texture() with a bias, GLSL ES 3.00 section 8.8). The model keeps
  * texture and sampler together per unit, so the two indices must agree
  * (inferred: Mesa's GL driver gives sampler i to texture i). With a
  * computed level the model has no screen-space derivatives of the
@@ -629,7 +631,7 @@ static int rg_frag_var_tex(RgBiThread *t, unsigned varying, unsigned texture, bo
  * level, or different minification and magnification filters) level 0 is
  * used and "approx-lod" counts it, otherwise the result is exact.
  */
-static int rg_frag_tex2d(RgBiThread *t, unsigned texture, unsigned sampler, float s, float tc, bool zero_lod,
+static int rg_frag_tex2d(RgBiThread *t, unsigned texture, unsigned sampler, float s, float tc, bool explicit, float lod,
                          unsigned regfmt, uint32_t *out)
 {
     RgFrag *f = t->stage;
@@ -641,10 +643,11 @@ static int rg_frag_tex2d(RgBiThread *t, unsigned texture, unsigned sampler, floa
         return RG_BI_UNSUPPORTED;
     }
     u = &f->tex[texture];
-    if (!zero_lod && (u->nlev > 1 || u->min_nearest != u->mag_nearest)) {
+    if (!explicit && (u->nlev > 1 || u->min_nearest != u->mag_nearest)) {
         f->r->approx_lod++;
     }
-    rg_sample(f, u, s, tc, 0.0f, 0.0f, bits);
+    /* explicit: lambda_base = lod (OpenGL ES 3.0.6 3.8.10, textureLod); else lambda_base 0 and the shader's bias */
+    rg_sample(f, u, s, tc, explicit ? lod : 0.0f, explicit ? 0.0f : lod, bits);
     memcpy(rgba, bits, 16);
     return rg_frag_pack(regfmt, rgba, 4, out);
 }
