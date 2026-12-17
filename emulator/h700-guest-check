@@ -1,0 +1,139 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# h700-guest-check — runs INSIDE the guest on the virtual RG34XX-SP (QEMU `-M rg34xxsp`), injected into a COPY
+# of a device image by emulator/h700-test.sh; never shipped. It reports what the image's own kernel and
+# drivers see, one "== key: value" line per fact on the console, and asks the host for outside events with
+# "== step: ..." lines (emulator/h700ctl.py watch does them: a key press, a model property, a screenshot).
+# The host parses the console log; this script changes nothing on the card except what it restores.
+# Steps the host acts on: await NAME SECONDS | shot NAME | diff A B | key NAME | keys | sticks | lid | supply | tone-start |
+# tone-end | power-key.
+out() { echo "== $*"; }
+val() { cat "$1" 2>/dev/null | tr -d '\0' | tr '\n' ' ' | sed 's/ *$//'; }
+out GCBEGIN
+timeout 240 systemctl is-system-running --wait >/dev/null 2>&1
+out "model: $(val /proc/device-tree/model)"
+out "kernel: $(uname -r)"
+out "state: $(systemctl is-system-running 2>/dev/null) failed=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd, -)"
+out "cpus: online=$(val /sys/devices/system/cpu/online) timer=$(dmesg | sed -n 's/.*arch_timer: cp15 timer.* running at \([0-9.]*MHz\).*/\1/p' | head -1) mem=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)MiB"
+# RTC seconds and uptime at the moment the RTC second changes (for the clock check at the end)
+rtc_edge() { local a; a=$(val /sys/class/rtc/rtc0/since_epoch); for _ in $(seq 1 4000); do [ "$(val /sys/class/rtc/rtc0/since_epoch)" != "$a" ] && break; done; echo "$(val /sys/class/rtc/rtc0/since_epoch) $(cut -d' ' -f1 /proc/uptime)"; }
+read -r r0 u0 < <(rtc_edge)
+
+# Which driver holds each device of the board (device tree node -> driver). "none" = nothing bound.
+b=
+for d in platform/300b000.pinctrl platform/7022000.pinctrl platform/7081400.i2c i2c/0-0034 \
+	platform/7010250.power-controller platform/3006000.efuse platform/7000000.rtc platform/3002000.dma-controller \
+	platform/4020000.mmc platform/4021000.mmc platform/4022000.mmc platform/5000000.serial platform/5000400.serial \
+	platform/5070000.adc platform/5070400.thermal-sensor platform/5096000.codec platform/300a000.pwm \
+	platform/30f0000.iommu platform/1100000.mixer platform/6510000.tcon-top platform/6511000.lcd-controller \
+	platform/display-engine spi/spi0.0 platform/backlight platform/gpio-keys-gamepad platform/gpio-keys-volume \
+	platform/gpio-keys-lid platform/adc-joystick platform/axp20x-pek platform/axp20x-battery-power-supply \
+	platform/axp20x-usb-power-supply; do
+	p=/sys/bus/${d%%/*}/devices/${d#*/}
+	if [ -e "$p/driver" ]; then b="$b ${d#*/}=$(basename "$(readlink -f "$p/driver")")"
+	elif [ -e "$p" ]; then b="$b ${d#*/}=none"; else b="$b ${d#*/}=absent"; fi
+done
+out "bound:$b"
+# card slots by controller address (mmcN numbers are not stable): SMHC0 = TF1, SMHC1 = Wi-Fi SDIO, SMHC2 = TF2
+rootdev=$(findmnt -no SOURCE /); rootdisk=$(lsblk -no PKNAME "$rootdev" 2>/dev/null | head -1)
+out "cards: $(for a in 4020000 4021000 4022000; do c=$(ls -d /sys/bus/platform/devices/$a.mmc/mmc_host/mmc*/mmc*:* 2>/dev/null | head -1); echo -n "$a=$([ -n "$c" ] && val "$c/type" || echo empty) "; done)root=$rootdev root-on=$(readlink -f "/sys/class/block/$rootdisk/device" 2>/dev/null | grep -o '[0-9a-f]*\.mmc' | head -1)"
+c=$(ls -d /sys/class/drm/card*-* 2>/dev/null | head -1)
+out "display: connector=$(basename "${c:-none}") status=$(val "$c/status") mode=$(head -1 "$c/modes" 2>/dev/null) panel=$(dmesg | sed -n 's/.*panel-mipi spi0.0: Modeline "\([^"]*\)".*/\1/p' | head -1)"
+out "inputs: $(sed -n 's/^N: Name="\(.*\)"$/\1/p' /proc/bus/input/devices | sort | paste -sd, -)"
+out "sound: $(val /proc/asound/cards | cut -c1-80)"
+supply() { echo "cap=$(val /sys/class/power_supply/axp20x-battery/capacity) uv=$(val /sys/class/power_supply/axp20x-battery/voltage_now) status=$(val /sys/class/power_supply/axp20x-battery/status) usb=$(val /sys/class/power_supply/axp20x-usb/online) temp=$(val /sys/class/thermal/thermal_zone0/temp)"; }
+out "supply0: $(supply)"
+
+# The frontend on the panel: wait for it, then ask the host for a picture; D-pad Down must change the picture.
+fe=
+for _ in $(seq 1 90); do
+	fe=$(pgrep -x redux-menu >/dev/null && echo redux-menu || { pgrep -x retroarch >/dev/null && echo retroarch; })
+	[ -n "$fe" ] && break; sleep 2
+done
+step() { out "step: $*"; sleep "${WAIT:-4}"; }
+# The host watches the panel until the frontend has drawn (software rendering under emulation takes a while)
+# and then answers through the thermal sensor: the temperature it sets is the "go on".
+t0=$(val /sys/class/thermal/thermal_zone0/temp)
+out "step: await menu 240"
+for _ in $(seq 1 260); do [ "$(val /sys/class/thermal/thermal_zone0/temp)" != "$t0" ] && break; sleep 1; done
+out "frontend: ${fe:-none} drawn-after=$(ps -o etimes= -C "${fe:-none}" 2>/dev/null | head -1 | tr -d ' ')s"
+step key DOWN; step shot down; WAIT=1 step diff menu down
+
+# Recorder: every key, switch and (with -a) axis event of every input device until the sentinel or a timeout.
+cat > /run/h700-rec.py <<'PY'
+import fcntl, os, select, struct, sys, time
+short = {"ReduxOS Gamepad": "pad", "gpio-keys-gamepad": "raw", "gpio-keys-volume": "vol", "gpio-keys-lid": "lid",
+         "axp20x-pek": "pek", "adc-joystick": "rawstick"}
+fds = {}
+for i in range(32):
+    try:
+        fd = os.open("/dev/input/event%d" % i, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        continue
+    b = bytearray(256)
+    fcntl.ioctl(fd, 0x80ff4506, b)      # EVIOCGNAME(255)
+    fds[fd] = short.get(b.split(b"\0")[0].decode(), "other")
+end = time.time() + float(sys.argv[1])
+sentinel = sys.argv[2]
+# devices are open: now ask the host for the events (stderr goes to the console, stdout is the result)
+sys.stderr.write("== step: %s\n" % sys.argv[3])
+sys.stderr.flush()
+got = []
+while time.time() < end and (not got or got[-1] != sentinel):
+    r, _, _ = select.select(list(fds), [], [], 0.5)
+    for fd in r:
+        try:
+            d = os.read(fd, 24 * 64)
+        except OSError:
+            continue
+        for o in range(0, len(d) - 23, 24):
+            _, _, t, c, v = struct.unpack("qqHHi", d[o:o + 24])
+            if t in (1, 5) or (t == 3 and "-a" in sys.argv):
+                got.append("%s:%x=%d" % (fds[fd], c, v))
+                # tell the host at once: it holds each control until its event shows up here
+                sys.stderr.write("== ev: %s\n" % got[-1])
+                sys.stderr.flush()
+print(",".join(got))
+PY
+out "keys: $(python3 /run/h700-rec.py 60 pad:13e=0 keys)"
+out "sticks: $(python3 /run/h700-rec.py 40 pad:4=2048 sticks -a)"
+# The lid: logind would act on a closed lid (HandleLidSwitch); hold that off for the test.
+systemd-inhibit --what=handle-lid-switch --why=h700-guest-check sleep 30 & sleep 1
+out "lid: $(python3 /run/h700-rec.py 20 lid:0=0 lid)"
+
+# Battery, charger and temperature set from outside must arrive through the PMIC and sensor drivers.
+step supply; sleep 3
+out "supply1: $(supply)"
+
+# Backlight: brightness 0 must blank the panel picture (PWM channel 0 -> pwm-backlight).
+B=/sys/class/backlight/backlight; old=$(val $B/brightness)
+echo 0 > $B/brightness 2>/dev/null; sleep 1; step shot dark
+echo "${old:-128}" > $B/brightness 2>/dev/null; sleep 1; step shot relit
+out "backlight: was=${old:-?} max=$(val $B/max_brightness)"
+
+# Sound: a 1 kHz tone through the image's ALSA default; the host checks what the modelled codec played.
+S=/proc/asound/card0/pcm0p/sub0/status
+out "step: tone-start"; sleep 1
+timeout 30 speaker-test -D default -c 2 -t sine -f 1000 -r 48000 >/run/h700-tone.log 2>&1 & TONE=$!
+# frames played per second of guest time: state, hw_ptr and its own timestamp from ONE read of the status file,
+# first once the stream has run for half a second, then 4 s later; the rate counts only if it ran at both reads
+pt() { awk 'BEGIN{s="none"} /^state/{s=$2} /^tstamp/{t=$3} /^hw_ptr/{p=$3} END{print s, p+0, t+0}' $S 2>/dev/null; }
+for _ in $(seq 60); do read -r s0 p0 t0 < <(pt); [ "$s0" = RUNNING ] && [ "${p0:-0}" -ge 24000 ] && break; sleep 0.2; done
+sleep 4; read -r s1 p1 t1 < <(pt)
+hw=$(tr '\n' ' ' < /proc/asound/card0/pcm0p/sub0/hw_params 2>/dev/null | cut -c1-90)
+kill "$TONE" 2>/dev/null; wait "$TONE" 2>/dev/null
+out "pcm: $(awk -v p0="${p0:-0}" -v p1="${p1:-0}" -v t0="${t0:-0}" -v t1="${t1:-0}" 'BEGIN{ if (t1 > t0) printf "rate=%d", (p1-p0)/(t1-t0) + 0.5; else printf "rate=0" }') state=${s0:-none}/${s1:-none} $hw"
+step tone-end
+
+# Guest clock against the modelled RTC over the whole run, interrupts that must have fired, kernel complaints.
+read -r r1 u1 < <(rtc_edge)
+out "clock: $(awk -v r=$((r1 - r0)) -v u0="$u0" -v u1="$u1" 'BEGIN{ printf "rtc=%ds uptime=%.1fs ratio=%.4f", r, u1-u0, (u1-u0 > 0) ? r/(u1-u0) : 0 }')"
+out "irqs: $(awk '{n=0; for (i=2; i<=5; i++) n+=$i; k=$NF} /lcd-controller|dma-controller|adc$|sunxi-nmi|sunxi-mmc|ths$|rtc$/{printf "%s=%d ", k, n}' /proc/interrupts)"
+out "dmesg-bad: $(dmesg | grep -cE 'WARNING:|BUG:|Oops|Call trace|Unable to handle|rcu_sched.*stall')"
+dmesg | grep -E 'WARNING:|BUG:|Oops|Unable to handle|rcu_sched.*stall' | head -5 | sed 's/^/== dmesg-line: /'
+out GCEND
+# Last: the power key. logind's default for it is a clean power-off, which ends the run.
+out "step: power-key"
+sleep 90
+out "power-key: no power-off after 90 s"
+systemctl poweroff
