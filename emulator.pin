@@ -1,4 +1,4 @@
 # The virtual RG34XX-SP (emulator) this repo tests with: its repository and the commit CI checks out into emulator/.
 # Bump the commit by pull request; CI then boots main's newest device image on it (ci.yml, job emulator).
 repo=wilcox101-maker/ReduxOS-vHardware-Testing-Environment-
-commit=8292a01700c5a7f1b4559a8424c678add0dc1f08
+commit=7ce559453c07bfe69300ec0c7935bc17c9096933
