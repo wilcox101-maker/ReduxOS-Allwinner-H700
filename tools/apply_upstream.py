@@ -5,7 +5,9 @@
 Usage: apply_upstream.py MANIFEST LINUX_TREE [--cache DIR]
 
 For each `series` in MANIFEST (see kernel/upstream/base-layer.txt for the format):
-  1. download https://patchwork.kernel.org/series/<id>/mbox/ into the cache (once);
+  1. download https://patchwork.kernel.org/series/<id>/mbox/ into the cache (once). If patchwork's mbox
+     view fails, rebuild the same mbox from each patch's original mail on lore.kernel.org, and failing
+     that from the patchwork REST API (the patch-id check in step 2 still guards every patch);
   2. split it; check that the number of patches and each listed patch's
      `git patch-id --stable` match the manifest (a mismatch stops everything);
   3. apply each `apply` patch with its fixes, as a commit with the patch's own author, date and
@@ -13,6 +15,8 @@ For each `series` in MANIFEST (see kernel/upstream/base-layer.txt for the format
 Nothing is written outside the cache and LINUX_TREE. Python stdlib + git + curl.
 """
 import argparse
+import email.header
+import json
 import os
 import re
 import subprocess
@@ -20,6 +24,9 @@ import sys
 import tempfile
 
 BASE = 'https://patchwork.kernel.org/series/{}/mbox/'
+API = 'https://patchwork.kernel.org/api/{}/{}/'          # REST API v1.x: series/<id>, patches/<id>
+LORE = 'https://lore.kernel.org/all/{}/raw'               # public-inbox: one original message by Message-ID
+CURL = ['curl', '-sSfL', '-m', '180', '--retry', '6', '--retry-all-errors', '--retry-delay', '15']
 
 
 def run(cmd, cwd=None, inp=None, check=True):
@@ -63,6 +70,65 @@ def parse(path):
             continue
         sys.exit(f'cannot parse manifest line: {line}')
     return series
+
+
+def fetch(url, retries=True):
+    r = run((CURL if retries else CURL[:3]) + [url], check=False)
+    return r.stdout if r.returncode == 0 else None
+
+
+def subject_number(d):
+    # "[PATCH v2 3/5] ..." -> 3; a single patch has no n/m and stays 0.
+    subj = d['headers'].get('Subject', '')
+    subj = subj[0] if isinstance(subj, list) else subj
+    m = re.search(r'\[[^\]]*?(\d+)/\d+[^\]]*\]', subj)
+    return int(m.group(1)) if m else 0
+
+
+def mail_from_api(d):
+    """One mbox message rebuilt from a patchwork REST patch object: its original From, Date, Subject and
+    Message-ID headers, the commit message (`content`, which keeps the `---` separator and diffstat) and
+    the diff. Patchwork's own mbox view joins the same two fields (patchwork/views/utils.py
+    _submission_to_mbox)."""
+    h = d['headers']
+    def hdr(k):
+        v = h.get(k, '')
+        v = v[0] if isinstance(v, list) else v
+        return v if v.isascii() else email.header.Header(v, 'utf-8').encode()
+    body = d['content'].rstrip('\n') + '\n'
+    if not re.search(r'^---$', body, re.M):
+        body += '---\n'
+    return (f"From patchwork Mon Sep 17 00:00:00 2001\nFrom: {hdr('From')}\nDate: {hdr('Date')}\n"
+            f"Subject: {hdr('Subject')}\nMessage-ID: {hdr('Message-ID')}\nMIME-Version: 1.0\n"
+            f"Content-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n"
+            f"{body}\n{d['diff'].rstrip(chr(10))}\n\n")
+
+
+def series_mbox_fallback(sid):
+    """The series as one mbox, without patchwork's mbox view: the patch list (and each Message-ID) from
+    the REST API, then each original mail from lore.kernel.org; any patch lore cannot serve is rebuilt
+    from the REST API instead. The caller still checks the patch count and every patch-id."""
+    raw = fetch(API.format('series', sid))
+    if raw is None:
+        sys.exit(f'FAIL: series {sid}: patchwork mbox and REST API both unavailable')
+    details = []
+    for p in json.loads(raw)['patches']:
+        d = fetch(API.format('patches', p['id']))
+        if d is None:
+            sys.exit(f'FAIL: series {sid} patch {p["id"]}: patchwork REST API unavailable')
+        details.append(json.loads(d))
+    out = []
+    for d in sorted(details, key=lambda d: (subject_number(d), d['id'])):
+        mail = fetch(LORE.format(d['msgid'].strip('<>')), retries=False)
+        if mail and not mail.lstrip().startswith('<') and '\ndiff --git ' in mail:
+            if mail.startswith('From '):          # public-inbox /raw starts with an mboxrd "From " line
+                mail = mail.split('\n', 1)[1]
+            print(f'  patch {d["id"]}: lore.kernel.org')
+            out.append('From lore Mon Sep 17 00:00:00 2001\n' + mail.rstrip('\n') + '\n\n')
+        else:
+            print(f'  patch {d["id"]}: patchwork REST API (lore unavailable)')
+            out.append(mail_from_api(d))
+    return ''.join(out)
 
 
 def split_mbox(mbox, outdir):
@@ -156,8 +222,14 @@ def main():
             # file first so a failed download never leaves a file the cache would trust next time.
             # The per-patch patch-id check below still verifies every downloaded patch.
             part = mbox + '.part'
-            run(['curl', '-sSfL', '-m', '180', '--retry', '6', '--retry-all-errors', '--retry-delay', '15',
-                 '-o', part, BASE.format(s['id'])])
+            r = run(CURL + ['-o', part, BASE.format(s['id'])], check=False)
+            if r.returncode:
+                # 2026-12-18: every series/<id>/mbox/ and patch/<id>/mbox/ answered 500 for hours while the
+                # REST API still worked. Rebuild the mbox from the original mails instead.
+                print(f"series {s['id']}: patchwork mbox failed ({r.stderr.strip().splitlines()[-1:]}); "
+                      'rebuilding it from the original mails')
+                with open(part, 'w') as f:
+                    f.write(series_mbox_fallback(s['id']))
             os.replace(part, mbox)
         tmp = tempfile.mkdtemp(prefix=f"s{s['id']}-", dir=a.cache)
         files = split_mbox(mbox, tmp)

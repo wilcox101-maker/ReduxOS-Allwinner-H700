@@ -1,5 +1,6 @@
 # Base layer: upstream patch series carried on top of torvalds/linux 97d73c8 and kernel/patches/,
-# by reference only. tools/apply_upstream.py downloads each series from kernel patchwork, checks
+# by reference only. tools/apply_upstream.py downloads each series from kernel patchwork (falling back to
+# the original mails on lore.kernel.org, then the patchwork REST API, when the mbox view fails), checks
 # every patch's `git patch-id --stable` (a hash of the code change only), applies the listed
 # patches and commits each with its original author, date and message. Nothing from these patches
 # is stored in this repository. Drop an entry once mainline has it.
