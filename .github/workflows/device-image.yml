@@ -19,7 +19,7 @@ on:
         options: [lpddr4, lpddr3, both]
         default: lpddr4
       bench:
-        description: BENCH build (UART autologin as redux; Wi-Fi + SSH key from BOOT on every boot). Test units only
+        description: BENCH build (UART autologin as redux; Wi-Fi + SSH key from BOOT on every boot; rtw88 debugfs kernel). Test units only
         type: boolean
         default: false
       include_nc:
@@ -55,7 +55,12 @@ jobs:
       - name: Kernel tree (checks run in ci.yml)
         run: WORK="$RUNNER_TEMP/k" ./kernel/prepare-tree.sh --no-checks
       - name: Build the kernel package
-        run: WORK="$RUNNER_TEMP/k" OUT="$GITHUB_WORKSPACE/kernel-out" ./kernel/build-kernel.sh --build --jobs "$(nproc)"
+        # BENCH builds add kernel/config/bench.config (rtw88 debug + debugfs for register reads, bench row D3).
+        # Shipping kernels never get it; check-hardening.sh fails a non-bench image whose kernel has it.
+        run: |
+          frag=()
+          [ "${{ inputs.bench == true }}" = true ] && frag=(--fragment kernel/config/bench.config)
+          WORK="$RUNNER_TEMP/k" OUT="$GITHUB_WORKSPACE/kernel-out" ./kernel/build-kernel.sh --build --jobs "$(nproc)" "${frag[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: kernel-deb

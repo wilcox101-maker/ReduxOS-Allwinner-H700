@@ -48,6 +48,9 @@ t "sshd: no password login" grep -qx 'PasswordAuthentication no' "$R/etc/ssh/ssh
 t "sshd: root never by password (prohibit-password)" grep -qx 'PermitRootLogin prohibit-password' "$R/etc/ssh/sshd_config.d/60-reduxos.conf"
 t "bench-only files (UART autologin, BOOT Wi-Fi/key import) only in a BENCH=1 image" bash -c '[ -e "$R/etc/reduxos-bench" ] || ! ls "$R/etc/systemd/system/serial-getty@ttyS0.service.d/60-bench-autologin.conf" "$R/usr/local/sbin/reduxos-bench-provision" >/dev/null 2>&1'
 [ -e "$R/etc/reduxos-bench" ] && echo "  NOTE: BENCH build (UART autologin as redux): for the maintainer's test units only, never a release"
+# rtw88 debug/debugfs (kernel/config/bench.config) only in a BENCH kernel. Only our board kernel is checked:
+# the CI-profile image boots Ubuntu's QEMU kernel, which has no -rg34xxsp config.
+t "rtw88 debug/debugfs kernel options only in a BENCH=1 image" bash -c 'for c in "$R"/boot/config-*-rg34xxsp; do [ -e "$c" ] || continue; [ -e "$R/etc/reduxos-bench" ] || ! grep -qE "^CONFIG_RTW88_DEBUG(FS)?=y" "$c" || exit 1; done'
 
 echo "== firewall on"
 t "nftables enabled at boot" wants sysinit.target.wants nftables.service
