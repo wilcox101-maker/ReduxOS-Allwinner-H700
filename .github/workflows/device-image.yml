@@ -211,7 +211,7 @@ jobs:
             out/*.boot-layout.txt
             out/genimage.log
 
-  # Boot each image this run built on the virtual RG34XX-SP (emulator/: QEMU with a model of the H700
+  # Boot each image this run built on the virtual RG34XX-SP (emulator/, from emulator.pin: QEMU with a model of the H700
   # hardware), unchanged, with its own kernel, device tree and drivers, and check drivers, panel picture,
   # controls, battery, sound, USB, the radio chip's two halves (no radio), TF2, suspend and power-off; then
   # once more through its own SPL, TF-A and u-boot (card boot), and once with the GPU model on (--gpu: panfrost's
@@ -224,6 +224,17 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: The emulator at its pin (emulator.pin)
+        id: pin
+        run: |
+          echo "repo=$(sed -n 's/^repo=//p' emulator.pin)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(sed -n 's/^commit=//p' emulator.pin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.pin.outputs.repo }}
+          ref: ${{ steps.pin.outputs.commit }}
+          path: emulator
+          persist-credentials: false
       - name: Host tools
         run: |
           sudo apt-get update -qq

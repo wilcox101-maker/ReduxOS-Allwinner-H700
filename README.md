@@ -166,7 +166,7 @@ Start with the [glossary](docs/glossary.md) if a code or tag is unfamiliar. The 
 |---|---|
 | [`docs/build.md`](docs/build.md) | Building an image and writing a card |
 | [`docs/hardware.md`](docs/hardware.md) | Which units and parts are known, and device safety rules |
-| [`emulator/README.md`](emulator/README.md) | The virtual RG34XX-SP: booting a device image on a model of the H700 hardware at a desk |
+| [ReduxOS-vHardware-Testing-Environment](https://github.com/wilcox101-maker/ReduxOS-vHardware-Testing-Environment-) | The virtual RG34XX-SP: booting a device image on a model of the H700 hardware at a desk (own repository; `tools/get-emulator.sh` puts it in `emulator/`) |
 | [`docs/status.md`](docs/status.md) · [`docs/changelog.md`](docs/changelog.md) | What works today, with evidence |
 | [`docs/roadmap.md`](docs/roadmap.md) | The road to 1.0 |
 | [`docs/risks-eliminated.md`](docs/risks-eliminated.md) | What a clean build removes compared with stock |
