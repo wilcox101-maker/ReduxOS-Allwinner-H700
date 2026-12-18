@@ -90,6 +90,15 @@ Primary sources only; stock boot scripts are not on disk, so their order is a le
 - Rootfs: softdep `hci_uart pre: rtw88_8821cs`, `disable_lps_deep=y`, commented timing options (patch 0014),
   `reduxos-bt-retry` (re-bind after 15 s), sleep hook that unloads rtw88 before suspend; firmware from
   `linux-firmware-realtek` (`image/packages.txt`).
+- Bench builds only (`device-image` with `bench=true`): `RTW88_DEBUG=y` and `RTW88_DEBUGFS=y` from
+  [`kernel/config/bench.config`](../../kernel/config/bench.config), so register reads (bench row D3) need no trial
+  kernel. Shipping images keep both off (as ROCKNIX's H700 kernel; Armbian ships debugfs on), and
+  `image/check-hardening.sh` fails a non-bench image whose kernel has them. Desk only, not booted. As root:
+  `echo "0x07 1" > /sys/kernel/debug/ieee80211/phy*/rtw88/read_reg; cat .../read_reg` prints `reg 0x007: 0x..`
+  (`rtw88/debug.c` L167-190, L250-279; length 1, 2 or 4). `read_reg` neither takes the driver mutex nor wakes the
+  chip from IPS, so a read while idle shows the powered-down state; `write_reg`, `rf_write` and `h2c` also exist
+  there and write the chip directly. PS changes log with `modprobe rtw88_core debug_mask=0x400` (`RTW_DBG_PS`,
+  `debug.h`; `ps.c` L218, L264).
 
 ## Device facts from the raw logs [V]
 - Cold (poweroff, then key): no hci0 at 45 s, UART1 `rx:0`, 0/3 with softdep (B1) and 0/3 without (B2); warm 7/7 in

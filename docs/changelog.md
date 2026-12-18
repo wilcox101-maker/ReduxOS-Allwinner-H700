@@ -7,6 +7,12 @@ Device images for benches 1–3 were built in the H700 research repo
 the bench 4 card (2026-12-08) was the first built by this repo's pipeline (a bench build, not a release image). `[V]` = checked on hardware; everything else is desk only.
 Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
 
+## Wi-Fi register reads on bench builds, 2026-12-18
+- Bench builds (`device-image` with `bench=true`) now build the kernel with `kernel/config/bench.config`:
+  rtw88 debug messages and its debugfs files (`/sys/kernel/debug/ieee80211/phy*/rtw88/`), so bench rows that read
+  RTL8821CS registers (D3) need no trial kernel. Shipping images are unchanged and `check-hardening.sh` now fails
+  one whose kernel has these options ([rtl8821cs.md](hardware/rtl8821cs.md), ReduxOS today). Desk only, not booted.
+
 ## Wi-Fi LED sleep hang, 2026-12-17
 - Kernel patch 0021: the RTL8821CS Wi-Fi LED could be written from the (not freezable) LED work queue after the
   SDIO host had suspended. That write never completed and resume then waited for ever (s2idle never woke). The
