@@ -25,7 +25,9 @@
  * menu, RetroArch's menu) and the guest tests were seen to submit, nothing
  * speculative: NOP, MOV.i32, FMA.f32, FADD.f32, FMAX.f32, FMIN.f32, FRCP.f32,
  * FRSQ.f32, FCMP.f32, LSHIFT_OR.i32, V2F32_TO_V2F16, F16_TO_F32, MKVEC.v2i16,
- * JUMP, BRANCHZ.i16, DISCARD.f32 and the messages LD_ATTR_IMM, LEA_ATTR_IMM,
+ * JUMP, BRANCHZ.i16, DISCARD.f32 (and others added since, each named at its
+ * decode below, e.g. FMAX.v2f16, FSIN_TABLE.u6, FCOS_TABLE.u6 for RetroArch's
+ * shader presets) and the messages LD_ATTR_IMM, LEA_ATTR_IMM,
  * ST_CVT, LD_VAR_IMM, VAR_TEX, ATEST, BLEND. A shader is unpacked whole
  * before a thread runs; an instruction, modifier, register mode, header mode
  * or constant kind outside the list makes the load fail with the offending
@@ -56,7 +58,8 @@ enum { A_NOP, A_MOV, A_FADD, A_FMAX, A_FMIN, A_FRCP, A_FRSQ, A_ATEST, A_BLEND, A
        A_ST_CVT, A_LD_VAR_IMM, A_V2F16, A_F16_TO_F32, A_MKVEC, A_VAR_TEX, A_JUMP, A_BRANCHZ_I16, A_DISCARD,
        A_FROUND, A_FROUND_V2F16, A_U16_TO_F32, A_LD_VAR_SPECIAL, A_FADD_V2F16, A_FMIN_V2F16, A_FCMP_F32,
        A_FCMP_V2F16, A_ICMP, A_MUX, A_MUX_V2I16, A_SWZ, A_F32_TO_S32, A_S32_TO_F32, A_U32_TO_F32, A_TEXS_2D,
-       A_CLPER_OLD, A_FRCP_F16, A_FLOGD, A_FEXP, A_LD_VAR_FLAT, A_ISUB, A_IABS, A_FREXPE, A_TEXC };
+       A_CLPER_OLD, A_FRCP_F16, A_FLOGD, A_FEXP, A_LD_VAR_FLAT, A_ISUB, A_IABS, A_FREXPE, A_TEXC,
+       A_FMAX_V2F16, A_FSIN_TABLE, A_FCOS_TABLE };
 
 enum { FAU_CONST, FAU_UNIFORM, FAU_BLEND, FAU_PC_HI, FAU_BAD };
 /*
@@ -78,7 +81,7 @@ static const uint8_t rg_bi_add_srcs[] = {
     [A_FMIN_V2F16] = 2, [A_FCMP_F32] = 2, [A_FCMP_V2F16] = 2, [A_ICMP] = 2, [A_MUX] = 3, [A_MUX_V2I16] = 3,
     [A_SWZ] = 1, [A_F32_TO_S32] = 1, [A_S32_TO_F32] = 1, [A_U32_TO_F32] = 1, [A_TEXS_2D] = 2, [A_CLPER_OLD] = 2,
     [A_FRCP_F16] = 1, [A_FLOGD] = 1, [A_FEXP] = 2, [A_LD_VAR_FLAT] = 0, [A_ISUB] = 2, [A_IABS] = 1, [A_FREXPE] = 1,
-    [A_TEXC] = 3,
+    [A_TEXC] = 3, [A_FMAX_V2F16] = 2, [A_FSIN_TABLE] = 1, [A_FCOS_TABLE] = 1,
 };
 
 
@@ -307,7 +310,7 @@ static bool rg_bi_decode_add(RgBiTuple *tp)
         tp->aop = (b & 0x10000) ? A_FMIN : A_FMAX;
     } else if ((b & 0xfffa0) == 0x66000) {              /* FRCP.f32 */
         tp->aop = A_FRCP;
-    } else if ((b & 0xfffa0) == 0x66020) {              /* FRSQ.f32 */
+    } else if ((b & 0xfffa0) == 0x66100) {              /* FRSQ.f32 */
         tp->aop = A_FRSQ;
     } else if ((b & 0xfff00) == 0xc8f00) {              /* ATEST */
         if (extract32(b, 6, 2) == 0) {                  /* "widen1": reserved value */
@@ -376,7 +379,18 @@ static bool rg_bi_decode_add(RgBiTuple *tp)
             return false;
         }
         tp->aop = A_FMIN_V2F16;
-    } else if ((b & 0xffb80) == 0x7b300 || (b & 0xffb80) == 0x7b200) {  /* ICMP.i32, ICMP.s32 */
+    } else if ((b & 0xf8000) == 0x80000) {              /* FMAX.v2f16: the fields of FMIN.v2f16 */
+        if (extract32(b, 13, 2) > 1) {
+            return false;
+        }
+        tp->aop = A_FMAX_V2F16;
+    } else if ((b & 0xfffe8) == 0x67a80 || (b & 0xfffe8) == 0x67a88) {  /* FSIN_TABLE.u6, FCOS_TABLE.u6 */
+        if (b & BIT(4)) {                               /* "offset": Mesa 25.2.8 never sets it */
+            return false;
+        }
+        tp->aop = (b & BIT(3)) ? A_FCOS_TABLE : A_FSIN_TABLE;
+    } else if ((b & 0xffb80) == 0x7b300 || (b & 0xffb80) == 0x7b200 || (b & 0xffb80) == 0x7b280) {
+        /* ICMP.i32, ICMP.s32, ICMP.u32 */
         tp->aop = A_ICMP;
     } else if ((b & 0xff800) == 0x74000) {              /* MUX.i32 */
         tp->aop = A_MUX;
@@ -1101,6 +1115,8 @@ int rg_bi_run(const RgBiShader *sh, RgBiThread *t)
             const RgBiTuple *tp = &c->t[k];
             uint32_t v[8], f = 0, a = 0, b;
 
+            t->cur_add = tp->add;       /* named when the run fails (rg_render_bi_err()) */
+
             /* dump_src(): 0-2 register ports, 3 zero (FMA) or this tuple's FMA result (ADD),
              * 4/5 FAU low/high word, 6/7 the previous tuple's FMA/ADD result */
             v[0] = t->r[tp->port[0]];
@@ -1669,11 +1685,13 @@ int rg_bi_run(const RgBiShader *sh, RgBiThread *t)
                 }
                 break;
             }
-            case A_FMIN_V2F16: {
+            case A_FMIN_V2F16:
+            case A_FMAX_V2F16: {
                 /*
-                 * FMIN.v2f16: abs by bit 6 and ordering, neg0 bit 7, neg1
-                 * bit 8, swizzles 9-10, 11-12; "sem" bits 13-14:
-                 * nan_suppress (a NaN loses, fminf()) or nan_propagate.
+                 * FMIN.v2f16, FMAX.v2f16: abs by bit 6 and ordering, neg0
+                 * bit 7, neg1 bit 8, swizzles 9-10, 11-12; "sem" bits
+                 * 13-14: nan_suppress (a NaN loses, fminf()/fmaxf()) or
+                 * nan_propagate.
                  */
                 bool a0, a1;
                 unsigned l;
@@ -1682,7 +1700,8 @@ int rg_bi_run(const RgBiShader *sh, RgBiThread *t)
                 for (l = 0; l < 2; l++) {
                     float x = rg_bi_hval(v[b & 7], extract32(b, 9, 2), l, a0, b & BIT(7));
                     float y = rg_bi_hval(v[(b >> 3) & 7], extract32(b, 11, 2), l, a1, b & BIT(8));
-                    float m = (extract32(b, 13, 2) && (isnan(x) || isnan(y))) ? NAN : fminf(x, y);
+                    float m = (extract32(b, 13, 2) && (isnan(x) || isnan(y))) ? NAN
+                              : tp->aop == A_FMAX_V2F16 ? fmaxf(x, y) : fminf(x, y);
 
                     a |= (uint32_t)rg_float_to_half(m) << (16 * l);
                 }
@@ -1715,12 +1734,18 @@ int rg_bi_run(const RgBiShader *sh, RgBiThread *t)
                 break;
             }
             case A_ICMP: {
-                /* ICMP.i32 (bit 6: eq, ne) and ICMP.s32 (bit 6: gt, ge); result bit 10: i1 or m1 */
+                /*
+                 * ICMP.i32 (bit 6: eq, ne), ICMP.s32 and ICMP.u32 (bit 6: gt,
+                 * ge; lt and le are packed as swapped sources); result bit
+                 * 10: i1 or m1
+                 */
                 uint32_t x = v[b & 7], y = v[(b >> 3) & 7];
                 bool res;
 
                 if ((b & 0xffb80) == 0x7b300) {
                     res = (b & BIT(6)) ? x != y : x == y;
+                } else if ((b & 0xffb80) == 0x7b280) {
+                    res = (b & BIT(6)) ? x >= y : x > y;
                 } else {
                     res = (b & BIT(6)) ? (int32_t)x >= (int32_t)y : (int32_t)x > (int32_t)y;
                 }
@@ -1790,7 +1815,7 @@ int rg_bi_run(const RgBiShader *sh, RgBiThread *t)
                     return RG_BI_UNSUPPORTED;
                 }
                 e = t->tex2d(t, extract32(b, 6, 3), extract32(b, 10, 3), u2f(v[b & 7]), u2f(v[(b >> 3) & 7]),
-                             b & BIT(13), f16 ? RG_BI_F16 : RG_BI_F32, &t->r[c->sr]);
+                             b & BIT(13), 0.0f, f16 ? RG_BI_F16 : RG_BI_F32, &t->r[c->sr]);
                 if (e) {
                     return e;
                 }
@@ -1810,11 +1835,38 @@ int rg_bi_run(const RgBiShader *sh, RgBiThread *t)
                  * components; the staging register holds the level in its
                  * low 16 bits ("LOD level / face index packed 16:16").
                  * inferred: integer coordinates in sources 0 and 1.
+                 * Also op 7 TEX (texture2D/texture with a computed
+                 * coordinate) of the same 2D kind with immediate texture and
+                 * sampler indices, LOD mode 6 ZERO, 7 COMPUTE, 5 BIAS or 4
+                 * EXPLICIT; the last two read the staging register's low 16
+                 * bits as 8:8 fixed point (bifrost.h; Mesa
+                 * bi_emit_texc_lod_88(), which leaves the upper half, a lower
+                 * bound, 0: not applied here). Mesa bi_emit_texc() puts the
+                 * LOD first among the staging registers when there is no Z,
+                 * array or offset register, which this case refuses.
                  * Everything else is refused (the draw is dropped).
                  */
                 uint32_t d = v[(b >> 6) & 7];
-                unsigned fmt = extract32(d, 24, 4);
+                unsigned fmt = extract32(d, 24, 4), mode = extract32(d, 20, 3);
 
+                if (extract32(d, 12, 3) == 7) {
+                    float lod = 0.0f;
+
+                    if (!(d & BIT(11)) || (d & (BIT(15) | BIT(16) | BIT(17))) || extract32(d, 18, 2) != 2 ||
+                        mode < 4 || (fmt != 0 && fmt != 4) || extract32(d, 28, 4) != 15 || !t->tex2d ||
+                        c->sr + (fmt ? 4 : 2) > 64) {
+                        return RG_BI_UNSUPPORTED;
+                    }
+                    if (mode == 4 || mode == 5) {
+                        lod = (int16_t)(t->r[c->sr] & 0xffff) / 256.0f;
+                    }
+                    e = t->tex2d(t, extract32(d, 4, 7), extract32(d, 0, 4), u2f(v[b & 7]), u2f(v[(b >> 3) & 7]),
+                                 mode == 4 || mode == 6, lod, fmt ? RG_BI_F32 : RG_BI_F16, &t->r[c->sr]);
+                    if (e) {
+                        return e;
+                    }
+                    break;
+                }
                 if (extract32(d, 12, 3) != 6 || !(d & BIT(11)) || (d & (BIT(15) | BIT(16) | BIT(17))) ||
                     extract32(d, 18, 2) != 2 || extract32(d, 20, 3) != 1 || (fmt != 0 && fmt != 4) ||
                     extract32(d, 28, 4) != 15 || !t->texfetch || c->sr + (fmt ? 4 : 2) > 64) {
@@ -1911,6 +1963,23 @@ int rg_bi_run(const RgBiShader *sh, RgBiThread *t)
             case A_IABS:
                 a = (int32_t)v[b & 7] < 0 ? -v[b & 7] : v[b & 7];
                 break;
+            case A_FSIN_TABLE:
+            case A_FCOS_TABLE: {
+                /*
+                 * FSIN_TABLE.u6, FCOS_TABLE.u6: sin or cos of the source's
+                 * bottom six bits times pi/32 (Mesa's comment above
+                 * bi_lower_fsincos_32(), which builds sin and cos from them:
+                 * the index comes from x * 2/pi + 1.5 * 2^19, whose float
+                 * keeps sixteenths of a quarter turn in its low bits).
+                 * inferred: exact sinf()/cosf() of the angle, where ISA.xml
+                 * marks the instructions table="true" (the hardware's values
+                 * may be coarser).
+                 */
+                float ang = (float)(v[b & 7] & 63) * (float)(M_PI / 32.0);
+
+                a = f2u(tp->aop == A_FCOS_TABLE ? cosf(ang) : sinf(ang));
+                break;
+            }
             case A_FREXPE:
                 /* FREXPE.f32 (ADD unit), the same fields as in the FMA unit */
                 a = rg_bi_frexpe(u2f(rg_bi_widen(v[b & 7], extract32(b, 3, 2))), (b & 0xfffe0) == 0x3de20);

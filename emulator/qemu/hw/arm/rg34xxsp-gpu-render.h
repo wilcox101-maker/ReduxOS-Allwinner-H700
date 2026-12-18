@@ -77,8 +77,13 @@ struct RgBiThread {
     int (*var_tex)(RgBiThread *t, unsigned varying, unsigned texture, bool zero_lod, unsigned regfmt, uint32_t *out);
     /* LD_VAR_SPECIAL: name 2 = gl_FragCoord.w, 3 = gl_FragCoord.z */
     int (*ld_special)(RgBiThread *t, unsigned name, unsigned regfmt, uint32_t *out);
-    /* TEXS_2D: texture and sampler index, coordinates, level 0 only, result format */
-    int (*tex2d)(RgBiThread *t, unsigned texture, unsigned sampler, float s, float tc, bool zero_lod,
+    /*
+     * TEXS_2D, TEXC TEX: texture and sampler index, coordinates; explicit:
+     * level of detail "lod" (TEXS lod_mode, TEXC ZERO and EXPLICIT), else a
+     * computed one plus the shader's bias "lod" (the model's computed level
+     * of detail is 0: see rg_frag_tex2d()); result format
+     */
+    int (*tex2d)(RgBiThread *t, unsigned texture, unsigned sampler, float s, float tc, bool explicit, float lod,
                  unsigned regfmt, uint32_t *out);
     /* TEXC FETCH: texel (x, y) of a level of a texture */
     int (*texfetch)(RgBiThread *t, unsigned texture, int x, int y, unsigned level, unsigned regfmt, uint32_t *out);
@@ -89,6 +94,7 @@ struct RgBiThread {
     uint64_t insns;             /* tuples' instructions executed (NOPs not counted) */
     uint64_t lane_approx;       /* CLPER_OLD executed without a quad (see bifrost.c) */
     bool discarded;             /* set by DISCARD; cleared when a thread starts */
+    uint32_t cur_add;           /* ADD bits of the tuple running (RG_BI_UNSUPPORTED's report) */
     /* set with RG_BI_UNKNOWN */
     bool bad_add;
     uint32_t bad_bits;
