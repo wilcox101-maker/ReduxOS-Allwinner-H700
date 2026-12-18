@@ -80,8 +80,9 @@ jobs:
       - name: u-boot config checks, A/B layout (RAUC bootmeth, erofs, redundant env)
         run: WORK="$RUNNER_TEMP/u" ./uboot/build-uboot.sh --config-only --layout ab
 
-  # The virtual RG34XX-SP (emulator/): QEMU at its pin with the H700 machine model, built once per source
-  # state (cached), then the machine's self-test, which needs no image. When the emulator or its test changed,
+  # The virtual RG34XX-SP (its own repository, checked out into emulator/ at the commit emulator.pin names): QEMU
+  # at its pin with the H700 machine model, built once per source state (cached), then the machine's self-test,
+  # which needs no image. When emulator.pin changed,
   # it also boots the newest device image that main built (device-image.yml's artifact) on the model, so a
   # change to the model is tried against a real image before it merges: the normal run, the card boot and the
   # run with the GPU model on. ffmpeg (with libx264) makes the video engine's test streams and their reference
@@ -94,6 +95,17 @@ jobs:
       actions: read          # to fetch main's device image artifact
     steps:
       - uses: actions/checkout@v4
+      - name: The emulator at its pin (emulator.pin)
+        id: pin
+        run: |
+          echo "repo=$(sed -n 's/^repo=//p' emulator.pin)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(sed -n 's/^commit=//p' emulator.pin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.pin.outputs.repo }}
+          ref: ${{ steps.pin.outputs.commit }}
+          path: emulator
+          persist-credentials: false
       - name: Host tools
         run: |
           sudo apt-get update -qq
@@ -115,8 +127,8 @@ jobs:
         run: |
           base="${{ github.event.pull_request.base.sha || github.event.before }}"
           if git fetch -q --depth=1 origin "$base" 2>/dev/null &&
-             git diff --quiet "$base" HEAD -- emulator image/qemu/screen.py; then
-            echo "run=0" >> "$GITHUB_OUTPUT"; echo "no change under emulator/: image test not needed"
+             git diff --quiet "$base" HEAD -- emulator.pin; then
+            echo "run=0" >> "$GITHUB_OUTPUT"; echo "emulator.pin unchanged: image test not needed"
           else
             echo "run=1" >> "$GITHUB_OUTPUT"
           fi
