@@ -20,6 +20,21 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   ([rtl8821cs.md](hardware/rtl8821cs.md) S5). Found and checked on the virtual RG34XX-SP only; W=1 clean; not run
   on a device.
 
+## CPU frequency scaling runs at boot, 2026-12-15
+- Bench 10 [V] (PR 110 image): `sun50i-cpufreq-nvmem` was a module (arm64 defconfig `=m`) that nothing loaded: its
+  OF table matches the root node's machine compatible, which raises no uevent, so udev never autoloads it. The CPU
+  stayed at 1008 MHz on 0.90 V and the PR 86 speed5 OPP table was never used. Now built in
+  (`CONFIG_ARM_ALLWINNER_SUN50I_CPUFREQ_NVMEM=y`), as ROCKNIX H700 and Armbian sunxi64 do. Desk only.
+
+## Menu no longer waits for the playlist scan, 2026-12-15
+- Bench 10 [V] (PR 110 image, full ~55k-file TF2): the screen stayed black about 2 min 25 s after power-on on every
+  boot, because `reduxos-playlists.service` (RetroArch playlists) was ordered `Before=getty@tty1` and took 1 min 45 s,
+  rescanning the whole card each time. The Redux menu scans `/roms` itself and never reads those playlists.
+- The unit is no longer ordered before tty1 and runs at low CPU and idle I/O priority. `redux-scan-roms` skips the
+  scan when nothing it reads has changed (stamp of systems.tsv, installed cores, card state, folder mtimes;
+  `--force` rescans), and builds entries without a subshell per game. Output is byte-identical to the old script.
+  Desk-tested (`tests/test-scan-roms.sh`: 20,000 games in about 1.5 s on the CI host); not yet run on a device.
+
 ## File sharing (Samba), 2026-12-14
 - The games folder (`/roms`: ROMs, saves, states, BIOS) can be opened from a PC as `\\<handheld>\roms`. Off by
   default; switch it with the new `samba.enabled` setting. Player only, with its own password
