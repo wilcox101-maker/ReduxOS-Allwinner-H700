@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# Not ordered before getty@tty1: the Redux menu scans /roms itself, and these playlists are only for RetroArch's
+# own UI, so the menu must never wait for them (bench 10, 2026-12-15 [V]: the old Before= held a blank screen
+# 1 min 45 s every boot on a ~55k-file card). Runs at low CPU and idle I/O priority so the menu stays smooth.
 [Unit]
 Description=ReduxOS per-system RetroArch playlists
 After=reduxos-roms-setup.service local-fs.target
-Before=getty@tty1.service
 ConditionPathExists=/usr/local/bin/redux-scan-roms
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 User=player
+Nice=10
+IOSchedulingClass=idle
 ExecStart=/usr/local/bin/redux-scan-roms /roms
 [Install]
 WantedBy=multi-user.target
