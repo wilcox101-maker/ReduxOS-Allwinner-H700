@@ -32,6 +32,13 @@ Task ids (R37…) are rows in that repo's `docs/master-task-list.md`.
   on or off through the usual request path. Login stays key-only; switching it on with no key installed says so.
   Not set, SSH stays as first boot left it. Desk-tested (`tests/test-settings.sh`); not run on a device.
 
+## Deep sleep (opt-in), 2026-12-14
+- The bootloader's TF-A now offers PSCI `SYSTEM_SUSPEND`: Kailash R S's H616 patch (via ROCKNIX `fca6ac51`, BSD-3-Clause)
+  ported to TF-A v2.14, and the SRAM suspend stub (`h700-suspend-stub` `712653d`, GPL-2.0-or-later) built for LPDDR4 and
+  LPDDR3. Kernel: ROCKNIX 0161 (display clocks off in sleep) and 0162 (LCD pads off, as stock's `lcd0_suspend`), rebased
+  onto our display layer. `system.suspendmode=deep` turns it on; the default stays s2idle until bench rows D1-D5 in
+  [hardware/sleep.md](hardware/sleep.md) pass. Desk only: built and checked here, not run on a device.
+
 ## Charge while off, 2026-12-14
 - Plugging the charger into a switched-off unit no longer boots ReduxOS (when the PMIC's e-fuse powers on for
   VBUS): the u-boot SPL sees VBUS as the only power-on cause and switches the AXP717 straight back off, so it charges

@@ -136,8 +136,8 @@ Designs only, our own mainline implementation. Nothing here is changed yet.
 - Design: add `keep-power-in-suspend;` to `&mmc1`, as the stock DT (L3380) and upstream RGxx3 do. `sunxi-mmc` already
   sets `MMC_CAP_SDIO_IRQ` (L1432-1433). Then `mmc_sdio_suspend()` keeps CLDO4, PG18 and the clock (L1059-1064) and
   resume skips re-enumeration (L1083). No `wakeup-source`: PG15 wiring is unverified and WoWLAN is not used.
-- Why it is safe here: TF-A has no `SYSTEM_SUSPEND` hook (`sunxi_native_pm.c` L68-75), so suspend is s2idle and the
-  AXP717 rails stay on [D]; the bench log shows `suspend entry (s2idle)` [V]. Without WoWLAN, mac80211 stops the
+- Why it is safe here: mainline TF-A has no `SYSTEM_SUSPEND` hook (`sunxi_native_pm.c` L68-75), so suspend is s2idle and
+  the AXP717 rails stay on [D]; the opt-in deep sleep ([sleep.md](sleep.md)) does not touch the PMIC either [D]; the bench log shows `suspend entry (s2idle)` [V]. Without WoWLAN, mac80211 stops the
   device (`net/mac80211/pm.c` L82-117, L176), so rtw88 powers the MAC off and on around sleep [D]. BT keeps its own path: PG19 low at suspend, re-probe at
   resume (`hci_h5.c` L1040-1090).
 - Verified when: `systemctl suspend` with rtw88 loaded gives no -22, no new "SDIO card" line on resume, wlan0

@@ -21,6 +21,7 @@ cited), **[I]** inference, with what it is inferred from.
 | [`uarts.md`](uarts.md) | UART0 debug console, UART1 Bluetooth link, the unused UARTs |
 | [`tf-slots.md`](tf-slots.md) | TF1 (system card) and TF2 (games card): controllers, power, card detect, stock partitions |
 | [`input.md`](input.md) | Buttons, D-pad, sticks (GPADC and mux), volume, power key, lid |
+| [`sleep.md`](sleep.md) | System sleep: s2idle, deep sleep (TF-A `SYSTEM_SUSPEND` + suspend stub), bench rows |
 | [`clock-32k.md`](clock-32k.md) | 32 kHz clocks: SoC RTC, the PG10 fan-out to the Wi-Fi/BT chip, the external PCF8563 |
 
 Sources not reachable on 2026-12-13: linux-sunxi.org (HTTP 521), which hosts the H616 datasheet and user manual. Pages that

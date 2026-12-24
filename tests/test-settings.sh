@@ -53,7 +53,14 @@ for sh in sh bash; do
 	mk; $sh "$RUN" set system.suspendmode off
 	grep -q '^AllowSuspend=no$' "$DROP" && ok "sleep off -> AllowSuspend=no in /run" || bad "sleep off" "no drop-in"
 	$sh "$RUN" set system.suspendmode s2idle; [ ! -e "$DROP" ] && ok "s2idle removes the drop-in" || bad "s2idle" "drop-in left"
-	$sh "$RUN" set system.suspendmode mem 2>/dev/null; [ $? = 2 ] && ok "mem refused (s2idle only)" || bad "mem" "accepted"
+	$sh "$RUN" set system.suspendmode mem 2>/dev/null; [ $? = 2 ] && ok "mem refused (the name is deep)" || bad "mem" "accepted"
+	$sh "$RUN" set system.suspendmode deep 2>/dev/null; [ $? = 2 ] && ok "deep refused when the kernel lacks it" || bad "deep" "accepted"
+	M=$T/r/sys/power/mem_sleep; mk; mkdir -p "$T/r/sys/power"; echo 's2idle [deep]' > "$M"
+	$sh "$RUN" apply; [ "$(cat "$M")" = s2idle ] && ok "default writes s2idle over the kernel's deep" || bad "default" "$(cat "$M")"
+	echo 's2idle [deep]' > "$M"; [ "$($sh "$RUN" choices system.suspendmode | tr '\n' ' ')" = "s2idle deep off " ] && ok "deep listed when offered" || bad "choices" ""
+	echo 's2idle [deep]' > "$M"; $sh "$RUN" set system.suspendmode s2idle; echo '[s2idle] deep' > "$M"
+	$sh "$RUN" set system.suspendmode deep; [ "$(cat "$M")" = deep ] && [ "$(cfg)" = system.suspendmode=deep ] && ok "deep set" || bad "deep" "$(cat "$M") / $(cfg)"
+	echo '[s2idle] deep' > "$M"; $sh "$RUN" apply; [ "$(cat "$M")" = deep ] && ok "deep re-applied at boot" || bad "deep apply" "$(cat "$M")"
 	mk; $sh "$RUN" set system.timezone America/New_York
 	[ "$(readlink "$T/r/etc/localtime")" = /usr/share/zoneinfo/America/New_York ] && [ "$(cat "$T/r/etc/timezone")" = America/New_York ] && ok "timezone link + /etc/timezone" || bad "timezone" "$(readlink "$T/r/etc/localtime")"
 	for z in ../../etc/passwd America/../UTC /UTC zone1970.tab Mars/Base ''; do

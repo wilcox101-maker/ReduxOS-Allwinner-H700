@@ -30,9 +30,9 @@ original `From:` author line as well.
 | SDL2 KMSDRM backend for the menu on the console (no desktop) | [libsdl-org/SDL](https://github.com/libsdl-org/SDL) 2.30 `src/video/kmsdrm/` via Ubuntu `libsdl2-2.0-0` | SDL contributors | zlib | `tools/build-redux-menu.sh` |
 
 ## Bootloader
-
 | What | Taken from | Author | Licence | Here |
 |---|---|---|---|---|
+| Deep sleep: PSCI `SYSTEM_SUSPEND` for the H616 in TF-A, and the SRAM suspend stub it runs (DRAM self-refresh, clock gating, DRAM re-init) | [ROCKNIX](https://github.com/ROCKNIX/distribution) [`fca6ac51`](https://github.com/ROCKNIX/distribution/commit/fca6ac51401f38fda29651ee00ac01523736b587) `packages/tools/atf/patches/H700/001-allwinner-h616-psci-system-suspend.patch`; stub [MagnominusGit/h700-suspend-stub](https://github.com/MagnominusGit/h700-suspend-stub) `712653d` | Kailash R S (kailashrs) | TF-A patch BSD-3-Clause; stub GPL-2.0-or-later | `uboot/tfa-patches/0001-*` (copied, note added), `0002-*` (ReduxOS port to TF-A v2.14), `uboot/stub-patches/`, `uboot/build-uboot.sh` |
 | Charge-only power-on: if the AXP717 woke only for VBUS (charger plugged in while off), SPL powers it straight back off so it charges off; a power-key start still boots | [ROCKNIX](https://github.com/ROCKNIX/distribution) commit [`abdf50bc`](https://github.com/ROCKNIX/distribution/commit/abdf50bc24a6ad4f8e6ce819f00f279116420c0a), `projects/ROCKNIX/devices/H700/packages/u-boot-DDR4/patches/0002-sunxi-axp717-charge-only-boot.patch` | Kailash | GPL-2.0+ (u-boot); patch copied with its `From:` line, Kconfig context rebased onto `v2026.10` | `uboot/patches/0003-sunxi-add-AXP717-charge-only-boot-support.patch`, `CONFIG_AXP_DISABLE_BOOT_ON_POWERON=y` in `uboot/config/rg34xxsp.config` |
 
 ## Emulator cores (2026-12-13)
