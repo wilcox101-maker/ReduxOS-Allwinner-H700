@@ -119,6 +119,8 @@ It has no panel file (the owner adds theirs, [`panel.md`](panel.md)) and only pu
 run on hardware until a bench says so.
 
 ## The virtual RG34XX-SP (`emulator/`)
+The emulator has its own repository, [ReduxOS-vHardware-Testing-Environment](https://github.com/wilcox101-maker/ReduxOS-vHardware-Testing-Environment-); `tools/get-emulator.sh`
+checks it out into `emulator/` at the commit `emulator.pin` names (CI does the same).
 `emulator/build-qemu.sh` builds QEMU at a pinned release with a model of the H700 hardware (`-M rg34xxsp`), and
 `emulator/h700-test.sh <device image>` boots a device image on it, unchanged, with its own kernel, device tree and
 drivers, then checks the drivers, the panel picture, every button, the sticks, lid, battery, temperature, backlight,
@@ -131,7 +133,7 @@ checks those stages; `emulator/h700-test.sh --gpu <device image>` boots it with 
 `panfrost`'s probe, what the frontend draws through the model's software renderer, drawing tests through the image's
 own Mesa, and the job and error paths (the renderer covers 2D menus only, so the GPU model is off by default). CI runs all three on
 every image `device-image.yml` builds and keeps the reports and screenshots next to the image artifact. Desk only: the model was written from the open drivers and datasheets and was never
-compared with the device, so a pass is not a bench pass. What is and is not modelled: [`emulator/README.md`](../emulator/README.md).
+compared with the device, so a pass is not a bench pass. What is and is not modelled: [its README](https://github.com/wilcox101-maker/ReduxOS-vHardware-Testing-Environment-#readme).
 
 ## Writing to a card (manual)
 > **Destructive — double-check the device node.** `zstdcat out/<image>.img.zst | sudo dd of=/dev/sdX bs=4M
